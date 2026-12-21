@@ -39,18 +39,21 @@ Los modelos están en `personajes/` y se configuran en `scripts/catalogo.gd` (ta
 ## Minijuego 1: El número en la frente
 
 - Cada uno tiene un papelito pegado en la frente con un número. Ves el de los demás **solo si te están mirando** (el papelito sigue la cabeza), y el tuyo nunca. Así que: "¡mirame que no te veo el número!".
-- En tu turno preguntás en voz alta lo que quieras para acercarte a tu número; los demás contestan.
-- En tu turno escribís el número con el teclado y **Enter** para adivinar, o **P** para pasar. Si le pegás quedás ganador en ese orden; si no, pasa el turno.
-- Los números que alguien dijo y no eran quedan anotados a la derecha.
-- Los turnos van en sentido horario. El último que queda sin adivinar pierde.
-- Puntos: el primero se lleva N (cantidad de jugadores), el segundo N-1… el último 0.
-- El host elige el número máximo y los segundos por turno (0 = sin límite), y puede cortar el minijuego.
+- **No hay turnos**: se organizan hablando ("che, ahora pregunto yo"). Preguntás lo que quieras para acercarte a tu número y los demás contestan.
+- **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja y se la pone adelante de la cara, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
+- Si le pegás, ganás en ese orden. Si errás los dos, quedás afuera. Cuando ya nadie puede adivinar se revelan todos los números.
+- Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1… Los que quedan afuera, 0.
+- El host elige el número máximo en el menú, y con **R** arranca una ronda nueva.
+
+En la mesa no hay interfaz: solo los controles chiquitos arriba a la izquierda.
 
 Controles:
-- **Mouse**: mirar alrededor (tu cabeza gira igual para los demás).
-- **ESC**: mostrar/ocultar el cursor para tocar botones. Click en el bodegón vuelve a mirar.
-- **TAB** (mantener): ver la tabla de puntos durante la ronda.
-- **M**: mutear/desmutear el micrófono. La boca de cada personaje se mueve con su voz.
+- **Mouse**: mirar alrededor (tu cabeza gira igual para los demás). Click vuelve a capturar el mouse.
+- **E** (mirando tu anotador): agarrar la hoja para adivinar. **Enter** confirma, **Esc** la suelta.
+- **ESC**: pausa (seguir, cambiar personaje, micrófono, salir).
+- **TAB** (mantener): ver la tabla de puntos.
+- **M**: mutear/desmutear el micrófono. La boca de cada personaje se mueve con su voz, y la voz suena desde su cabeza (si mirás a la izquierda, el que tenés a la derecha se escucha a la derecha).
+- **R** (host, entre rondas): nueva ronda.
 
 ## Cómo está armado el código
 
@@ -67,9 +70,9 @@ Controles:
 | `shaders/` | Materiales: baldosas, madera, revoque, mantel, tele |
 | `scripts/personaje.gd` | Personaje sentado: modelo, animación, mirada, boca (jaw_open), parpadeo, caras, papelito, voz 3D |
 | `scripts/catalogo.gd` | Lista de personajes elegibles |
-| `scripts/mirada_modifier.gd` | Gira pecho, cuello y cabeza hacia donde mira el jugador |
+| `scripts/mirada_modifier.gd` | Gira pecho, cuello y cabeza hacia donde mira el jugador, y mueve brazos (IK) y dedos |
 | `scripts/selector_personaje.gd` | Selector con vista previa 3D |
-| `minijuegos/minijuego.gd` | Clase base `Minijuego`: turnos en sentido horario, timer, avisos, fin con puntos |
+| `minijuegos/minijuego.gd` | Clase base `Minijuego`: jugadores, avisos, fin con puntos (los turnos son opcionales) |
 | `minijuegos/numero_cabeza.gd` | Minijuego 1 |
 
 El host es la autoridad: reparte los números y valida cada jugada.
@@ -77,8 +80,8 @@ El host es la autoridad: reparte los números y valida cada jugada.
 ### Sumar un minijuego nuevo
 
 1. Crear `minijuegos/mi_juego.gd` con `extends Minijuego`.
-2. Sobreescribir `_al_preparar()` (UI), `_al_iniciar_servidor()` (lógica del host), `puede_jugar(id)`, etc.
-3. Registrarlo en `MINIJUEGOS` dentro de `scripts/juego.gd` y agregar su botón en el lobby (`mesa.gd`).
+2. Sobreescribir `_al_preparar()` (preparar la mesa), `_al_iniciar_servidor()` (lógica del host), `puede_jugar(id)`, etc.
+3. Registrarlo en `MINIJUEGOS` dentro de `scripts/juego.gd` y arrancarlo desde `mesa.gd`.
 
 ### Sumar un personaje
 

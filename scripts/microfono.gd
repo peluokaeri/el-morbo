@@ -8,6 +8,7 @@ extends Node
 
 const FRECUENCIA_VOZ := 16000
 const BUS := "Microfono"
+const BUS_VOCES := "Voces"
 const RUTA_CFG := "user://config.cfg"
 const UMBRAL_HABLA := 0.12      ## nivel (0..1) a partir del cual se considera que hablás
 const SOSTEN_HABLA := 0.35      ## segundos que sigue mandando después de que dejás de hablar
@@ -37,12 +38,29 @@ func _ready() -> void:
 		var y := float(b & 127) / 127.0
 		var x := (pow(256.0, y) - 1.0) / 255.0
 		_ulaw_dec[b] = -x if b & 128 else x
+	_crear_bus_voces()
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)
 	activo = cfg.get_value("audio", "micro", true)
 	abierto = cfg.get_value("audio", "micro_abierto", true)
 	if activo:
 		encender()
+
+
+## Bus de las voces: un poquito de reverb de salón para que suenen "en el bodegón".
+func _crear_bus_voces() -> void:
+	if AudioServer.get_bus_index(BUS_VOCES) >= 0:
+		return
+	var idx := AudioServer.bus_count
+	AudioServer.add_bus(idx)
+	AudioServer.set_bus_name(idx, BUS_VOCES)
+	AudioServer.set_bus_send(idx, "Master")
+	var rev := AudioEffectReverb.new()
+	rev.room_size = 0.35
+	rev.damping = 0.6
+	rev.wet = 0.08
+	rev.dry = 1.0
+	AudioServer.add_bus_effect(idx, rev)
 
 
 func set_activo(valor: bool) -> void:

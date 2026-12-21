@@ -6,6 +6,7 @@ const RUTA_CFG := "user://config.cfg"
 var _nombre: LineEdit
 var _ip: LineEdit
 var _estado: Label
+var _maximo: SpinBox
 var _botones: Array = []
 
 
@@ -53,6 +54,13 @@ func _ready() -> void:
 	_nombre.max_length = 20
 	caja.add_child(_nombre)
 
+	var fila_max := HBoxContainer.new()
+	fila_max.add_child(_texto("Si sos host: números del 1 al"))
+	_maximo = SpinBox.new()
+	_maximo.min_value = 5
+	_maximo.max_value = 1000
+	fila_max.add_child(_maximo)
+	caja.add_child(fila_max)
 	var crear := Button.new()
 	crear.text = "Crear partida (soy el host)"
 	crear.pressed.connect(_on_crear)
@@ -87,6 +95,7 @@ func _ready() -> void:
 	cfg.load(RUTA_CFG)
 	_nombre.text = cfg.get_value("menu", "nombre", "")
 	_ip.text = cfg.get_value("menu", "ip", "")
+	_maximo.value = cfg.get_value("partida", "maximo", 100)
 
 	Red.error_conexion.connect(_on_error)
 
@@ -103,8 +112,10 @@ func _texto(t: String) -> Label:
 
 func _guardar() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(RUTA_CFG)
 	cfg.set_value("menu", "nombre", _nombre.text.strip_edges())
 	cfg.set_value("menu", "ip", _ip.text.strip_edges())
+	cfg.set_value("partida", "maximo", int(_maximo.value))
 	cfg.save(RUTA_CFG)
 
 

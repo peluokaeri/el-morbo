@@ -4,6 +4,8 @@ extends RefCounted
 ## Blender con el esqueleto estándar (30 huesos), las shape keys (jaw_open, smile, ...)
 ## y la animación "sentado_idle", ponerlo en res://personajes/ y agregarlo acá.
 ##
+## mano_z: qué tan adelante apoya las manos en la mesa (según el largo de sus brazos).
+## pecho_z: dónde queda el frente del pecho (para cruzar los brazos).
 ## escala: tamaño en el juego. alto: cuánto se sube el modelo para que quede bien
 ## sentado en la silla. papel: dónde va el papelito, relativo al hueso "head"
 ## (en metros del modelo, +Y arriba, +Z hacia la cara).
@@ -15,6 +17,8 @@ const PERSONAJES := {
 		"escena": "res://personajes/tano.glb",
 		"escala": 1.15,
 		"alto": 0.12,
+		"mano_z": -0.44,
+		"pecho_z": -0.27,
 		"papel": Vector3(0, 0.34, 0.17),
 		"papel_giro": -0.05,
 		"color": Color(0.15, 0.15, 0.18),
@@ -25,6 +29,8 @@ const PERSONAJES := {
 		"escena": "res://personajes/don_mono.glb",
 		"escala": 1.15,
 		"alto": 0.12,
+		"mano_z": -0.38,
+		"pecho_z": -0.28,
 		"papel": Vector3(0, 0.25, 0.24),
 		"papel_giro": -0.2,
 		"color": Color(0.9, 0.75, 0.3),
@@ -35,6 +41,8 @@ const PERSONAJES := {
 		"escena": "res://personajes/beto.glb",
 		"escala": 1.15,
 		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.21,
 		"papel": Vector3(0, 0.24, 0.22),
 		"papel_giro": -0.2,
 		"color": Color(0.85, 0.78, 0.65),
