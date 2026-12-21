@@ -15,13 +15,42 @@ config/description="Party game de minijuegos en un bodegón."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
+config/version="0.9.0"
 
 [autoload]
 
+EOSGRuntime="*res://addons/epic-online-services-godot/runtime.gd"
+HPlatform="*res://addons/epic-online-services-godot/heos/hplatform.gd"
+HAuth="*res://addons/epic-online-services-godot/heos/hauth.gd"
+HAchievements="*res://addons/epic-online-services-godot/heos/hachievements.gd"
+HFriends="*res://addons/epic-online-services-godot/heos/hfriends.gd"
+HStats="*res://addons/epic-online-services-godot/heos/hstats.gd"
+HLeaderboards="*res://addons/epic-online-services-godot/heos/hleaderboards.gd"
+HLobbies="*res://addons/epic-online-services-godot/heos/hlobbies.gd"
+HP2P="*res://addons/epic-online-services-godot/heos/hp2p.gd"
+HSessions="*res://addons/epic-online-services-godot/heos/hsessions.gd"
+HPresence="*res://addons/epic-online-services-godot/heos/hpresence.gd"
+HStorage="*res://addons/epic-online-services-godot/heos/hstorage.gd"
+HMultiplayer="*res://addons/epic-online-services-godot/heos/hmultiplayer.gd"
+HEcom="*res://addons/epic-online-services-godot/heos/hecom.gd"
+HUI="*res://addons/epic-online-services-godot/heos/hui.gd"
 Red="*res://scripts/red.gd"
 Juego="*res://scripts/juego.gd"
 Sonidos="*res://scripts/sonidos.gd"
 Micro="*res://scripts/microfono.gd"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/epic-online-services-godot/plugin.cfg")
+
+[eosg]
+
+editor/registered_autoloads=PackedStringArray("EOSGRuntime", "HPlatform", "HAuth", "HAchievements", "HFriends", "HStats", "HLeaderboards", "HLobbies", "HP2P", "HSessions", "HPresence", "HStorage", "HMultiplayer", "HEcom", "HUI")
+multiplayer/eos_socket_name="ElMorbo"
+
+[morbo]
+
+descarga_url=""
 
 [audio]
 

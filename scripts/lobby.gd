@@ -219,7 +219,9 @@ func _actualizar_info() -> void:
 	if _lbl_info == null:
 		return
 	var lineas: Array = []
-	if Red.soy_host():
+	if Red.codigo_sala != "":
+		lineas.append("Pasales el código de la sala (click para copiarlo)")
+	elif Red.soy_host():
 		var ips := Red.mis_ips()
 		lineas.append("Pasales tu IP: " + (ips[0] if not ips.is_empty() else "?"))
 	var mic := "Micrófono apagado"
@@ -273,8 +275,25 @@ func _armar_ui() -> void:
 	salir.position = Vector2(16, 16)
 	salir.pressed.connect(Red.salir)
 	_ui.add_child(salir)
+	var y_info := 64.0
+	if Red.codigo_sala != "":
+		# Código de la sala bien grande, para dictarlo o copiarlo
+		var cod := Button.new()
+		cod.text = "SALA  " + Red.codigo_sala
+		cod.tooltip_text = "Click para copiar el código"
+		cod.add_theme_font_override("font", Tema.fuente_titulo())
+		cod.add_theme_font_size_override("font_size", 30)
+		cod.position = Vector2(16, 62)
+		cod.pressed.connect(func():
+			DisplayServer.clipboard_set(Red.codigo_sala)
+			cod.text = "¡Copiado!  " + Red.codigo_sala
+			get_tree().create_timer(1.5).timeout.connect(func():
+				if is_instance_valid(cod):
+					cod.text = "SALA  " + Red.codigo_sala))
+		_ui.add_child(cod)
+		y_info = 126.0
 	_lbl_info = Tema.label("", 14, Color(1, 0.95, 0.85, 0.75))
-	_lbl_info.position = Vector2(18, 64)
+	_lbl_info.position = Vector2(18, y_info)
 	_lbl_info.add_theme_constant_override("outline_size", 4)
 	_lbl_info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_ui.add_child(_lbl_info)

@@ -21,6 +21,9 @@ const MODOS := [
 
 var _nombre: LineEdit
 var _ip: LineEdit
+var _codigo: LineEdit
+var _btn_descarga: Button
+var _url_descarga := ""
 var _estado: Label
 var _botones_red: Array = []
 var _contenido: PanelContainer
@@ -96,6 +99,8 @@ func _ready() -> void:
 		_contenido.add_child(p)
 	_abrir("jugar")
 	Red.error_conexion.connect(_on_error)
+	Red.progreso.connect(mostrar_estado)
+	Red.version_distinta.connect(_on_version_distinta)
 
 
 func _abrir(que: String) -> void:
@@ -110,6 +115,8 @@ func _abrir(que: String) -> void:
 func mostrar_estado(texto: String) -> void:
 	_abrir("jugar")
 	_estado.text = texto
+	if _btn_descarga:
+		_btn_descarga.visible = false
 
 
 # --- Jugar: nombre, crear partida o unirse ---------------------------------------
@@ -124,30 +131,76 @@ func _panel_jugar() -> Control:
 	_nombre.placeholder_text = "Ej: Pelu"
 	_nombre.max_length = 20
 	caja.add_child(_nombre)
+
+	# Sala con código (Epic)
 	var crear := Button.new()
-	crear.text = "Crear partida (soy el host)"
-	crear.pressed.connect(_on_crear)
+	crear.text = "Crear sala (te da un código para pasarle a los pibes)"
+	crear.pressed.connect(_on_crear_sala)
 	caja.add_child(crear)
-	caja.add_child(HSeparator.new())
-	caja.add_child(Tema.label("O unite a la de un amigo: IP del host (Tailscale/ZeroTier)", 18))
+	caja.add_child(Tema.label("O entrá a la sala de un amigo con su código", 18))
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 8)
+	caja.add_child(fila)
+	_codigo = LineEdit.new()
+	_codigo.placeholder_text = "MORBO-1234"
+	_codigo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_codigo.text_submitted.connect(func(_t): _on_unirse_codigo())
+	fila.add_child(_codigo)
+	var entrar := Button.new()
+	entrar.text = "  Entrar  "
+	entrar.pressed.connect(_on_unirse_codigo)
+	fila.add_child(entrar)
+
+	# Por IP (Tailscale / misma PC), escondido
+	var ver_ip := Button.new()
+	ver_ip.flat = true
+	ver_ip.text = "▸ Avanzado: jugar por IP (Tailscale / misma PC)"
+	ver_ip.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		ver_ip.add_theme_color_override(c, Color(1, 0.9, 0.75, 0.8 if c == "font_color" else 1.0))
+	caja.add_child(ver_ip)
+	var caja_ip := VBoxContainer.new()
+	caja_ip.add_theme_constant_override("separation", 8)
+	caja_ip.visible = not Red.epic_configurado()
+	caja.add_child(caja_ip)
+	ver_ip.pressed.connect(func():
+		caja_ip.visible = not caja_ip.visible
+		ver_ip.text = ("▾" if caja_ip.visible else "▸") + ver_ip.text.substr(1))
+	if caja_ip.visible:
+		ver_ip.text = "▾" + ver_ip.text.substr(1)
+	var crear_ip := Button.new()
+	crear_ip.text = "Crear partida por IP (soy el host)"
+	crear_ip.pressed.connect(_on_crear)
+	caja_ip.add_child(crear_ip)
+	var fila_ip := HBoxContainer.new()
+	fila_ip.add_theme_constant_override("separation", 8)
+	caja_ip.add_child(fila_ip)
 	_ip = LineEdit.new()
-	_ip.placeholder_text = "Ej: 100.101.102.103  (o 127.0.0.1 en la misma PC)"
-	caja.add_child(_ip)
-	var unirse := Button.new()
-	unirse.text = "Unirse"
-	unirse.pressed.connect(_on_unirse)
-	caja.add_child(unirse)
+	_ip.placeholder_text = "IP del host (o 127.0.0.1)"
+	_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip.text_submitted.connect(func(_t): _on_unirse())
+	fila_ip.add_child(_ip)
+	var unirse := Button.new()
+	unirse.text = "  Unirse  "
+	unirse.pressed.connect(_on_unirse)
+	fila_ip.add_child(unirse)
+
 	caja.add_child(Tema.label("El personaje y el minijuego se eligen en el lobby.", 15, Color(1, 0.9, 0.75, 0.65)))
 	_estado = Label.new()
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_estado.add_theme_color_override("font_color", Color(1, 0.6, 0.45))
 	caja.add_child(_estado)
-	_botones_red = [crear, unirse]
+	_btn_descarga = Button.new()
+	_btn_descarga.text = "Bajar la versión nueva"
+	_btn_descarga.visible = false
+	_btn_descarga.pressed.connect(func(): OS.shell_open(_url_descarga))
+	caja.add_child(_btn_descarga)
+	_botones_red = [crear, entrar, crear_ip, unirse]
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)
 	_nombre.text = cfg.get_value("menu", "nombre", "")
 	_ip.text = cfg.get_value("menu", "ip", "")
+	_codigo.text = cfg.get_value("menu", "codigo", "")
 	return caja
 
 
@@ -250,6 +303,7 @@ func _guardar() -> void:
 	cfg.load(RUTA_CFG)
 	cfg.set_value("menu", "nombre", _nombre.text.strip_edges())
 	cfg.set_value("menu", "ip", _ip.text.strip_edges())
+	cfg.set_value("menu", "codigo", _codigo.text.strip_edges())
 	cfg.save(RUTA_CFG)
 
 
@@ -278,6 +332,33 @@ func _on_unirse() -> void:
 	mostrar_estado("Conectando a %s..." % _ip.text.strip_edges())
 	_set_botones(false)
 	Red.unirse(_ip.text, _nombre.text.strip_edges())
+
+
+func _on_crear_sala() -> void:
+	if not _nombre_ok():
+		return
+	_guardar()
+	_set_botones(false)
+	Red.crear_sala(_nombre.text.strip_edges())
+
+
+func _on_unirse_codigo() -> void:
+	if not _nombre_ok():
+		return
+	var codigo := Red.normalizar_codigo(_codigo.text)
+	if codigo == "":
+		mostrar_estado("Poné el código de la sala (MORBO-1234, o solo los 4 números).")
+		_codigo.grab_focus()
+		return
+	_codigo.text = codigo
+	_guardar()
+	_set_botones(false)
+	Red.unirse_codigo(codigo, _nombre.text.strip_edges())
+
+
+func _on_version_distinta(version_host: String, url: String) -> void:
+	_url_descarga = url
+	_btn_descarga.visible = url != "" and version_host.naturalnocasecmp_to(Red.VERSION) > 0
 
 
 func _on_error(motivo: String) -> void:

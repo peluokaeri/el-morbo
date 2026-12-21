@@ -1,16 +1,30 @@
 extends Node
-## Red: conexión host/cliente con ENet (sin servidores ni Steam).
-## El host es la autoridad de todo: decide números, turnos y puntajes.
-## Para jugar por internet se usa Tailscale o ZeroTier: el host pasa su IP (100.x.x.x).
+## Red: conexión host/cliente. El host es la autoridad de todo: decide números, turnos y puntajes.
+## Dos formas de entrar:
+##  - Sala con código (Epic Online Services, plugin EOSG): login anónimo por Device ID, el host crea
+##    una sala MORBO-1234 y los demás la buscan por el código. Conecta P2P (o por relay de Epic).
+##  - Por IP (ENet), para Tailscale/ZeroTier o la misma PC.
 
 signal conectado                      ## Entré a la mesa (como host o cliente aceptado).
 signal desconectado(motivo: String)   ## Salí de la partida (motivo vacío = salí yo).
 signal error_conexion(motivo: String) ## No pude entrar.
 signal jugadores_cambiaron
+signal progreso(texto: String)          ## Mensajes mientras conecta con Epic.
+signal version_distinta(version_host: String, url: String)  ## La sala tiene otra versión del juego.
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.8.0"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.9.0"  ## Todos tienen que tener la misma versión del juego.
+const BUCKET := "elmorbo"
+const PREFIJO_CODIGO := "MORBO-"
+## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
+const ARCHIVO_CRED := "res://eos_credenciales.cfg"
+
+enum Modo { NADA, IP, EPIC }
+var modo := Modo.NADA
+var codigo_sala := ""
+var _entrada_pedida := false
+var _conectando := false
 
 ## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
 var jugadores: Dictionary = {}
@@ -22,6 +36,8 @@ func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
+	HMultiplayer.joined.connect(_on_connected_to_server)
+	HMultiplayer.ended.connect(_on_eos_terminado)
 
 
 # --- API pública -----------------------------------------------------------
@@ -35,7 +51,12 @@ func hostear(nombre: String) -> void:
 		error_conexion.emit("No pude abrir el puerto %d. ¿Ya hay otra partida abierta en esta PC?" % PUERTO)
 		return
 	multiplayer.multiplayer_peer = peer
-	jugadores = {1: {"nombre": nombre, "asiento": 0, "personaje": _personaje_preferido(0)}}
+	modo = Modo.IP
+	_empezar_como_host()
+
+
+func _empezar_como_host() -> void:
+	jugadores = {1: {"nombre": mi_nombre, "asiento": 0, "personaje": _personaje_preferido(0)}}
 	conectado.emit()
 	jugadores_cambiaron.emit()
 
@@ -49,6 +70,153 @@ func unirse(ip: String, nombre: String) -> void:
 		error_conexion.emit("No pude crear la conexión. ¿La IP está bien escrita?")
 		return
 	multiplayer.multiplayer_peer = peer
+	modo = Modo.IP
+
+
+# --- Salas con código (Epic) ----------------------------------------------------
+
+## ¿Están las credenciales de Epic? Sin ellas solo se puede jugar por IP.
+func epic_configurado() -> bool:
+	return _credenciales() != null
+
+
+## Link para bajar la última versión (Proyecto > Configuración > morbo/descarga_url).
+func url_descarga() -> String:
+	return String(ProjectSettings.get_setting("morbo/descarga_url", ""))
+
+
+func crear_sala(nombre: String) -> void:
+	if _conectando:
+		return
+	cerrar()
+	mi_nombre = nombre
+	_conectando = true
+	if not await _preparar_epic(nombre):
+		_conectando = false
+		return
+	codigo_sala = _codigo_nuevo()
+	progreso.emit("Creando la sala %s..." % codigo_sala)
+	HMultiplayer.transport = HMultiplayer.Transport.EOS
+	var ok: bool = await HMultiplayer.host_async({
+		"max_players": MAX_JUGADORES,
+		"bucket_id": BUCKET,
+		"attributes": {"codigo": codigo_sala, "version": VERSION, "descarga": url_descarga()},
+	})
+	_conectando = false
+	if not ok:
+		codigo_sala = ""
+		error_conexion.emit("No se pudo crear la sala (%s)." % EOS.result_str(HMultiplayer.last_result))
+		return
+	modo = Modo.EPIC
+	_empezar_como_host()
+
+
+func unirse_codigo(texto: String, nombre: String) -> void:
+	if _conectando:
+		return
+	var codigo := normalizar_codigo(texto)
+	if codigo == "":
+		error_conexion.emit("El código tiene que ser tipo MORBO-1234.")
+		return
+	cerrar()
+	mi_nombre = nombre
+	_conectando = true
+	if not await _preparar_epic(nombre):
+		_conectando = false
+		return
+	progreso.emit("Buscando la sala %s..." % codigo)
+	var salas: Array = []
+	for intento in 3:  # una sala recién creada tarda unos segundos en aparecer en las búsquedas
+		salas = await HLobbies.search_by_attribute_async({"codigo": codigo})
+		if not salas.is_empty() or not _conectando:
+			break
+		await get_tree().create_timer(2.5).timeout
+	if not _conectando:
+		return
+	if salas.is_empty():
+		_conectando = false
+		error_conexion.emit("No encontré la sala %s. Revisá el código, o esperá unos segundos si recién la crearon." % codigo)
+		return
+	var sala = salas[0]
+	var v := String(sala.get_attribute_value("version", ""))
+	if v != VERSION:
+		_conectando = false
+		_avisar_version(v, String(sala.get_attribute_value("descarga", "")))
+		return
+	progreso.emit("Entrando a la sala %s..." % codigo)
+	HMultiplayer.transport = HMultiplayer.Transport.EOS
+	modo = Modo.EPIC
+	codigo_sala = codigo
+	var ok: bool = await HMultiplayer.join_async(sala)
+	_conectando = false
+	if not ok and modo == Modo.EPIC:
+		modo = Modo.NADA
+		codigo_sala = ""
+		error_conexion.emit("No pude entrar a la sala (%s)." % EOS.result_str(HMultiplayer.last_result))
+
+
+## "4821", "morbo 4821" o "MORBO-4821" -> "MORBO-4821". Vacío si no sirve.
+static func normalizar_codigo(texto: String) -> String:
+	var digitos := ""
+	for c in texto:
+		if c >= "0" and c <= "9":
+			digitos += c
+	return PREFIJO_CODIGO + digitos if digitos.length() == 4 else ""
+
+
+func _codigo_nuevo() -> String:
+	return PREFIJO_CODIGO + "%04d" % randi_range(0, 9999)
+
+
+func _preparar_epic(nombre: String) -> bool:
+	if not HPlatform.is_ready():
+		var creds = _credenciales()
+		if creds == null:
+			error_conexion.emit("Falta configurar Epic en esta copia del juego (eos_credenciales.cfg). Mientras tanto se puede jugar por IP.")
+			return false
+		progreso.emit("Conectando con Epic...")
+		if not await HPlatform.setup_eos_async(creds):
+			error_conexion.emit("No pude iniciar Epic Online Services (%s)." % EOS.result_str(HPlatform.last_result))
+			return false
+	if not HAuth.is_logged_in():
+		progreso.emit("Iniciando sesión (anónima)...")
+		if not await HAuth.login_anonymous_async(nombre):
+			error_conexion.emit("No pude iniciar sesión en Epic (%s). ¿Hay internet?" % EOS.result_str(HAuth.last_result))
+			return false
+	HMultiplayer.display_name = nombre
+	return true
+
+
+func _credenciales():
+	var c := HCredentials.new()
+	var cfg := ConfigFile.new()
+	if cfg.load(ARCHIVO_CRED) == OK:
+		for k in ["product_id", "sandbox_id", "deployment_id", "client_id", "client_secret"]:
+			c.set(k, String(cfg.get_value("epic", k, "")).strip_edges())
+	else:
+		c = HCredentials.from_project_settings()
+	c.product_name = "El Morbo"
+	c.product_version = VERSION
+	if c.product_id == "" or c.sandbox_id == "" or c.deployment_id == "" or c.client_id == "" or c.client_secret == "":
+		return null
+	return c
+
+
+func _avisar_version(version_host: String, url: String) -> void:
+	if url == "":
+		url = url_descarga()
+	if version_host.naturalnocasecmp_to(VERSION) > 0:
+		error_conexion.emit("Hay una versión nueva del juego (%s, vos tenés %s). Bajala y volvé a entrar." % [version_host, VERSION])
+	else:
+		error_conexion.emit("El host tiene una versión vieja (%s, vos tenés %s). Que actualice el juego." % [version_host, VERSION])
+	version_distinta.emit(version_host, url)  # después del error, así el menú muestra el botón de descarga
+
+
+func _on_eos_terminado(motivo) -> void:
+	if modo != Modo.EPIC or motivo == HMultiplayer.EndReason.LEFT or not en_partida():
+		return
+	cerrar()
+	desconectado.emit("Se cortó la conexión con la sala.")
 
 
 ## Salir de la partida por voluntad propia.
@@ -58,9 +226,16 @@ func salir() -> void:
 
 
 func cerrar() -> void:
-	var peer := multiplayer.multiplayer_peer
-	if peer != null and not (peer is OfflineMultiplayerPeer):
-		peer.close()
+	_conectando = false
+	_entrada_pedida = false
+	if modo == Modo.EPIC or HMultiplayer.is_active():
+		HMultiplayer.leave_async()
+	else:
+		var peer := multiplayer.multiplayer_peer
+		if peer != null and not (peer is OfflineMultiplayerPeer):
+			peer.close()
+	modo = Modo.NADA
+	codigo_sala = ""
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	jugadores = {}
 	Juego.reiniciar()
@@ -126,7 +301,7 @@ func enviar_voz(bytes: PackedByteArray) -> void:
 		_voz.rpc(bytes)
 
 
-@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+@rpc("any_peer", "call_remote", "unreliable", 1)
 func _voz(bytes: PackedByteArray) -> void:
 	Micro.recibir_voz(multiplayer.get_remote_sender_id(), bytes)
 
@@ -165,7 +340,7 @@ func enviar_estado(yaw: float, pitch: float, boca: float) -> void:
 		_estado.rpc(yaw, pitch, boca)
 
 
-@rpc("any_peer", "call_remote", "unreliable_ordered")
+@rpc("any_peer", "call_remote", "unreliable")
 func _estado(yaw: float, pitch: float, boca: float) -> void:
 	var mesa = Juego.mesa
 	if mesa != null:
@@ -175,6 +350,9 @@ func _estado(yaw: float, pitch: float, boca: float) -> void:
 # --- Internos ----------------------------------------------------------------
 
 func _on_connected_to_server() -> void:
+	if _entrada_pedida or multiplayer.is_server():
+		return
+	_entrada_pedida = true
 	_pedir_entrar.rpc_id(1, mi_nombre, VERSION, _personaje_preferido(-1))
 
 
@@ -184,7 +362,7 @@ func _pedir_entrar(nombre: String, version: String, personaje: String) -> void:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if version != VERSION:
-		_rechazar.rpc_id(id, "Versión distinta: el host tiene %s y vos %s." % [VERSION, version])
+		_version_rechazada.rpc_id(id, VERSION, url_descarga())
 		return
 	if Juego.en_minijuego:
 		_rechazar.rpc_id(id, "Hay un minijuego en curso. Probá de nuevo cuando termine.")
@@ -223,6 +401,13 @@ func _rechazar(motivo: String) -> void:
 	_fallar.call_deferred(motivo)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _version_rechazada(version_host: String, url: String) -> void:
+	(func():
+		cerrar()
+		_avisar_version(version_host, url)).call_deferred()
+
+
 func _fallar(motivo: String) -> void:
 	cerrar()
 	error_conexion.emit(motivo)
@@ -238,10 +423,15 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connection_failed() -> void:
-	_fallar("No pude conectar con el host. Revisá la IP y que estén los dos en Tailscale/ZeroTier.")
+	if modo == Modo.EPIC:
+		_fallar("No pude conectar con el host de la sala.")
+	else:
+		_fallar("No pude conectar con el host. Revisá la IP y que estén los dos en Tailscale/ZeroTier.")
 
 
 func _on_server_disconnected() -> void:
+	if not en_partida():
+		return
 	cerrar()
 	desconectado.emit("Se cortó la conexión con el host.")
 

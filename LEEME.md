@@ -1,6 +1,6 @@
 # El Morbo
 
-Party game de minijuegos en un bodegón argentino. Godot 4.8, multijugador host + amigos (sin servidores).
+Party game de minijuegos en un bodegón argentino. Godot 4.8, multijugador host + amigos (sin servidores propios: salas con código por Epic Online Services, o por IP).
 
 ## Abrirlo
 
@@ -11,25 +11,44 @@ Party game de minijuegos en un bodegón argentino. Godot 4.8, multijugador host 
 ## Probar solo en tu PC (antes de llamar a los pibes)
 
 En el editor: **Depurar → Personalizar instancias de ejecución…** → activá *Habilitar múltiples instancias* y poné 3.
-Al apretar F5 se abren 3 ventanas: en una tocás **Crear partida**, en las otras ponés la IP `127.0.0.1` y **Unirse**.
+Al apretar F5 se abren 3 ventanas: en una abrís **Avanzado: jugar por IP** y tocás **Crear partida por IP**, en las otras ponés la IP `127.0.0.1` y **Unirse**.
+(Con Epic no se puede probar en una sola PC: las 3 ventanas serían el mismo jugador anónimo.)
 
-## Jugar con amigos por internet
+## Jugar con amigos por internet: sala con código (Epic Online Services)
 
-Usamos **Tailscale** (gratis) para que parezca que están todos en la misma red:
+1. El host toca **Crear sala**. Arriba a la izquierda del lobby aparece el código, tipo **MORBO-4821** (click para copiarlo).
+2. Los demás lo escriben (alcanza con los 4 números) y tocan **Entrar**.
 
-1. Todos instalan Tailscale (https://tailscale.com/download) y entran con su cuenta.
-2. El host invita a los amigos a su red: en el panel de Tailscale → *Share* de su máquina, o *Invite users*.
-3. El host abre el juego y toca **Crear partida**. Arriba a la izquierda le aparece su IP (empieza con `100.`).
-4. Los amigos ponen esa IP y tocan **Unirse**.
-5. La primera vez Windows pregunta por el firewall: **Permitir** (redes privadas y públicas).
+No hace falta Tailscale ni abrir puertos: se conectan P2P y, si el router no deja, por los relays de Epic.
+El login es anónimo (Device ID): nadie necesita cuenta de Epic.
+Todos tienen que tener la misma versión del juego. Si alguien entra con una vieja, le sale "Hay una versión nueva" con un botón para bajarla
+(el link se configura en **Proyecto → Configuración del proyecto → morbo/descarga_url**, y viaja con la sala del host).
 
-El puerto es el **7777 UDP**. Todos tienen que tener la misma versión del juego.
 La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la cabeza de tu personaje (con sonido 3D). Usen **auriculares** para que no se acople. **M** mutea. En **Opciones** (menú principal o ESC) ajustás los volúmenes (general, voces, efectos) y podés activar **push to talk** (por defecto la **V**, se puede cambiar). Si estás muteado o no apretás la tecla, la boca de tu personaje no se mueve.
 
-### Pasarle el juego a los amigos
+### Configurar Epic (una sola vez, lo hace el dueño del juego)
 
-- Opción fácil: que instalen Godot 4.8 y abran este proyecto igual que vos.
-- Opción .exe: en Godot, **Proyecto → Exportar… → Agregar → Windows Desktop** (la primera vez te pide bajar las *export templates*, aceptá). Exportá, y pasales el `.exe` + `.pck` en un zip.
+1. Entrá a https://dev.epicgames.com/portal con tu cuenta de Epic, creá tu **organización** y aceptá los términos.
+2. **Crear producto** → nombre "El Morbo".
+3. En el producto: **Product Settings**. Ahí están el **Product ID**, y en *Sandboxes / Deployments* el **Sandbox ID** y el **Deployment ID** (usá el deployment del sandbox Live o uno de Dev).
+4. Pestaña **Clients** → **Add new client policy**: nombre "Morbo P2P", tipo **Peer2Peer**. Guardar.
+5. **Add new client**: nombre "Morbo juego", policy "Morbo P2P". Te da **Client ID** y **Client Secret**.
+6. Copiá `eos_credenciales.ejemplo.cfg` como `eos_credenciales.cfg` (al lado de `project.godot`) y completá los 5 datos.
+
+`eos_credenciales.cfg` **no va al repo** (está en `.gitignore`). Al exportar se mete dentro del `.exe`, así que tus amigos no necesitan nada.
+Sin ese archivo el juego anda igual, pero solo por IP.
+
+### Exportar el .exe para Windows
+
+1. La primera vez: **Editor → Administrar plantillas de exportación → Descargar e instalar**.
+2. **Proyecto → Exportar…** → ya está el preset **Windows** → **Exportar proyecto** (sacale el tilde a *Exportar con depuración*).
+3. Queda en `export/windows/`: `ElMorbo.exe` + `EOSSDK-Win64-Shipping.dll`, `libeosg...dll` y `xaudio2_9redist.dll`. Pasá **toda la carpeta** en un zip.
+4. Para una versión nueva: subí `Red.VERSION` y `config/version`, exportá de nuevo y reemplazá el zip en el link de descarga.
+
+### Por IP (Tailscale o misma red), como antes
+
+En **Jugar → Avanzado: jugar por IP**. Todos instalan Tailscale (https://tailscale.com/download), el host toca **Crear partida por IP**
+y pasa su IP (empieza con `100.`), los demás la ponen y tocan **Unirse**. Puerto **7777 UDP**; la primera vez Windows pregunta por el firewall: **Permitir**.
 
 ## Lobby
 
@@ -73,7 +92,7 @@ Controles:
 | Archivo | Qué hace |
 |---|---|
 | `scripts/menu.gd` | Menú principal: Jugar, Personajes (galería), Modos de juego, Opciones, Salir |
-| `scripts/red.gd` (autoload `Red`) | Conexión ENet host/cliente, lista de jugadores y asientos |
+| `scripts/red.gd` (autoload `Red`) | Conexión: salas con código (Epic, plugin EOSG en `addons/`) o por IP (ENet); lista de jugadores y asientos |
 | `scripts/juego.gd` (autoload `Juego`) | Sistema compartido: puntajes, rondas, arranca/cierra minijuegos |
 | `scripts/lobby.gd`, `scripts/figura_lobby.gd` | Lobby: jugadores parados en fila, cambio de personaje, el host elige el minijuego |
 | `scripts/gore.gd` | Explosión del que pierde: gotas, pedazos y manchas de sangre |
