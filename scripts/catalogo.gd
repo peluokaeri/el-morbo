@@ -95,9 +95,21 @@ const PERSONAJES := {
 		"papel_giro": -0.2,
 		"color": Color(0.45, 0.7, 0.35),
 	},
+	"marselo": {
+		"nombre": "Marselo",
+		"descripcion": "Carpincho barril con cara de Chad, rastas rubias y cadena AURA.",
+		"escena": "res://personajes/marselo.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.4,
+		"pecho_z": -0.26,
+		"papel": Vector3(0, 0.27, 0.25),
+		"papel_giro": -0.3,
+		"color": Color(0.85, 0.6, 0.4),
+	},
 }
 
-const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "drowned", "gustavo"]
+const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "drowned", "gustavo", "marselo"]
 
 
 static func existe(clave: String) -> bool:

@@ -51,7 +51,7 @@ func _ready() -> void:
 	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
 	add_child(barman)
 	_camara = Camera3D.new()
-	_camara.fov = 72
+	_camara.fov = FOV_NORMAL
 	_camara.near = 0.03
 	add_child(_camara)
 	_camara.make_current()
@@ -297,7 +297,15 @@ func _aplicar_camara() -> void:
 	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0)), _ojos)
 
 
+const FOV_NORMAL := 72.0
+const FOV_ZOOM := 30.0
+
+
 func _process(delta: float) -> void:
+	# Zoom: mantener clic derecho
+	var zoom := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
+			and not _ruleta.visible
+	_camara.fov = lerpf(_camara.fov, FOV_ZOOM if zoom else FOV_NORMAL, 1.0 - exp(-delta * 12.0))
 	var yo = personaje_de(Red.mi_id())
 	if yo != null:
 		yo.set_mirada(_yaw, PITCH_BASE + _pitch)
@@ -356,8 +364,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_ruleta.mover(event.relative)
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_yaw = clampf(_yaw - event.relative.x * SENSIBILIDAD, deg_to_rad(-120), deg_to_rad(120))
-		_pitch = clampf(_pitch - event.relative.y * SENSIBILIDAD, deg_to_rad(-55), deg_to_rad(75))
+		var sens := SENSIBILIDAD * _camara.fov / FOV_NORMAL   # con zoom el mouse va más lento
+		_yaw = clampf(_yaw - event.relative.x * sens, deg_to_rad(-120), deg_to_rad(120))
+		_pitch = clampf(_pitch - event.relative.y * sens, deg_to_rad(-55), deg_to_rad(75))
 		_aplicar_camara()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -599,7 +608,7 @@ func set_aviso(texto: String) -> void:
 func _actualizar_controles() -> void:
 	if _controles == null:
 		return
-	var lineas: Array = ["Mouse: mirar   ·   E: adivinar (mirando tu anotador)   ·   T: gestos   ·   M: mutear   ·   TAB: puntos   ·   ESC: pausa"]
+	var lineas: Array = ["Mouse: mirar (clic der: zoom)   ·   E: adivinar (mirando tu anotador)   ·   T: gestos   ·   M: mutear   ·   TAB: puntos   ·   ESC: pausa"]
 	if espectador:
 		lineas = ["ESPECTADOR (estás muerto: escuchás pero no hablás)   ·   Click / 1 2 3: cambiar toma   ·   TAB: puntos"]
 	if Red.soy_host():

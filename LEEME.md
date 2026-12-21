@@ -81,6 +81,7 @@ En la mesa no hay interfaz: solo los controles chiquitos arriba a la izquierda.
 
 Controles:
 - **Mouse**: mirar alrededor (tu cabeza gira igual para los demás). Click vuelve a capturar el mouse.
+- **Clic derecho** (mantener): zoom, para ver de lejos.
 - **E** (mirando tu anotador): agarrar la hoja para adivinar. **Enter** confirma, **Esc** la suelta.
 - **ESC**: pausa (seguir, que me escuchen, opciones, salir).
 - **V** (si activaste push to talk): mantener para hablar.
