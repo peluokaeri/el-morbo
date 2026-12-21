@@ -101,7 +101,7 @@ Controles:
 
 ## Minijuego 3: El impostor
 
-- Sin papeles en la frente. Al empezar todos agarran su hoja: dice el mismo famoso para todos, menos para el impostor, que dice **IMPOSTOR**. 15 segundos para leerla (después se puede volver a mirar con **E** en tu anotador). Nadie ve la hoja de los demás.
+- Sin papeles. Al empezar, a cada uno le sale en el medio de su pantalla lo que le tocó: el mismo famoso para todos, menos para el impostor, que ve **SOS EL IMPOSTOR**. 15 segundos para leerlo (después se puede volver a ver con **E** mirando tu anotador). Nadie ve lo de los demás.
 - Arranca alguien al azar (cada ronda uno distinto) y en el sentido del reloj cada uno tiene **1 minuto** para decir UNA palabra que tenga que ver con el famoso. **Enter** pasa el turno. El impostor chamuya.
 - Después, **votación de 2 minutos**: mirás al que sospechás y apretás **E**; tu personaje lo señala con el dedo. Cuando votaron todos (o se acaba el tiempo) al más votado le explota la cabeza. Empate o sin votos: no se va nadie.
 - Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras y otra votación. Si quedan solo el impostor y uno más, gana el impostor.

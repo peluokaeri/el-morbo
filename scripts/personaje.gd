@@ -59,31 +59,48 @@ var _t := 0.0
 
 var _mirada_obj := Vector2.ZERO
 
-# Gestos con las manos (ruleta T). Posiciones en el marco de la mirada: x derecha, y arriba, z adelante.
-# dir = hacia dónde apuntan los dedos, palma = hacia dónde mira la palma. Dedos: índice, medio, anular, meñique, pulgar.
+# Gestos con las manos (ruleta T). Posiciones de la muñeca en el marco de la mirada: x derecha, y arriba,
+# z adelante. dir = hacia dónde apuntan los dedos (el dorso de la mano), palma = hacia dónde mira la palma.
+# dedos (índice, medio, anular, meñique, pulgar): número = cuánto se cierra todo el dedo, o [base, medio, punta].
+# Los dedos parten estirados (no de la pose de la mesa). abre = separa el dedo hacia el meñique (negativo: hacia el pulgar).
 const GESTO_SEG := 2.8
+const PUNIO := [1.45, 1.55, 1.1]
 const GESTOS := {
 	"corazon": {"nombre": "Corazón",
-		"r": {"pos": Vector3(0.06, -0.17, 0.44), "dir": Vector3(-0.5, 0.85, 0.0), "palma": Vector3(0, 0, 1), "dedos": [0.6, 0.65, 0.7, 0.75, 0.15]},
-		"l": {"pos": Vector3(-0.06, -0.17, 0.44), "dir": Vector3(0.5, 0.85, 0.0), "palma": Vector3(0, 0, 1), "dedos": [0.6, 0.65, 0.7, 0.75, 0.15]}},
+		# Cada mano hace media "C" (dorso hacia los demás): dedos curvos que se tocan arriba, pulgares abajo.
+		"r": {"pos": Vector3(0.08, -0.25, 0.44), "dir": Vector3(0.03, 1.0, 0.0), "palma": Vector3(-0.88, -0.03, -0.48),
+			"dedos": [[1.17, 1.44, 0.21], [1.22, 1.44, 0.21], [1.27, 1.44, 0.21], [1.32, 1.44, 0.21], [1.5, 0.55, 0.37]], "abre": [0.05, 0.0, -0.05, -0.1, 0.69]},
+		"l": {"pos": Vector3(-0.08, -0.25, 0.44), "dir": Vector3(-0.03, 1.0, 0.0), "palma": Vector3(0.88, -0.03, -0.48),
+			"dedos": [[1.17, 1.44, 0.21], [1.22, 1.44, 0.21], [1.27, 1.44, 0.21], [1.32, 1.44, 0.21], [1.5, 0.55, 0.37]], "abre": [0.05, 0.0, -0.05, -0.1, 0.69]}},
 	"fuck": {"nombre": "Fuck you",
-		"r": {"pos": Vector3(0.12, -0.04, 0.46), "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [1.5, 0.0, 1.5, 1.5, 0.9], "sube": 0.02}},
+		"r": {"pos": Vector3(0.12, -0.04, 0.46), "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
 	"coger": {"nombre": "Ñaca ñaca",
-		"l": {"pos": Vector3(-0.03, -0.2, 0.34), "dir": Vector3(0, 0, 1), "palma": Vector3(0, 1, 0), "dedos": [1.0, 1.4, 1.5, 1.5, 0.75]},
-		"r": {"pos": Vector3(0.16, -0.16, 0.42), "dir": Vector3(-1, 0, 0), "palma": Vector3(0, -1, 0), "dedos": [0.0, 1.5, 1.5, 1.5, 0.8], "mete": 0.06}},
+		# Izquierda: el "OK" (índice y pulgar hacen el agujerito, los otros tres arriba), palma hacia adelante.
+		"l": {"pos": Vector3(-0.05, -0.32, 0.42), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.2, 0.0, 1.0),
+			"dedos": [[1.05, 1.6, 0.7], [0.1, 0.1, 0.05], [0.12, 0.1, 0.05], [0.15, 0.1, 0.05], [-0.1, 1.04, 0.42]], "abre": [0.12, 0.0, 0.12, 0.25, 0.91]},
+		# Derecha: puño con el índice estirado que entra y sale del agujerito.
+		"r": {"pos": Vector3(0.38, -0.24, 0.51), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -0.45, -1.0),
+			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.5, 0.6, 0.4]], "mete": 0.08}},
 	"like": {"nombre": "Joya",
-		"r": {"pos": Vector3(0.12, -0.12, 0.4), "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [1.5, 1.5, 1.5, 1.5, 0.0], "sube": 0.015}},
+		"r": {"pos": Vector3(0.12, -0.12, 0.4), "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [PUNIO, PUNIO, PUNIO, PUNIO, 0.0], "sube": 0.015}},
 	"saludo": {"nombre": "Saludar",
-		"r": {"pos": Vector3(0.18, 0.0, 0.38), "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "agita": 0.45}},
+		"r": {"pos": Vector3(0.18, 0.0, 0.38), "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "abre": [-0.05, 0.0, 0.08, 0.16, 0.0], "agita": 0.45}},
 	"manito": {"nombre": "¿Qué querés?",
-		"r": {"pos": Vector3(0.1, -0.12, 0.4), "dir": Vector3(0, 1, 0.25), "palma": Vector3(0, 0, -1), "dedos": [0.8, 0.75, 0.8, 0.85, 0.75], "sacude": 0.035}},
+		# El montoncito: las puntas de los dedos juntas con la del pulgar, mano para arriba, y se sacude.
+		"r": {"pos": Vector3(0.12, -0.28, 0.42), "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
+			"dedos": [[0.2, 1.22, 1.2], [0.59, 1.22, 1.2], [0.2, 1.22, 1.2], [0.2, 1.22, 1.2], [0.3, 0.07, 0.09]], "abre": [0.6, 0.22, -0.18, -0.6, 1.18], "sacude": 0.03}},
 	"senalar": {"nombre": "Señalar",
-		"r": {"pos": Vector3(0.11, -0.12, 0.44), "dir": Vector3(0, 0.05, 1), "palma": Vector3(0, -1, 0), "dedos": [0.0, 1.5, 1.5, 1.5, 0.7]}},
+		# Índice estirado para adelante, los otros cerrados y el pulgar cruzado encima del mayor.
+		"r": {"pos": Vector3(0.14, -0.13, 0.5), "dir": Vector3(-0.05, 0.05, 1.0), "palma": Vector3(-0.55, -0.85, 0.0),
+			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.35, 0.92, -0.27]], "abre": [0.0, 0.0, 0.0, 0.0, 1.2]}},
 	"cuernos": {"nombre": "Rock",
-		"r": {"pos": Vector3(0.12, -0.05, 0.42), "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, 1.5, 1.5, 0.0, 1.1], "sube": 0.02}},
+		"r": {"pos": Vector3(0.12, -0.05, 0.42), "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.8, 0.6, 0.4]], "abre": [-0.1, 0.0, 0.0, 0.15, 0.0], "sube": 0.02}},
 }
 const ORDEN_GESTOS := ["corazon", "fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
+var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
+var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
+var _k_mano := 0.0   ## tamaño de la mano comparado con la del Tano (los gestos se calcularon con la suya)
 var _t_gesto := 0.0
 var _gesto_fijo := false     ## true: se mantiene hasta que lo suelten (señalar para votar)
 var _mirada := Vector2.ZERO
@@ -127,22 +144,59 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 ## Texto del papelito de la frente. Vacío = sin papelito.
 func set_cartel(texto: String, color: Color = Color(0.12, 0.1, 0.35)) -> void:
 	_papel.visible = texto != "" and not es_local and not explotado
-	_ajustar(_lbl_numero, texto, 110, 190)
+	_ajustar(_lbl_numero, texto, 110, 176, 100)
 	_lbl_numero.modulate = color
 
 
-## Texto que entra en un papel: los cortos van grandes; los largos (nombres) más chicos y en dos renglones.
-func _ajustar(l: Label3D, texto: String, grande: int, ancho_px: int) -> void:
-	l.text = texto
-	if texto.length() <= 5:
+## Texto que entra en un papel: elige en cuántos renglones partirlo (1, 2 o 3, cortando solo entre
+## palabras) y el tamaño de letra más grande con el que entra entero en ancho_px x alto_px.
+func _ajustar(l: Label3D, texto: String, grande: int, ancho_px: int, alto_px: int = 0) -> void:
+	if alto_px <= 0:
+		alto_px = int(ancho_px * 0.55)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.width = 500
+	var fuente: Font = l.font if l.font != null else ThemeDB.fallback_font
+	var palabras := texto.strip_edges().split(" ", false)
+	if palabras.size() == 0:
+		l.text = texto
 		l.font_size = grande
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		l.width = 500
-	else:
-		var tam := int(clampf(ancho_px * 3.2 / maxf(texto.length(), 1.0), 30.0, grande * 0.55))
-		l.font_size = tam
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.width = ancho_px
+		return
+	var mejor_txt := texto
+	var mejor_tam := 0.0
+	for renglones in range(1, mini(3, palabras.size()) + 1):
+		var partes := _partir(palabras, renglones)
+		var ancho := 0.0
+		for r in partes:
+			ancho = maxf(ancho, fuente.get_string_size(r, HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x)
+		var alto := fuente.get_height(100) * renglones
+		var tam := minf(100.0 * ancho_px / maxf(ancho, 1.0), 100.0 * alto_px / maxf(alto, 1.0))
+		tam = minf(tam, grande)
+		if tam > mejor_tam + 2.0:   # un renglón más solo si la letra queda claramente más grande
+			mejor_tam = tam
+			mejor_txt = "\n".join(partes)
+	l.text = mejor_txt
+	l.font_size = maxi(int(mejor_tam), 12)
+
+
+## Parte las palabras en n renglones lo más parejos posible (por cantidad de letras).
+static func _partir(palabras: PackedStringArray, n: int) -> PackedStringArray:
+	if n <= 1:
+		return PackedStringArray([" ".join(palabras)])
+	var total := " ".join(palabras).length()
+	var out := PackedStringArray()
+	var actual := ""
+	var objetivo := float(total) / n
+	for i in palabras.size():
+		var w: String = palabras[i]
+		var quedan := palabras.size() - i
+		var faltan := n - out.size() - 1
+		if actual != "" and (actual.length() + 1 + w.length() / 2.0 > objetivo or quedan <= faltan) and out.size() < n - 1:
+			out.append(actual)
+			actual = w
+		else:
+			actual = w if actual == "" else actual + " " + w
+	out.append(actual)
+	return out
 
 
 ## Antes prendía un foco arriba; quemaba la imagen, así que no hace nada.
@@ -190,7 +244,7 @@ func set_intentos(restantes: int, maximo: int) -> void:
 
 
 func set_texto_anotador(texto: String, color: Color = Color(0.15, 0.12, 0.35)) -> void:
-	_lbl_anotador.text = texto
+	_ajustar(_lbl_anotador, texto, 40, 132, 64)
 	_lbl_anotador.modulate = color
 
 
@@ -218,14 +272,14 @@ func agarrar_papel() -> void:
 
 ## Lo que el jugador va escribiendo (solo lo ve él: está del lado de adentro de la hoja).
 func escribir(texto: String) -> void:
-	_ajustar(_lbl_hoja_frente, texto if texto != "" else "_", 120, 220)
+	_ajustar(_lbl_hoja_frente, texto if texto != "" else "_", 120, 210, 120)
 
 
 ## Resultado con texto (¿Quién soy?): lo ven todos del lado de atrás de la hoja.
 func mostrar_resultado_texto(texto: String, acerto: bool) -> void:
 	var txt := "%s %s" % [texto, "✔" if acerto else "✘"]
-	_ajustar(_lbl_hoja_dorso, txt, 120, 220)
-	_ajustar(_lbl_hoja_frente, txt, 120, 220)
+	_ajustar(_lbl_hoja_dorso, txt, 120, 210, 120)
+	_ajustar(_lbl_hoja_frente, txt, 120, 210, 120)
 	_lbl_hoja_dorso.modulate = Color(0.05, 0.45, 0.1) if acerto else Color(0.75, 0.08, 0.05)
 	_estado_papel = "mostrando"
 	_t_papel = 0.0
@@ -237,7 +291,7 @@ func mostrar_resultado_texto(texto: String, acerto: bool) -> void:
 ## El impostor: agarra la hoja y la lee. El texto solo lo pone la PC del dueño (los demás ven la hoja en blanco).
 func ver_papel(texto: String, ayuda: String = "E / Esc: dejarla") -> void:
 	agarrar_papel()
-	_ajustar(_lbl_hoja_frente, texto, 120, 220)
+	_ajustar(_lbl_hoja_frente, texto, 120, 210, 120)
 	_lbl_hoja_dorso.text = ""
 	var a := _hoja.get_node_or_null("Ayuda")
 	if a:
@@ -495,6 +549,10 @@ func _aplicar_gesto(delta: float) -> void:
 	if _gesto == "" or explotado or _estado_papel != "":
 		_mod.peso_orient_r = move_toward(_mod.peso_orient_r, 0.0, delta * 5.0)
 		_mod.peso_orient_l = move_toward(_mod.peso_orient_l, 0.0, delta * 5.0)
+		_mod.dedos_abs_r = _mod.peso_orient_r
+		_mod.dedos_abs_l = _mod.peso_orient_l
+		_mod.abre_r = [0.0, 0.0, 0.0, 0.0, 0.0]
+		_mod.abre_l = [0.0, 0.0, 0.0, 0.0, 0.0]
 		if explotado or _estado_papel != "":
 			_gesto = ""
 		return
@@ -509,12 +567,30 @@ func _aplicar_gesto(delta: float) -> void:
 	var arr := giro * Vector3.UP
 	var ade := giro * Vector3.FORWARD
 	var base := _ojos_local + Vector3(0, -0.1, 0)
+	if _k_mano <= 0.0:
+		_k_mano = _medir_mano()
 	var a_pers := func(v: Vector3) -> Vector3: return der * v.x + arr * v.y + ade * v.z
+	# Brazos cortos: todo el gesto se acerca al cuerpo hasta que las dos manos lleguen (así se siguen tocando)
+	var atras := 0.0
+	while atras < 0.35:
+		var llega := true
+		for lado in ["r", "l"]:
+			if g.has(lado):
+				var p0: Vector3 = g[lado]["pos"]
+				var o: Vector3 = base + a_pers.call(Vector3(p0.x * _k_mano, p0.y + 0.04, p0.z - atras))
+				if o.distance_to(_hombros[lado]) > _alcance * 0.94:
+					llega = false
+		if llega:
+			break
+		atras += 0.01
 	for lado in ["r", "l"]:
 		var orient_peso := 0.0
 		if g.has(lado):
 			var m: Dictionary = g[lado]
 			var pos: Vector3 = m["pos"]
+			pos.x *= _k_mano   # manos más chicas: más juntas, así igual se tocan
+			pos.y += 0.04      # un poco más arriba, que se vea bien en primera persona
+			pos.z -= atras
 			var dir: Vector3 = m["dir"]
 			var t := _t_gesto
 			if m.has("sube"):
@@ -533,25 +609,67 @@ func _aplicar_gesto(delta: float) -> void:
 			var signo := 1.0 if lado == "r" else -1.0
 			var codo: Vector3 = base + a_pers.call(Vector3(0.45 * signo, -0.45, 0.05))
 			var dedos: Array = m["dedos"]
+			var abre: Array = m.get("abre", [0.0, 0.0, 0.0, 0.0, 0.0])
+			var dr: Array = _mod.dedos_r if lado == "r" else _mod.dedos_l
+			var ar: Array = _mod.abre_r if lado == "r" else _mod.abre_l
+			for i in 5:
+				dr[i] = _a_v3(dr[i]).lerp(_a_v3(dedos[i]), peso)
+				ar[i] = lerpf(0.0, float(abre[i]), peso)
 			if lado == "r":
 				_mano_r = _mano_r.lerp(obj, peso)
 				_codo_r = _codo_r.lerp(codo, peso)
 				_mod.orient_r = orient
-				for i in 5:
-					_mod.dedos_r[i] = lerpf(_mod.dedos_r[i], dedos[i], peso)
 			else:
 				_mano_l = _mano_l.lerp(obj, peso)
 				_codo_l = _codo_l.lerp(codo, peso)
 				_mod.orient_l = orient
-				for i in 5:
-					_mod.dedos_l[i] = lerpf(_mod.dedos_l[i], dedos[i], peso)
 			orient_peso = peso
 		if lado == "r":
 			_mod.peso_orient_r = orient_peso
+			_mod.dedos_abs_r = orient_peso
+			if orient_peso == 0.0:
+				_mod.abre_r = [0.0, 0.0, 0.0, 0.0, 0.0]
 		else:
 			_mod.peso_orient_l = orient_peso
+			_mod.dedos_abs_l = orient_peso
+			if orient_peso == 0.0:
+				_mod.abre_l = [0.0, 0.0, 0.0, 0.0, 0.0]
 	if _t_gesto >= GESTO_SEG:
 		_gesto = ""
+
+
+## Largo de la mano (muñeca a punta del índice) relativo al del Tano.
+func _medir_mano() -> float:
+	var sk: Skeleton3D = _mod.get_skeleton() if _mod else null
+	if sk == null:
+		return 1.0
+	var a := sk.find_bone("hand.R")
+	var b := sk.find_bone("indice_03.R")
+	if a < 0 or b < 0:
+		return 1.0
+	var esc := sk.global_transform.basis.get_scale().x
+	var largo := (sk.get_bone_global_rest(b).origin - sk.get_bone_global_rest(a).origin).length() * esc
+	var a_pers := global_transform.affine_inverse() * sk.global_transform
+	for lado in ["r", "l"]:
+		var h := sk.find_bone("upper_arm." + lado.to_upper())
+		var c := sk.find_bone("forearm." + lado.to_upper())
+		var m := sk.find_bone("hand." + lado.to_upper())
+		if h >= 0 and c >= 0 and m >= 0:
+			var oh := sk.get_bone_global_rest(h).origin
+			_hombros[lado] = a_pers * oh
+			_alcance = ((sk.get_bone_global_rest(c).origin - oh).length() + (sk.get_bone_global_rest(m).origin - sk.get_bone_global_rest(c).origin).length()) * esc
+	var largo_tano := 0.268 * 1.15
+	return clampf(largo / largo_tano, 0.5, 1.3) if largo > 0.0 else 1.0
+
+
+## Curvatura de un dedo como Vector3 (una por falange), venga como número o como [base, medio, punta].
+static func _a_v3(v) -> Vector3:
+	if v is Vector3:
+		return v
+	if v is Array:
+		return Vector3(v[0], v[1], v[2])
+	var f := float(v)
+	return Vector3(f * MiradaModifier.FALANGES[0], f * MiradaModifier.FALANGES[1], f * MiradaModifier.FALANGES[2])
 
 
 func _mano_mesa(lado: float) -> Vector3:
@@ -620,6 +738,7 @@ func _set_forma(nombre: String, valor: float) -> void:
 # --- Armado ----------------------------------------------------------------
 
 func _cargar_modelo() -> void:
+	_k_mano = 0.0
 	_papel.reparent(self, false)
 	_voz.reparent(self, false)
 	if _modelo:

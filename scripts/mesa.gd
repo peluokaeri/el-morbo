@@ -21,6 +21,8 @@ var espectador := false          ## muerto: mira desde arriba con 3 tomas
 var _toma := 0
 var _manchas_cam: Control
 var _cartel_final: PanelContainer
+var _cartel_rol: PanelContainer   ## impostor: tu papel, en el medio de la pantalla (solo en tu PC)
+var _rol_tw: Tween
 var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
 
 var _camara: Camera3D
@@ -456,6 +458,27 @@ func _armar_ui() -> void:
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 	cf.add_child(sub)
 
+	# Impostor: "tu famoso es..." / "sos el impostor", en el medio de la pantalla
+	_cartel_rol = PanelContainer.new()
+	_cartel_rol.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_cartel_rol.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_cartel_rol.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_cartel_rol.visible = false
+	_cartel_rol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_cartel_rol)
+	var cr := VBoxContainer.new()
+	cr.alignment = BoxContainer.ALIGNMENT_CENTER
+	cr.add_theme_constant_override("separation", 6)
+	cr.custom_minimum_size = Vector2(600, 0)
+	_cartel_rol.add_child(cr)
+	for d in [["Arriba", 22, false], ["Nombre", 64, true], ["Abajo", 18, false], ["Reloj", 15, false]]:
+		var l: Label = Tema.titulo("", d[1]) if d[2] else Tema.label("", d[1])
+		l.name = d[0]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 560
+		cr.add_child(l)
+
 	_controles = Tema.label("", 13, Color(1, 0.95, 0.85, 0.6))
 	_controles.add_theme_constant_override("outline_size", 3)
 	_controles.position = Vector2(10, 8)
@@ -524,6 +547,47 @@ func _abrir_opciones() -> void:
 		_ui.add_child(_opciones)
 	_opciones.visible = true
 	_pausa.visible = false
+
+
+## Cartel del medio de la pantalla con tu papel (impostor). Solo lo ve este jugador.
+## reloj = texto chico de abajo (cuenta regresiva o cómo volver a verlo).
+func mostrar_rol(arriba: String, nombre: String, abajo: String, color: Color, reloj: String = "") -> void:
+	if _cartel_rol == null:
+		return
+	var n: Label = _cartel_rol.find_child("Nombre", true, false)
+	(_cartel_rol.find_child("Arriba", true, false) as Label).text = arriba
+	n.text = nombre
+	n.add_theme_color_override("font_color", color)
+	# Los nombres largos más chicos, para que no se corten
+	n.add_theme_font_size_override("font_size", 64 if nombre.length() <= 14 else (52 if nombre.length() <= 20 else 42))
+	(_cartel_rol.find_child("Abajo", true, false) as Label).text = abajo
+	set_reloj_rol(reloj)
+	if not _cartel_rol.visible:
+		_cartel_rol.visible = true
+		_cartel_rol.modulate.a = 0.0
+		if _rol_tw:
+			_rol_tw.kill()
+		_rol_tw = _cartel_rol.create_tween()
+		_rol_tw.tween_property(_cartel_rol, "modulate:a", 1.0, 0.25)
+
+
+func set_reloj_rol(texto: String) -> void:
+	if _cartel_rol:
+		(_cartel_rol.find_child("Reloj", true, false) as Label).text = texto
+
+
+func ocultar_rol() -> void:
+	if _cartel_rol == null or not _cartel_rol.visible:
+		return
+	if _rol_tw:
+		_rol_tw.kill()
+	_rol_tw = _cartel_rol.create_tween()
+	_rol_tw.tween_property(_cartel_rol, "modulate:a", 0.0, 0.3)
+	_rol_tw.tween_callback(func(): _cartel_rol.visible = false)
+
+
+func rol_visible() -> bool:
+	return _cartel_rol != null and _cartel_rol.visible
 
 
 ## Una línea extra arriba a la izquierda (por ejemplo, el reloj de la última chance).

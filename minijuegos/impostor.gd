@@ -1,8 +1,8 @@
 extends Minijuego
 ## Minijuego 3: "El impostor". Sin papeles en la frente.
-## - Al empezar, cada uno agarra su hoja de la mesa: todos tienen el mismo famoso, menos el
-##   impostor, que tiene "IMPOSTOR". Hay 15 segundos para leerla. Nadie ve la de los demás.
-##   (Después se puede volver a mirar: tu anotador + E.)
+## - Al empezar, a cada uno le sale en el medio de SU pantalla lo que le tocó: todos tienen el mismo
+##   famoso, menos el impostor, que ve "SOS EL IMPOSTOR". 15 segundos para leerlo. Nadie ve el de los demás.
+##   (Después se puede volver a ver: mirá tu anotador + E.)
 ## - Arranca alguien al azar (cada ronda uno distinto) y en sentido del reloj cada uno tiene
 ##   60 segundos para decir UNA palabra relacionada con el famoso. ENTER pasa el turno.
 ##   El impostor no lo sabe: tiene que chamuyar.
@@ -36,6 +36,7 @@ var _hablaron := 0                 ## solo host: cuántos dijeron palabra en est
 var _t_fase := 0.0
 var _seg_mostrado := -1
 var _mirando_a := 0
+var _ver_hasta := 0.0              ## hasta cuándo se muestra mi papel otra vez (palabras/votación)
 
 
 func _al_preparar() -> void:
@@ -73,6 +74,7 @@ func _exit_tree() -> void:
 	if mesa == null:
 		return
 	mesa.set_aviso("")
+	mesa.ocultar_rol()
 	for p in mesa.personajes.values():
 		p.mostrar_prompt(false)
 		p.set_texto_anotador("")
@@ -96,17 +98,16 @@ func _set_fase(nueva: String, segundos: float, vivos_: Array, turno: int) -> voi
 	var p = mesa.personaje_de(yo())
 	match fase:
 		"leer":
-			if p and _mi_texto != "":
-				p.ver_papel(_mi_texto)
+			_mostrar_mi_rol()
 		"palabras":
-			if p and p.sostiene_papel():
-				p.soltar_papel()
+			mesa.ocultar_rol()
 			if turno == yo():
 				Sonidos.tocar("mi_turno")
 			else:
 				Sonidos.tocar("turno", -8.0)
 		"votar":
 			votos = {}
+			mesa.ocultar_rol()
 			Sonidos.tocar("mi_turno")
 			for q in mesa.personajes.values():
 				q.set_texto_anotador("")
@@ -131,6 +132,10 @@ func _process(delta: float) -> void:
 	if multiplayer.is_server() and restante <= 0.0 and not _tiempo_vencido:
 		_tiempo_vencido = true
 		_fin_de_tiempo()
+	if _ver_hasta > 0.0 and fase != "leer":
+		_ver_hasta -= delta
+		if _ver_hasta <= 0.0:
+			mesa.ocultar_rol()
 	var p = mesa.personaje_de(yo())
 	if p == null:
 		return
@@ -150,7 +155,8 @@ func _actualizar_aviso() -> void:
 	var t := ""
 	match fase:
 		"leer":
-			t = "Mirá tu hoja: ¿qué te tocó? (%s)" % reloj
+			t = "Leé lo que te tocó (%s)" % reloj
+			mesa.set_reloj_rol("Se cierra en %d s" % seg)
 		"palabras":
 			var id := jugador_de_turno()
 			if id == yo():
@@ -314,11 +320,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	var k: int = event.keycode
 	match fase:
 		"leer", "palabras":
-			if p.sostiene_papel() and (k == KEY_E or k == KEY_ESCAPE):
-				p.soltar_papel()
+			if mesa.rol_visible() and fase == "palabras" and (k == KEY_E or k == KEY_ESCAPE):
+				_ver_hasta = 0.0
+				mesa.ocultar_rol()
 				get_viewport().set_input_as_handled()
 			elif k == KEY_E and fase == "palabras" and p.puede_agarrar() and _mirando_anotador(p):
-				p.ver_papel(_mi_texto)   # solo en mi PC: los demás no ven que la miro
+				_mostrar_mi_rol()   # solo en mi PC: los demás no ven nada
+				_ver_hasta = 4.0
 				get_viewport().set_input_as_handled()
 			elif (k == KEY_ENTER or k == KEY_KP_ENTER) and fase == "palabras" and es_mi_turno():
 				_srv_listo.rpc_id(1)
@@ -354,9 +362,19 @@ func _srv_votar(a: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _tu_hoja(texto: String) -> void:
 	_mi_texto = texto
-	var p = mesa.personaje_de(yo())
-	if p and fase == "leer":
-		p.ver_papel(texto)
+	if fase == "leer":
+		_mostrar_mi_rol()
+
+
+## Lo que me tocó, en el medio de mi pantalla.
+func _mostrar_mi_rol() -> void:
+	if _mi_texto == "" or not vivos.has(yo()):
+		return
+	var reloj := "" if fase == "leer" else "E / Esc: cerrar"
+	if _mi_texto == "IMPOSTOR":
+		mesa.mostrar_rol("Te tocó...", "SOS EL IMPOSTOR", "No sabés quién es el famoso. Escuchá a los demás y chamuyá.", Color(0.9, 0.15, 0.1), reloj)
+	else:
+		mesa.mostrar_rol("Tu famoso es", _mi_texto, "Uno de la mesa es el impostor y no lo sabe. Que no te descubra.", Color(0.95, 0.85, 0.45), reloj)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -402,6 +420,7 @@ func _resultado_voto(elegido: int, era: bool, cuenta: Dictionary) -> void:
 func _revelar(impostor: int, famoso: String, gano_impostor: bool) -> void:
 	fase = "fin"
 	mesa.set_aviso("")
+	mesa.ocultar_rol()
 	for id in orden:
 		var q = mesa.personaje_de(id)
 		if q:

@@ -37,6 +37,13 @@ var orient_r := Basis()
 var orient_l := Basis()
 var peso_orient_r := 0.0
 var peso_orient_l := 0.0
+## Gestos: cuánto se parte de los dedos estirados (pose de reposo) en vez de la animación (0..1),
+## y cuánto se abre cada dedo hacia el meñique (radianes, negativo = hacia el pulgar).
+## Un valor de dedos_r/l puede ser un número (se reparte en las 3 falanges) o un Vector3 (una por falange).
+var dedos_abs_r := 0.0
+var dedos_abs_l := 0.0
+var abre_r := [0.0, 0.0, 0.0, 0.0, 0.0]
+var abre_l := [0.0, 0.0, 0.0, 0.0, 0.0]
 
 ## Dónde quedó de verdad la muñeca derecha (espacio del personaje), por si el brazo no llega.
 var mano_final_r := Vector3.ZERO
@@ -86,8 +93,8 @@ func _process_modification() -> void:
 		_orientar(sk, "hand.R", a_skel.basis, orient_r, peso_orient_r)
 		_orientar(sk, "hand.L", a_skel.basis, orient_l, peso_orient_l)
 	for i in DEDOS.size():
-		_dedo(sk, DEDOS[i], "R", dedos_r[i])
-		_dedo(sk, DEDOS[i], "L", dedos_l[i])
+		_dedo(sk, DEDOS[i], "R", dedos_r[i], dedos_abs_r, abre_r[i])
+		_dedo(sk, DEDOS[i], "L", dedos_l[i], dedos_abs_l, -abre_l[i])
 	if peso_pinza > 0.001:
 		for i in pose_pinza:
 			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(pose_pinza[i], peso_pinza))
@@ -167,12 +174,19 @@ func _punta(sk: Skeleton3D, dedo: String) -> Vector3:
 
 
 ## Dobla las 3 falanges de un dedo sobre su eje X local (positivo cierra hacia la palma).
-func _dedo(sk: Skeleton3D, dedo: String, lado: String, valor: float) -> void:
-	if absf(valor) < 0.001:
+## absoluto = cuánto se parte de la pose de reposo (dedo estirado) en vez de la animación.
+## abre = giro de la primera falange sobre su Z (abre o junta el dedo con los de al lado).
+func _dedo(sk: Skeleton3D, dedo: String, lado: String, valor, absoluto: float, abre: float) -> void:
+	var curl: Vector3 = Vector3(float(valor) * FALANGES[0], float(valor) * FALANGES[1], float(valor) * FALANGES[2]) if not (valor is Vector3) else valor
+	if curl.length_squared() < 0.000001 and absoluto < 0.001 and absf(abre) < 0.001:
 		return
 	for f in 3:
 		var i: int = _huesos.get("%s_0%d.%s" % [dedo, f + 1, lado], -1)
 		if i < 0:
 			continue
 		var pose := sk.get_bone_pose_rotation(i)
-		sk.set_bone_pose_rotation(i, pose * Quaternion(Vector3.RIGHT, valor * FALANGES[f]))
+		if absoluto > 0.001:
+			pose = pose.slerp(sk.get_bone_rest(i).basis.get_rotation_quaternion(), clampf(absoluto, 0.0, 1.0))
+		if f == 0 and absf(abre) > 0.001:
+			pose = pose * Quaternion(Vector3.BACK, abre)
+		sk.set_bone_pose_rotation(i, pose * Quaternion(Vector3.RIGHT, curl[f]))

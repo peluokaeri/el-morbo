@@ -62,15 +62,31 @@ Wanda Nara | wanda
 Javier Milei | milei
 Cristina Kirchner | cristina, cfk
 Papa Francisco | el papa, francisco, bergoglio
-Coscu
-Spreen
-Luquitas Rodríguez | luquitas
 Santiago Maratea | maratea
 Alfa | alfa de gran hermano
 Furia | furia de gran hermano
 Yao Cabrera | yao
 Jorge Rial | rial
 Pity Álvarez | pity
+
+# --- Streamers argentinos
+Coscu | coscu army
+Spreen
+Luquitas Rodríguez | luquitas
+Davo Xeneize | davoo, davo, davoo xeneize
+La Cobra | cobra
+Robleis
+Carrera | carreraaa
+Goncho
+Mernuel
+Frankkaster | frank
+Brunenger | brunen
+Nico Occhiato | occhiato
+Migue Granados | migue
+Martín Cirio | cirio, la faraona
+Grego Rossello | grego
+Gastón Edul | edul
+Lizardo Ponce | lizardo
 
 # --- Mundiales (pocos y bien conocidos)
 Shakira
