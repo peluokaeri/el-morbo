@@ -15,6 +15,9 @@ const FALANGES := [1.0, 1.1, 0.8]   ## cuánto se dobla cada falange (de la base
 
 var personaje: Node3D = null
 var yaw := 0.0
+## Gestos: cuánto gira el pecho junto con la mirada (0 = casi nada, 1 = los hombros miran adonde mirás),
+## así el brazo sale derecho para adelante aunque mires al costado.
+var giro_torso := 0.0
 var pitch := 0.0
 var ocultar_cabeza := false
 ## Muerte: la cabeza se hincha (escala), después desaparece y el cuerpo se desploma sobre la mesa.
@@ -78,8 +81,9 @@ func _process_modification() -> void:
 		_girar(sk, _huesos["chest"], 0.0, -0.55 * desplome)
 		_girar(sk, _huesos["neck"], 0.0, -0.4 * desplome)
 	var y_cabeza := clampf(yaw, -1.3, 1.3)
-	_girar(sk, _huesos["chest"], yaw * 0.22, pitch * 0.1)
-	_girar(sk, _huesos["neck"], y_cabeza * 0.4, pitch * 0.4)
+	var extra := clampf(giro_torso, 0.0, 1.0) * 0.5
+	_girar(sk, _huesos["chest"], clampf(yaw, -1.6, 1.6) * (0.22 + extra), pitch * 0.1)
+	_girar(sk, _huesos["neck"], y_cabeza * (0.4 - extra), pitch * 0.4)
 	_girar(sk, _huesos["head"], y_cabeza * 0.5, pitch * 0.55)
 	if sin_cabeza or escala_cabeza != Vector3.ONE:
 		var gh := sk.get_bone_global_pose(_huesos["head"])

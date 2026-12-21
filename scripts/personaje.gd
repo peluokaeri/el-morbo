@@ -60,7 +60,8 @@ var _t := 0.0
 var _mirada_obj := Vector2.ZERO
 
 # Gestos con las manos (ruleta T). Posiciones de la muñeca en el marco de la mirada: x derecha, y arriba,
-# z adelante. dir = hacia dónde apuntan los dedos (el dorso de la mano), palma = hacia dónde mira la palma.
+# z adelante. Con "estira": la posición sale del hombro: x e y en metros, z = fracción del largo del brazo
+# (brazo casi derecho hacia adonde mirás, que se vea bien desde enfrente). dir = hacia dónde apuntan los dedos (el dorso de la mano), palma = hacia dónde mira la palma.
 # dedos (índice, medio, anular, meñique, pulgar): número = cuánto se cierra todo el dedo, o [base, medio, punta].
 # Los dedos parten estirados (no de la pose de la mesa). abre = separa el dedo hacia el meñique (negativo: hacia el pulgar).
 const GESTO_SEG := 2.8
@@ -68,33 +69,33 @@ const PUNIO := [1.45, 1.55, 1.1]
 const GESTOS := {
 	"corazon": {"nombre": "Corazón",
 		# Cada mano hace media "C" (dorso hacia los demás): dedos curvos que se tocan arriba, pulgares abajo.
-		"r": {"pos": Vector3(0.08, -0.25, 0.44), "dir": Vector3(0.03, 1.0, 0.0), "palma": Vector3(-0.88, -0.03, -0.48),
+		"r": {"pos": Vector3(0.08, -0.42, 0.58), "dir": Vector3(0.03, 1.0, 0.0), "palma": Vector3(-0.88, -0.03, -0.48),
 			"dedos": [[1.17, 1.44, 0.21], [1.22, 1.44, 0.21], [1.27, 1.44, 0.21], [1.32, 1.44, 0.21], [1.5, 0.55, 0.37]], "abre": [0.05, 0.0, -0.05, -0.1, 0.69]},
-		"l": {"pos": Vector3(-0.08, -0.25, 0.44), "dir": Vector3(-0.03, 1.0, 0.0), "palma": Vector3(0.88, -0.03, -0.48),
+		"l": {"pos": Vector3(-0.08, -0.42, 0.58), "dir": Vector3(-0.03, 1.0, 0.0), "palma": Vector3(0.88, -0.03, -0.48),
 			"dedos": [[1.17, 1.44, 0.21], [1.22, 1.44, 0.21], [1.27, 1.44, 0.21], [1.32, 1.44, 0.21], [1.5, 0.55, 0.37]], "abre": [0.05, 0.0, -0.05, -0.1, 0.69]}},
 	"fuck": {"nombre": "Fuck you",
-		"r": {"pos": Vector3(0.12, -0.04, 0.46), "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
+		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
 	"coger": {"nombre": "Ñaca ñaca",
 		# Izquierda: el "OK" (índice y pulgar hacen el agujerito, los otros tres arriba), palma hacia adelante.
-		"l": {"pos": Vector3(-0.05, -0.32, 0.42), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.2, 0.0, 1.0),
+		"l": {"pos": Vector3(-0.05, -0.38, 0.54), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.2, 0.0, 1.0),
 			"dedos": [[1.05, 1.6, 0.7], [0.1, 0.1, 0.05], [0.12, 0.1, 0.05], [0.15, 0.1, 0.05], [-0.1, 1.04, 0.42]], "abre": [0.12, 0.0, 0.12, 0.25, 0.91]},
 		# Derecha: puño con el índice estirado que entra y sale del agujerito.
-		"r": {"pos": Vector3(0.38, -0.24, 0.51), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -0.45, -1.0),
+		"r": {"pos": Vector3(0.38, -0.30, 0.63), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -0.45, -1.0),
 			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.5, 0.6, 0.4]], "mete": 0.08}},
 	"like": {"nombre": "Joya",
-		"r": {"pos": Vector3(0.12, -0.12, 0.4), "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [PUNIO, PUNIO, PUNIO, PUNIO, 0.0], "sube": 0.015}},
+		"r": {"pos": Vector3(0.04, -0.12, 0.9), "estira": true, "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [PUNIO, PUNIO, PUNIO, PUNIO, 0.0], "sube": 0.015}},
 	"saludo": {"nombre": "Saludar",
-		"r": {"pos": Vector3(0.18, 0.0, 0.38), "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "abre": [-0.05, 0.0, 0.08, 0.16, 0.0], "agita": 0.45}},
+		"r": {"pos": Vector3(0.12, 0.14, 0.8), "estira": true, "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "abre": [-0.05, 0.0, 0.08, 0.16, 0.0], "agita": 0.45}},
 	"manito": {"nombre": "¿Qué querés?",
 		# El montoncito: las puntas de los dedos juntas con la del pulgar, mano para arriba, y se sacude.
-		"r": {"pos": Vector3(0.12, -0.28, 0.42), "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
+		"r": {"pos": Vector3(0.02, -0.12, 0.85), "estira": true, "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
 			"dedos": [[0.2, 1.22, 1.2], [0.59, 1.22, 1.2], [0.2, 1.22, 1.2], [0.2, 1.22, 1.2], [0.3, 0.07, 0.09]], "abre": [0.6, 0.22, -0.18, -0.6, 1.18], "sacude": 0.03}},
 	"senalar": {"nombre": "Señalar",
 		# Índice estirado para adelante, los otros cerrados y el pulgar cruzado encima del mayor.
-		"r": {"pos": Vector3(0.14, -0.13, 0.5), "dir": Vector3(-0.05, 0.05, 1.0), "palma": Vector3(-0.55, -0.85, 0.0),
+		"r": {"pos": Vector3(-0.03, 0.04, 0.9), "estira": true, "dir": Vector3(-0.05, 0.05, 1.0), "palma": Vector3(-0.55, -0.85, 0.0),
 			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.35, 0.92, -0.27]], "abre": [0.0, 0.0, 0.0, 0.0, 1.2]}},
 	"cuernos": {"nombre": "Rock",
-		"r": {"pos": Vector3(0.12, -0.05, 0.42), "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.8, 0.6, 0.4]], "abre": [-0.1, 0.0, 0.0, 0.15, 0.0], "sube": 0.02}},
+		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.8, 0.6, 0.4]], "abre": [-0.1, 0.0, 0.0, 0.15, 0.0], "sube": 0.02}},
 }
 const ORDEN_GESTOS := ["corazon", "fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
@@ -547,6 +548,7 @@ func _aplicar_gesto(delta: float) -> void:
 	if _mod == null:
 		return
 	if _gesto == "" or explotado or _estado_papel != "":
+		_mod.giro_torso = move_toward(_mod.giro_torso, 0.0, delta * 4.0)
 		_mod.peso_orient_r = move_toward(_mod.peso_orient_r, 0.0, delta * 5.0)
 		_mod.peso_orient_l = move_toward(_mod.peso_orient_l, 0.0, delta * 5.0)
 		_mod.dedos_abs_r = _mod.peso_orient_r
@@ -570,15 +572,21 @@ func _aplicar_gesto(delta: float) -> void:
 	if _k_mano <= 0.0:
 		_k_mano = _medir_mano()
 	var a_pers := func(v: Vector3) -> Vector3: return der * v.x + arr * v.y + ade * v.z
+	_mod.giro_torso = peso
+	# Hombros girados con el pecho (aproximado), para calcular hasta dónde llega el brazo
+	_hombros_actuales()
+	var giro_pecho := Basis(Vector3.UP, clampf(_mirada.x, -1.6, 1.6) * (0.22 + 0.5 * peso))
+	var centro_h: Vector3 = (_hombros["r"] + _hombros["l"]) * 0.5
+	var hombros := {"r": centro_h + giro_pecho * (_hombros["r"] - centro_h), "l": centro_h + giro_pecho * (_hombros["l"] - centro_h)}
 	# Brazos cortos: todo el gesto se acerca al cuerpo hasta que las dos manos lleguen (así se siguen tocando)
 	var atras := 0.0
 	while atras < 0.35:
 		var llega := true
 		for lado in ["r", "l"]:
-			if g.has(lado):
+			if g.has(lado) and not g[lado].has("estira"):
 				var p0: Vector3 = g[lado]["pos"]
 				var o: Vector3 = base + a_pers.call(Vector3(p0.x * _k_mano, p0.y + 0.04, p0.z - atras))
-				if o.distance_to(_hombros[lado]) > _alcance * 0.94:
+				if o.distance_to(hombros[lado]) > _alcance * 0.95:
 					llega = false
 		if llega:
 			break
@@ -602,6 +610,11 @@ func _aplicar_gesto(delta: float) -> void:
 			if m.has("agita"):
 				dir.x += sin(t * 9.0) * float(m["agita"])
 			var obj: Vector3 = base + a_pers.call(pos)
+			if m.has("estira"):
+				var p1: Vector3 = m["pos"]
+				pos.x -= p1.x * (_k_mano - 1.0)   # acá x no se escala con la mano
+				pos.y -= 0.04
+				obj = hombros[lado] + a_pers.call(Vector3(pos.x, pos.y, 0.0)) + ade * (_alcance * p1.z)
 			var y_dir: Vector3 = (a_pers.call(dir) as Vector3).normalized()
 			var z_palma: Vector3 = a_pers.call(m["palma"])
 			z_palma = (z_palma - y_dir * z_palma.dot(y_dir)).normalized()
@@ -636,6 +649,18 @@ func _aplicar_gesto(delta: float) -> void:
 				_mod.abre_l = [0.0, 0.0, 0.0, 0.0, 0.0]
 	if _t_gesto >= GESTO_SEG:
 		_gesto = ""
+
+
+## Dónde están los hombros ahora (pose sentado de la animación, antes de girar el pecho).
+func _hombros_actuales() -> void:
+	var sk: Skeleton3D = _mod.get_skeleton() if _mod else null
+	if sk == null:
+		return
+	var a_pers := global_transform.affine_inverse() * sk.global_transform
+	for lado in ["r", "l"]:
+		var h := sk.find_bone("upper_arm." + lado.to_upper())
+		if h >= 0:
+			_hombros[lado] = a_pers * sk.get_bone_global_pose(h).origin
 
 
 ## Largo de la mano (muñeca a punta del índice) relativo al del Tano.
