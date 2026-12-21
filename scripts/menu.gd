@@ -11,27 +11,26 @@ var _botones: Array = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = Tema.obtener()
 	var fondo := ColorRect.new()
-	fondo.color = Color(0.13, 0.07, 0.04)
+	fondo.color = Color(0.1, 0.05, 0.025)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
 
 	var centro := CenterContainer.new()
 	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(centro)
+	var panel := PanelContainer.new()
+	centro.add_child(panel)
 	var caja := VBoxContainer.new()
-	caja.custom_minimum_size = Vector2(380, 0)
+	caja.custom_minimum_size = Vector2(420, 0)
 	caja.add_theme_constant_override("separation", 10)
-	centro.add_child(caja)
+	panel.add_child(caja)
 
-	var titulo := Label.new()
-	titulo.text = "EL MORBO"
+	var titulo := Tema.titulo("EL MORBO", 72)
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.add_theme_font_size_override("font_size", 64)
-	titulo.add_theme_color_override("font_color", Color(0.95, 0.78, 0.3))
 	caja.add_child(titulo)
-	var sub := Label.new()
-	sub.text = "Bodegón de minijuegos · v" + Red.VERSION
+	var sub := Tema.label("Bodegón de minijuegos · v" + Red.VERSION, 16, Color(1, 0.9, 0.75, 0.7))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caja.add_child(sub)
 	caja.add_child(HSeparator.new())
@@ -57,6 +56,12 @@ func _ready() -> void:
 	unirse.pressed.connect(_on_unirse)
 	caja.add_child(unirse)
 	_ip.text_submitted.connect(func(_t): _on_unirse())
+
+	var micro := CheckBox.new()
+	micro.text = "Mover la boca de mi personaje con el micrófono"
+	micro.button_pressed = Micro.activo
+	micro.toggled.connect(Micro.set_activo)
+	caja.add_child(micro)
 
 	_estado = Label.new()
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -10,7 +10,7 @@ signal jugadores_cambiaron
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.1.0"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.2.0"  ## Todos tienen que tener la misma versión del juego.
 
 ## peer_id -> {"nombre": String, "asiento": int}
 var jugadores: Dictionary = {}
@@ -104,6 +104,20 @@ func mis_ips() -> Array:
 		else:
 			otras.append(ip)
 	return vpn + otras
+
+
+## Manda a todos hacia dónde miro y cuánto abro la boca (lo llama la Mesa).
+## Va por Red (que existe siempre) para no fallar si alguien todavía no cargó la mesa.
+func enviar_estado(yaw: float, pitch: float, boca: float) -> void:
+	if en_partida() and jugadores.size() > 1:
+		_estado.rpc(yaw, pitch, boca)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _estado(yaw: float, pitch: float, boca: float) -> void:
+	var mesa = Juego.mesa
+	if mesa != null:
+		mesa.recibir_estado(multiplayer.get_remote_sender_id(), yaw, pitch, boca)
 
 
 # --- Internos ----------------------------------------------------------------

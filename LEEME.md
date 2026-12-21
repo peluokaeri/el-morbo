@@ -33,14 +33,19 @@ La voz va por **Discord** por ahora.
 
 ## Minijuego 1: El número en la frente
 
-- Cada uno tiene un número arriba de la cabeza. Ves el de todos menos el tuyo.
+- Cada uno tiene un papelito pegado en la frente con un número. Ves el de los demás **solo si te están mirando** (el papelito sigue la cabeza), y el tuyo nunca. Así que: "¡mirame que no te veo el número!".
 - En tu turno preguntás en voz alta lo que quieras para acercarte a tu número; los demás contestan.
-- **Pasar turno** o **¡Adivinar!**. Si le pegás quedás ganador en ese orden; si no, pasa el turno.
+- En tu turno escribís el número con el teclado y **Enter** para adivinar, o **P** para pasar. Si le pegás quedás ganador en ese orden; si no, pasa el turno.
+- Los números que alguien dijo y no eran quedan anotados a la derecha.
 - Los turnos van en sentido horario. El último que queda sin adivinar pierde.
 - Puntos: el primero se lleva N (cantidad de jugadores), el segundo N-1… el último 0.
 - El host elige el número máximo y los segundos por turno (0 = sin límite), y puede cortar el minijuego.
 
-Controles: click derecho + mouse para mirar alrededor, ruedita del mouse para centrar.
+Controles:
+- **Mouse**: mirar alrededor (tu cabeza gira igual para los demás).
+- **ESC**: mostrar/ocultar el cursor para tocar botones. Click en el bodegón vuelve a mirar.
+- **TAB** (mantener): ver la tabla de puntos durante la ronda.
+- La boca de tu personaje se mueve con tu micrófono (se puede apagar en el menú). La voz igual va por Discord.
 
 ## Cómo está armado el código
 
@@ -48,7 +53,13 @@ Controles: click derecho + mouse para mirar alrededor, ruedita del mouse para ce
 |---|---|
 | `scripts/red.gd` (autoload `Red`) | Conexión ENet host/cliente, lista de jugadores y asientos |
 | `scripts/juego.gd` (autoload `Juego`) | Sistema compartido: puntajes, rondas, arranca/cierra minijuegos |
-| `scripts/mesa.gd` | El bodegón, la mesa, la cámara en primera persona y el lobby |
+| `scripts/mesa.gd` | Personajes en la mesa, cámara en primera persona, sincroniza mirada y boca, lobby |
+| `scripts/bodegon.gd` | El escenario armado por código (hasta tener el modelado) |
+| `scripts/geo.gd` | Ayudas para armar objetos (piezas torneadas, materiales) |
+| `scripts/tema.gd` | Estilo de la interfaz |
+| `scripts/sonidos.gd` (autoload `Sonidos`) | Sonidos sintetizados |
+| `scripts/microfono.gd` (autoload `Micro`) | Volumen del micrófono para mover la boca |
+| `shaders/` | Materiales: baldosas, madera, revoque, mantel, tele |
 | `scripts/personaje.gd` | Personaje sentado (placeholder). Ganchos: `cargar_modelo()`, `set_boca()`, `set_expresion()` |
 | `minijuegos/minijuego.gd` | Clase base `Minijuego`: turnos en sentido horario, timer, avisos, fin con puntos |
 | `minijuegos/numero_cabeza.gd` | Minijuego 1 |
@@ -70,6 +81,5 @@ Mandíbula separada → `set_boca(0..1)`; expresiones con shape keys → `set_ex
 ## Pendiente / ideas
 
 - Elegir personaje en el lobby.
-- Boca movida por el micrófono (volumen local enviado por red).
 - Escenario del bodegón modelado (hoy es con formas básicas).
 - Que los que entran tarde puedan mirar como espectadores.
