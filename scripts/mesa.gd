@@ -15,6 +15,7 @@ const ENVIOS_POR_SEG := 15.0
 var personajes: Dictionary = {}  ## peer_id -> Personaje
 var minijuego: Minijuego = null
 var _sangre: Node3D = null
+var _aviso := ""
 var espectador := false          ## muerto: mira desde arriba con 3 tomas
 var _toma := 0
 var _manchas_cam: Control
@@ -34,7 +35,7 @@ var _controles: Label
 var _tabla: PanelContainer
 var _lbl_tabla: Label
 var _pausa: PanelContainer
-var _chk_micro: CheckBox
+var _opciones: PanelContainer
 var _chk_abierto: CheckBox
 
 
@@ -111,6 +112,7 @@ func agregar_minijuego(mj: Minijuego) -> void:
 
 
 func sacar_minijuego() -> void:
+	_aviso = ""
 	if minijuego:
 		remove_child(minijuego)
 		minijuego.queue_free()
@@ -291,11 +293,11 @@ func _process(delta: float) -> void:
 	var yo = personaje_de(Red.mi_id())
 	if yo != null:
 		yo.set_mirada(_yaw, PITCH_BASE + _pitch)
-		yo.set_boca(Micro.nivel)
+		yo.set_boca(Micro.nivel_boca())
 	_envio -= delta
 	if _envio <= 0.0 and Red.en_partida():
 		_envio = 1.0 / ENVIOS_POR_SEG
-		Red.enviar_estado(_yaw, PITCH_BASE + _pitch, Micro.nivel)
+		Red.enviar_estado(_yaw, PITCH_BASE + _pitch, Micro.nivel_boca())
 
 
 ## Llega por Red: hacia dónde mira otro jugador y cuánto abre la boca.
@@ -364,6 +366,8 @@ func _capturar_mouse(capturar: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capturar else Input.MOUSE_MODE_VISIBLE
 	if _pausa:
 		_pausa.visible = not capturar
+	if _opciones and capturar:
+		_opciones.visible = false
 
 
 func _empezar_ronda() -> void:
@@ -444,24 +448,15 @@ func _armar_ui() -> void:
 	seguir.text = "Seguir"
 	seguir.pressed.connect(_capturar_mouse.bind(true))
 	cp.add_child(seguir)
-	cp.add_child(Tema.label("Personaje (entre rondas):", 15))
-	var fila := HBoxContainer.new()
-	cp.add_child(fila)
-	for c in Catalogo.ORDEN:
-		var b := Button.new()
-		b.text = Catalogo.nombre(c)
-		b.pressed.connect(Red.elegir_personaje.bind(c))
-		fila.add_child(b)
-	_chk_micro = CheckBox.new()
-	_chk_micro.text = "Micrófono"
-	_chk_micro.button_pressed = Micro.activo
-	_chk_micro.toggled.connect(Micro.set_activo)
-	cp.add_child(_chk_micro)
 	_chk_abierto = CheckBox.new()
 	_chk_abierto.text = "Que me escuchen  [M]"
 	_chk_abierto.button_pressed = Micro.abierto
 	_chk_abierto.toggled.connect(Micro.set_abierto)
 	cp.add_child(_chk_abierto)
+	var opciones := Button.new()
+	opciones.text = "Opciones (volumen, push to talk)"
+	opciones.pressed.connect(_abrir_opciones)
+	cp.add_child(opciones)
 	var volver := Button.new()
 	volver.text = "Volver al lobby (host)"
 	volver.name = "Volver"
@@ -471,6 +466,28 @@ func _armar_ui() -> void:
 	salir.text = "Salir de la mesa"
 	salir.pressed.connect(Red.salir)
 	cp.add_child(salir)
+
+
+func _abrir_opciones() -> void:
+	if _opciones == null:
+		_opciones = PanelContainer.new()
+		_opciones.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		_opciones.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_opciones.grow_vertical = Control.GROW_DIRECTION_BOTH
+		var po = preload("res://scripts/panel_opciones.gd").new()
+		po.cerrar.connect(func():
+			_opciones.visible = false
+			_pausa.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
+		_opciones.add_child(po)
+		_ui.add_child(_opciones)
+	_opciones.visible = true
+	_pausa.visible = false
+
+
+## Una línea extra arriba a la izquierda (por ejemplo, el reloj de la última chance).
+func set_aviso(texto: String) -> void:
+	_aviso = texto
+	_actualizar_controles()
 
 
 func _actualizar_controles() -> void:
@@ -487,8 +504,11 @@ func _actualizar_controles() -> void:
 	if Micro.muerto:
 		mic = "Los muertos no hablan"
 	elif Micro.activo:
-		mic = "MUTEADO" if not Micro.abierto else ("● hablando" if Micro.hablando else "micrófono abierto")
+		var ptt := ("  ·  hablar: mantené " + OS.get_keycode_string(Micro.tecla_ptt)) if Micro.push_to_talk else ""
+		mic = "MUTEADO" if not Micro.abierto else ("● hablando" if Micro.hablando else "micrófono abierto" + ptt)
 	lineas.append(mic)
+	if _aviso != "":
+		lineas.append(_aviso)
 	_controles.text = "\n".join(PackedStringArray(lineas))
 	if _chk_abierto:
 		_chk_abierto.set_pressed_no_signal(Micro.abierto)

@@ -11,6 +11,7 @@ var _players: Array[AudioStreamPlayer] = []
 func _ready() -> void:
 	for i in 6:
 		var p := AudioStreamPlayer.new()
+		p.bus = "Efectos"   # lo crea Micro (si no existe, cae en Master)
 		add_child(p)
 		_players.append(p)
 	_sonidos["turno"] = _notas([[660.0, 0.09], [880.0, 0.16]], 0.35)

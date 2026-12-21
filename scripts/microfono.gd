@@ -17,6 +17,8 @@ const TAM_PAQUETE := 320        ## muestras por paquete (20 ms a 16 kHz)
 signal estado_cambio
 
 var activo := true          ## micrófono encendido (para la boca)
+var push_to_talk := false   ## solo manda voz mientras apretás la tecla
+var tecla_ptt: int = KEY_V
 var muerto := false         ## en el juego: los muertos no hablan (solo escuchan)
 var abierto := true         ## los demás te escuchan (M para mutear)
 var nivel := 0.0            ## 0..1, suavizado
@@ -44,6 +46,11 @@ func _ready() -> void:
 	cfg.load(RUTA_CFG)
 	activo = cfg.get_value("audio", "micro", true)
 	abierto = cfg.get_value("audio", "micro_abierto", true)
+	push_to_talk = cfg.get_value("audio", "push_to_talk", false)
+	tecla_ptt = int(cfg.get_value("audio", "tecla_ptt", KEY_V))
+	_crear_bus_efectos()
+	for bus in ["Master", BUS_VOCES, BUS_EFECTOS]:
+		set_volumen(bus, float(cfg.get_value("volumen", bus, 1.0)), false)
 	if activo:
 		encender()
 
@@ -62,6 +69,63 @@ func _crear_bus_voces() -> void:
 	rev.wet = 0.08
 	rev.dry = 1.0
 	AudioServer.add_bus_effect(idx, rev)
+
+
+const BUS_EFECTOS := "Efectos"
+
+
+func _crear_bus_efectos() -> void:
+	if AudioServer.get_bus_index(BUS_EFECTOS) >= 0:
+		return
+	var idx := AudioServer.bus_count
+	AudioServer.add_bus(idx)
+	AudioServer.set_bus_name(idx, BUS_EFECTOS)
+	AudioServer.set_bus_send(idx, "Master")
+
+
+## Volumen de un bus (0 a 1.5). Se guarda en la config.
+func set_volumen(bus: String, valor: float, guardar: bool = true) -> void:
+	var idx := AudioServer.get_bus_index(bus)
+	if idx >= 0:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(valor, 0.0001)))
+		AudioServer.set_bus_mute(idx, valor <= 0.001)
+	if guardar:
+		var cfg := ConfigFile.new()
+		cfg.load(RUTA_CFG)
+		cfg.set_value("volumen", bus, valor)
+		cfg.save(RUTA_CFG)
+
+
+func volumen(bus: String) -> float:
+	var cfg := ConfigFile.new()
+	cfg.load(RUTA_CFG)
+	return float(cfg.get_value("volumen", bus, 1.0))
+
+
+func set_push_to_talk(valor: bool) -> void:
+	push_to_talk = valor
+	_guardar()
+	estado_cambio.emit()
+
+
+func set_tecla_ptt(tecla: int) -> void:
+	tecla_ptt = tecla
+	_guardar()
+	estado_cambio.emit()
+
+
+## ¿Ahora mismo te pueden escuchar? (micrófono prendido, sin mute, vivo y con la tecla si es push to talk)
+func puede_hablar() -> bool:
+	if not activo or not abierto or muerto:
+		return false
+	if push_to_talk and not Input.is_key_pressed(tecla_ptt):
+		return false
+	return true
+
+
+## Cuánto abre la boca tu personaje: nada si estás muteado o no te escuchan.
+func nivel_boca() -> float:
+	return nivel if puede_hablar() else 0.0
 
 
 func set_activo(valor: bool) -> void:
@@ -89,6 +153,8 @@ func _guardar() -> void:
 	cfg.load(RUTA_CFG)
 	cfg.set_value("audio", "micro", activo)
 	cfg.set_value("audio", "micro_abierto", abierto)
+	cfg.set_value("audio", "push_to_talk", push_to_talk)
+	cfg.set_value("audio", "tecla_ptt", tecla_ptt)
 	cfg.save(RUTA_CFG)
 
 
@@ -141,7 +207,7 @@ func _process(delta: float) -> void:
 
 	# ¿Mando voz?
 	_sosten = SOSTEN_HABLA if nivel > UMBRAL_HABLA else maxf(_sosten - delta, 0.0)
-	var mandar := abierto and not muerto and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
+	var mandar := puede_hablar() and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
 	if mandar != hablando:
 		hablando = mandar
 		estado_cambio.emit()

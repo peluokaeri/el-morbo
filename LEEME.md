@@ -24,7 +24,7 @@ Usamos **Tailscale** (gratis) para que parezca que están todos en la misma red:
 5. La primera vez Windows pregunta por el firewall: **Permitir** (redes privadas y públicas).
 
 El puerto es el **7777 UDP**. Todos tienen que tener la misma versión del juego.
-La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la cabeza de tu personaje (con sonido 3D). Usen **auriculares** para que no se acople. **M** mutea.
+La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la cabeza de tu personaje (con sonido 3D). Usen **auriculares** para que no se acople. **M** mutea. En **Opciones** (menú principal o ESC) ajustás los volúmenes (general, voces, efectos) y podés activar **push to talk** (por defecto la **V**, se puede cambiar). Si estás muteado o no apretás la tecla, la boca de tu personaje no se mueve.
 
 ### Pasarle el juego a los amigos
 
@@ -34,12 +34,12 @@ La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la 
 ## Lobby
 
 Al entrar quedan todos parados en fila en el bodegón, y van apareciendo a medida que se suman.
-Con las flechitas abajo de tu personaje lo cambiás. Arriba el host elige el minijuego (y hasta qué número),
+Con las flechitas abajo de tu personaje lo cambiás (es el **único** lugar donde se elige personaje). Arriba el host elige el minijuego (y hasta qué número),
 y con **EMPEZAR** se sientan todos a la mesa. Desde la pausa (ESC) el host puede volver al lobby.
 
 ## Personajes
 
-Se elige en el menú (con vista previa) o en la mesa entre rondas: **El Tano**, **Don Mono HDP** y **Beto**.
+Se eligen solo en el lobby. En el menú principal, **Personajes** los muestra todos: **El Tano**, **Don Mono HDP**, **Beto**, **Trapstar**, **babycacapoop**, **Drowned** y **Gustavo Chupete**.
 Los modelos están en `personajes/` y se configuran en `scripts/catalogo.gd` (tamaño, altura en la silla y dónde va el papelito).
 Las manos quedan quietas sobre la mesa, a los costados del anotador. En primera persona no se dibujan tu cabeza ni tu cuello
 y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas raras; los demás te ven entero.
@@ -51,7 +51,8 @@ y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas
 - **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja del anotador (que desaparece de la mesa) y la sostiene en pinza de una esquina, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
 - Si le pegás, ganaste: seguís en la mesa mirando y hablando. Si errás los dos, se te hincha la cabeza y explota, el cuerpo cae sobre la mesa y la sangre queda en el lugar hasta la próxima ronda (a los de al lado los salpica un rato, y la cámara también, apenas un segundo).
 - Muerto pasás a **espectador**: ves la mesa desde arriba en 3 tomas (click, espacio o 1 2 3 para cambiar). Los muertos no hablan, solo escuchan.
-- Si queda uno solo sin adivinar y los demás están todos muertos, tiene una **última chance** (un solo intento).
+- **Mano a mano**: si quedan dos y uno adivina, el otro tiene **1 minuto** para preguntar y jugarse, con los intentos que le queden (si no intentó nunca, conserva los 2). Si no adivina a tiempo, explota.
+- Si queda uno solo sin adivinar y los demás están todos muertos, tiene una **última chance** de un solo intento (también con 1 minuto).
 - Cuando ya nadie puede adivinar, aparece el cartel con los ganadores (o "Perdieron todos") y vuelven al lobby.
 - Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1… Los que quedan afuera, 0.
 - El host elige el número máximo en el lobby, y con **R** arranca una ronda nueva en la mesa.
@@ -61,7 +62,8 @@ En la mesa no hay interfaz: solo los controles chiquitos arriba a la izquierda.
 Controles:
 - **Mouse**: mirar alrededor (tu cabeza gira igual para los demás). Click vuelve a capturar el mouse.
 - **E** (mirando tu anotador): agarrar la hoja para adivinar. **Enter** confirma, **Esc** la suelta.
-- **ESC**: pausa (seguir, cambiar personaje, micrófono, salir).
+- **ESC**: pausa (seguir, que me escuchen, opciones, salir).
+- **V** (si activaste push to talk): mantener para hablar.
 - **TAB** (mantener): ver la tabla de puntos.
 - **M**: mutear/desmutear el micrófono. La boca de cada personaje se mueve con su voz, y la voz suena desde su cabeza (si mirás a la izquierda, el que tenés a la derecha se escucha a la derecha).
 - **R** (host, entre rondas): nueva ronda.
@@ -70,6 +72,7 @@ Controles:
 
 | Archivo | Qué hace |
 |---|---|
+| `scripts/menu.gd` | Menú principal: Jugar, Personajes (galería), Modos de juego, Opciones, Salir |
 | `scripts/red.gd` (autoload `Red`) | Conexión ENet host/cliente, lista de jugadores y asientos |
 | `scripts/juego.gd` (autoload `Juego`) | Sistema compartido: puntajes, rondas, arranca/cierra minijuegos |
 | `scripts/lobby.gd`, `scripts/figura_lobby.gd` | Lobby: jugadores parados en fila, cambio de personaje, el host elige el minijuego |
@@ -84,7 +87,7 @@ Controles:
 | `scripts/personaje.gd` | Personaje sentado: modelo, animación, mirada, boca (jaw_open), parpadeo, caras, papelito, voz 3D |
 | `scripts/catalogo.gd` | Lista de personajes elegibles |
 | `scripts/mirada_modifier.gd` | Gira pecho, cuello y cabeza hacia donde mira el jugador, y mueve brazos (IK) y dedos |
-| `scripts/selector_personaje.gd` | Selector con vista previa 3D |
+| `scripts/panel_opciones.gd` | Opciones: volúmenes y push to talk (menú y pausa) |
 | `minijuegos/minijuego.gd` | Clase base `Minijuego`: jugadores, avisos, fin con puntos (los turnos son opcionales) |
 | `minijuegos/numero_cabeza.gd` | Minijuego 1 |
 

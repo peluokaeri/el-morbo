@@ -1,7 +1,7 @@
 class_name Catalogo
 extends RefCounted
 ## Los personajes que se pueden elegir. Para sumar uno nuevo: exportar el .glb desde
-## Blender con el esqueleto estándar (30 huesos), las shape keys (jaw_open, smile, ...)
+## Blender con el esqueleto estándar (50 huesos), las shape keys (jaw_open, smile, ...)
 ## y la animación "sentado_idle", ponerlo en res://personajes/ y agregarlo acá.
 ##
 ## mano_z: qué tan adelante apoya las manos en la mesa (según el largo de sus brazos).
@@ -47,9 +47,57 @@ const PERSONAJES := {
 		"papel_giro": -0.2,
 		"color": Color(0.85, 0.78, 0.65),
 	},
+	"trapstar": {
+		"nombre": "Trapstar",
+		"descripcion": "Cebra trapera con cresta verde, anteojos rosas y cadenas de oro.",
+		"escena": "res://personajes/trapstar.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.22,
+		"papel": Vector3(0, 0.26, 0.2),
+		"papel_giro": -0.2,
+		"color": Color(0.92, 0.92, 0.9),
+	},
+	"cacapoop": {
+		"nombre": "Baby Cacapoop",
+		"descripcion": "Gatito rosa de traje rosa. Ojos de botón, cara de no entender nada.",
+		"escena": "res://personajes/cacapoop.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.24,
+		"papel": Vector3(0, 0.24, 0.22),
+		"papel_giro": -0.2,
+		"color": Color(0.95, 0.6, 0.7),
+	},
+	"drowned": {
+		"nombre": "Drowned",
+		"descripcion": "Pelo azul, buzo blanco y una sonrisa pintada que da miedo.",
+		"escena": "res://personajes/drowned.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.21,
+		"papel": Vector3(0, 0.2, 0.2),
+		"papel_giro": -0.2,
+		"color": Color(0.95, 0.92, 0.88),
+	},
+	"gustavo": {
+		"nombre": "Gustavo Chupete",
+		"descripcion": "Sapo sin cuello, remera a rayas y gorrito con hélice.",
+		"escena": "res://personajes/gustavo.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.24,
+		"papel": Vector3(0, 0.21, 0.17),
+		"papel_giro": -0.2,
+		"color": Color(0.45, 0.7, 0.35),
+	},
 }
 
-const ORDEN := ["tano", "don_mono", "beto"]
+const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "drowned", "gustavo"]
 
 
 static func existe(clave: String) -> bool:

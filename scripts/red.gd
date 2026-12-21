@@ -10,7 +10,7 @@ signal jugadores_cambiaron
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.7.0"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.8.0"  ## Todos tienen que tener la misma versión del juego.
 
 ## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
 var jugadores: Dictionary = {}
@@ -108,7 +108,7 @@ func _personaje_preferido(asiento: int) -> String:
 
 @rpc("any_peer", "call_local", "reliable")
 func _pedir_personaje(clave: String) -> void:
-	if not multiplayer.is_server() or not Catalogo.existe(clave) or Juego.en_minijuego:
+	if not multiplayer.is_server() or not Catalogo.existe(clave) or not Juego.en_lobby:  # solo en el lobby
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if id == 0:

@@ -1,121 +1,255 @@
 extends Control
-## Menú de entrada: nombre, crear partida o unirse con la IP del host.
+## Menú principal (versión alfa): logo, Jugar, Personajes, Modos de juego, Opciones y Salir.
+## El personaje se elige en el lobby, no acá.
 
 const RUTA_CFG := "user://config.cfg"
+
+const MODOS := [
+	{
+		"nombre": "El número en la frente",
+		"resumen": "Adiviná el número que tenés pegado en la frente. Todos lo ven menos vos.",
+		"texto": """• Cada uno tiene un papelito en la frente con un número (por ejemplo, del 1 al 100). Ves el de los demás solo cuando te miran; el tuyo nunca.
+• No hay turnos: se organizan hablando. Preguntás lo que quieras para acercarte ("¿es más de 50?", "¿es par?") y los demás contestan… o mienten.
+• Para adivinar mirás tu anotador sobre la mesa y apretás E: tu personaje agarra la hoja y todos ven que te vas a jugar. Escribís el número y Enter. Con Esc la soltás sin gastar intento.
+• Tenés 2 intentos. Si le pegás, ganaste: seguís en la mesa mirando y hablando.
+• Si errás los dos, te explota la cabeza. Pasás a espectador (3 cámaras desde arriba) y los muertos no hablan: solo escuchan.
+• Mano a mano: si quedan dos y uno adivina, el otro tiene 1 minuto para preguntar y jugarse (con los intentos que le queden). Si no adivina a tiempo, explota.
+• Si te quedás solo y los demás están todos muertos, nadie te puede ayudar: tenés una última chance, un solo intento.
+• La partida termina cuando ya nadie puede adivinar. El primero en adivinar suma más puntos.""",
+	},
+]
 
 var _nombre: LineEdit
 var _ip: LineEdit
 var _estado: Label
-var _maximo: SpinBox
-var _botones: Array = []
+var _botones_red: Array = []
+var _contenido: PanelContainer
+var _paneles: Dictionary = {}
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Tema.obtener()
 	var fondo := ColorRect.new()
-	fondo.color = Color(0.1, 0.05, 0.025)
+	fondo.color = Color(0.09, 0.045, 0.022)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
+	var degrade := TextureRect.new()
+	var g := GradientTexture2D.new()
+	g.gradient = Gradient.new()
+	g.gradient.colors = PackedColorArray([Color(0.45, 0.18, 0.06, 0.55), Color(0, 0, 0, 0)])
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.22, 0.4)
+	g.fill_to = Vector2(0.9, 1.0)
+	degrade.texture = g
+	degrade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	degrade.stretch_mode = TextureRect.STRETCH_SCALE
+	degrade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(degrade)
 
-	var centro := CenterContainer.new()
-	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(centro)
-	var fila_central := HBoxContainer.new()
-	fila_central.add_theme_constant_override("separation", 24)
-	centro.add_child(fila_central)
-	var panel_pj := PanelContainer.new()
-	fila_central.add_child(panel_pj)
-	var caja_pj := VBoxContainer.new()
-	panel_pj.add_child(caja_pj)
-	caja_pj.add_child(Tema.titulo("Elegí tu personaje", 26))
-	var selector = preload("res://scripts/selector_personaje.gd").new(Vector2i(340, 340))
-	caja_pj.add_child(selector)
-	selector.mostrar(Red._personaje_preferido(0))
-	selector.elegido.connect(Red.elegir_personaje)
-	var panel := PanelContainer.new()
-	fila_central.add_child(panel)
+	var margen := MarginContainer.new()
+	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for lado in ["left", "right", "top", "bottom"]:
+		margen.add_theme_constant_override("margin_" + lado, 56)
+	add_child(margen)
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 48)
+	margen.add_child(fila)
+
+	# Columna izquierda: logo y botones
+	var izq := VBoxContainer.new()
+	izq.alignment = BoxContainer.ALIGNMENT_CENTER
+	izq.custom_minimum_size.x = 360
+	izq.add_theme_constant_override("separation", 12)
+	fila.add_child(izq)
+	var logo := Tema.titulo("EL MORBO", 76)
+	izq.add_child(logo)
+	var sub := Tema.label("bodegón de minijuegos  ·  alfa " + Red.VERSION, 18, Color(1, 0.9, 0.75, 0.7))
+	izq.add_child(sub)
+	var esp := Control.new()
+	esp.custom_minimum_size.y = 26
+	izq.add_child(esp)
+	for b in [["JUGAR", "jugar"], ["PERSONAJES", "personajes"], ["MODOS DE JUEGO", "modos"], ["OPCIONES", "opciones"], ["SALIR", "salir"]]:
+		var boton := Button.new()
+		boton.text = b[0]
+		boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		boton.add_theme_font_override("font", Tema.fuente_titulo())
+		boton.add_theme_font_size_override("font_size", 30)
+		boton.custom_minimum_size = Vector2(320, 60)
+		boton.pressed.connect(_abrir.bind(b[1]))
+		izq.add_child(boton)
+
+	# Derecha: lo que se abre
+	_contenido = PanelContainer.new()
+	_contenido.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_contenido.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fila.add_child(_contenido)
+
+	_paneles["jugar"] = _panel_jugar()
+	_paneles["personajes"] = _panel_personajes()
+	_paneles["modos"] = _panel_modos()
+	var op = preload("res://scripts/panel_opciones.gd").new()
+	op.cerrar.connect(_abrir.bind("jugar"))
+	_paneles["opciones"] = op
+	for p in _paneles.values():
+		p.visible = false
+		_contenido.add_child(p)
+	_abrir("jugar")
+	Red.error_conexion.connect(_on_error)
+
+
+func _abrir(que: String) -> void:
+	if que == "salir":
+		get_tree().quit()
+		return
+	Sonidos.tocar("click")
+	for k in _paneles:
+		_paneles[k].visible = k == que
+
+
+func mostrar_estado(texto: String) -> void:
+	_abrir("jugar")
+	_estado.text = texto
+
+
+# --- Jugar: nombre, crear partida o unirse ---------------------------------------
+
+func _panel_jugar() -> Control:
 	var caja := VBoxContainer.new()
-	caja.custom_minimum_size = Vector2(420, 0)
+	caja.custom_minimum_size = Vector2(480, 0)
 	caja.add_theme_constant_override("separation", 10)
-	panel.add_child(caja)
-
-	var titulo := Tema.titulo("EL MORBO", 72)
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caja.add_child(titulo)
-	var sub := Tema.label("Bodegón de minijuegos · v" + Red.VERSION, 16, Color(1, 0.9, 0.75, 0.7))
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caja.add_child(sub)
-	caja.add_child(HSeparator.new())
-
-	caja.add_child(_texto("Tu nombre"))
+	caja.add_child(Tema.titulo("Jugar", 34))
+	caja.add_child(Tema.label("Tu nombre", 18))
 	_nombre = LineEdit.new()
 	_nombre.placeholder_text = "Ej: Pelu"
 	_nombre.max_length = 20
 	caja.add_child(_nombre)
-
-	var fila_max := HBoxContainer.new()
-	fila_max.add_child(_texto("Si sos host: números del 1 al"))
-	_maximo = SpinBox.new()
-	_maximo.min_value = 5
-	_maximo.max_value = 1000
-	fila_max.add_child(_maximo)
-	caja.add_child(fila_max)
 	var crear := Button.new()
 	crear.text = "Crear partida (soy el host)"
 	crear.pressed.connect(_on_crear)
 	caja.add_child(crear)
 	caja.add_child(HSeparator.new())
-
-	caja.add_child(_texto("IP del host (la de Tailscale/ZeroTier)"))
+	caja.add_child(Tema.label("O unite a la de un amigo: IP del host (Tailscale/ZeroTier)", 18))
 	_ip = LineEdit.new()
-	_ip.placeholder_text = "Ej: 100.101.102.103  (o 127.0.0.1 para probar en la misma PC)"
+	_ip.placeholder_text = "Ej: 100.101.102.103  (o 127.0.0.1 en la misma PC)"
 	caja.add_child(_ip)
 	var unirse := Button.new()
 	unirse.text = "Unirse"
 	unirse.pressed.connect(_on_unirse)
 	caja.add_child(unirse)
 	_ip.text_submitted.connect(func(_t): _on_unirse())
-
-	var micro := CheckBox.new()
-	micro.text = "Usar micrófono (chat de voz en el juego, mejor con auriculares)"
-	micro.button_pressed = Micro.activo
-	micro.toggled.connect(Micro.set_activo)
-	caja.add_child(micro)
-
+	caja.add_child(Tema.label("El personaje y el minijuego se eligen en el lobby.", 15, Color(1, 0.9, 0.75, 0.65)))
 	_estado = Label.new()
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_estado.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_estado.add_theme_color_override("font_color", Color(1, 0.6, 0.45))
 	caja.add_child(_estado)
-
-	_botones = [crear, unirse]
-
+	_botones_red = [crear, unirse]
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)
 	_nombre.text = cfg.get_value("menu", "nombre", "")
 	_ip.text = cfg.get_value("menu", "ip", "")
-	_maximo.value = cfg.get_value("partida", "maximo", 100)
-
-	Red.error_conexion.connect(_on_error)
+	return caja
 
 
-func mostrar_estado(texto: String) -> void:
-	_estado.text = texto
+# --- Personajes: una fotito de cada uno ------------------------------------------
+
+func _panel_personajes() -> Control:
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 10)
+	caja.add_child(Tema.titulo("Personajes", 34))
+	caja.add_child(Tema.label("Se eligen en el lobby, con las flechitas abajo de tu personaje.", 15, Color(1, 0.9, 0.75, 0.65)))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(612, 500)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	caja.add_child(scroll)
+	var grilla := GridContainer.new()
+	grilla.columns = 3
+	grilla.add_theme_constant_override("h_separation", 10)
+	grilla.add_theme_constant_override("v_separation", 14)
+	scroll.add_child(grilla)
+	for c in Catalogo.ORDEN:
+		grilla.add_child(_tarjeta(c))
+	return caja
 
 
-func _texto(t: String) -> Label:
-	var l := Label.new()
-	l.text = t
-	return l
+func _tarjeta(clave: String) -> Control:
+	var d := Catalogo.datos(clave)
+	var caja := VBoxContainer.new()
+	caja.custom_minimum_size.x = 190
+	var cont := SubViewportContainer.new()
+	cont.stretch = true
+	cont.custom_minimum_size = Vector2(190, 210)
+	caja.add_child(cont)
+	var vista := SubViewport.new()
+	vista.own_world_3d = true
+	vista.size = Vector2i(190, 210)
+	vista.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	cont.add_child(vista)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.2, 0.1, 0.05)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.6, 0.45, 0.3)
+	env.ambient_light_energy = 0.7
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vista.add_child(we)
+	var luz := DirectionalLight3D.new()
+	luz.rotation = Vector3(-0.6, 0.45, 0)
+	luz.light_color = Color(1, 0.88, 0.7)
+	luz.light_energy = 1.3
+	vista.add_child(luz)
+	var escena: PackedScene = load(d["escena"])
+	if escena:
+		var m: Node3D = escena.instantiate()
+		vista.add_child(m)
+		var anim: AnimationPlayer = m.find_child("AnimationPlayer", true, false)
+		if anim:
+			anim.stop()
+		m.rotation.y = 0.35
+	var cam := Camera3D.new()
+	cam.fov = 34
+	cam.transform = Transform3D(Basis(), Vector3(0, 1.0, 2.95)).looking_at(Vector3(0, 0.8, 0), Vector3.UP)
+	vista.add_child(cam)
+	var n := Tema.label(String(d["nombre"]), 20, Tema.DORADO)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caja.add_child(n)
+	var desc := Tema.label(String(d.get("descripcion", "")), 14, Color(1, 0.92, 0.8, 0.8))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc.custom_minimum_size.x = 190
+	caja.add_child(desc)
+	return caja
 
+
+# --- Modos de juego ----------------------------------------------------------------
+
+func _panel_modos() -> Control:
+	var caja := VBoxContainer.new()
+	caja.add_theme_constant_override("separation", 10)
+	caja.custom_minimum_size = Vector2(640, 0)
+	caja.add_child(Tema.titulo("Modos de juego", 34))
+	for m in MODOS:
+		caja.add_child(Tema.label(m["nombre"], 26, Tema.DORADO))
+		var r := Tema.label(m["resumen"], 17, Tema.CREMA)
+		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		caja.add_child(r)
+		var t := Tema.label(m["texto"], 16, Color(1, 0.93, 0.82, 0.9))
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 620
+		caja.add_child(t)
+	caja.add_child(Tema.label("Pronto: más minijuegos.", 15, Color(1, 0.9, 0.75, 0.6)))
+	return caja
+
+
+# --- Conexión ------------------------------------------------------------------------
 
 func _guardar() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)
 	cfg.set_value("menu", "nombre", _nombre.text.strip_edges())
 	cfg.set_value("menu", "ip", _ip.text.strip_edges())
-	cfg.set_value("partida", "maximo", int(_maximo.value))
 	cfg.save(RUTA_CFG)
 
 
@@ -152,5 +286,5 @@ func _on_error(motivo: String) -> void:
 
 
 func _set_botones(activos: bool) -> void:
-	for b in _botones:
+	for b in _botones_red:
 		b.disabled = not activos
