@@ -44,6 +44,10 @@ var _chk_abierto: CheckBox
 func _ready() -> void:
 	Juego.mesa = self
 	add_child(Bodegon.new())
+	var barman := preload("res://scripts/bartender.gd").new()
+	barman.name = "Bartender"
+	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
+	add_child(barman)
 	_camara = Camera3D.new()
 	_camara.fov = 72
 	_camara.near = 0.03

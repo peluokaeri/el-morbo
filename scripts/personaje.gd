@@ -283,6 +283,7 @@ func _inflar(delta: float) -> void:
 
 
 func _reventar() -> void:
+	get_tree().call_group("bartender", "reaccionar_explosion", global_position)
 	_inflando = -1.0
 	explotado = true
 	_t_muerto = 0.0

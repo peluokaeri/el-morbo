@@ -24,6 +24,7 @@ func _ready() -> void:
 	_sonidos["click"] = _notas([[1000.0, 0.015]], 0.2)
 	_sonidos["inflar"] = _inflar(2.4)
 	_sonidos["explosion"] = _explosion(1.6)
+	_sonidos["risa"] = _risa(7)
 
 
 func tocar(nombre: String, volumen_db: float = 0.0) -> void:
@@ -93,6 +94,28 @@ func _explosion(dur: float) -> AudioStreamWAV:
 		if t > 0.35 and fmod(t * 7.0, 1.0) < 0.06:
 			chapoteo = (randf() * 2.0 - 1.0) * exp(-(t - 0.35) * 2.5) * 0.6
 		_agregar(datos, (golpe * 0.9 + ruido * 0.7 + chapoteo) * 0.8)
+	return _wav(datos)
+
+
+## Risa de bartender: "ja ja ja" con formantes de vocal A, cada golpe un poco más grave.
+func _risa(golpes: int) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	for g in golpes:
+		var f0 := 175.0 - g * 9.0
+		var dur := 0.12 + randf() * 0.03
+		for i in int(dur * MEZCLA):
+			var t := float(i) / MEZCLA
+			fase += (f0 * (1.0 - t * 0.6)) / MEZCLA
+			var v := 0.0
+			for k in range(1, 14):
+				var fk := k * f0
+				var w := exp(-pow((fk - 750.0) / 230.0, 2.0)) + 0.6 * exp(-pow((fk - 1150.0) / 280.0, 2.0)) + 0.15 * exp(-pow((fk - 2500.0) / 400.0, 2.0))
+				v += sin(TAU * fase * k) * w
+			var env := minf(t * 60.0, 1.0) * minf((dur - t) * 30.0, 1.0)
+			_agregar(datos, (v * 0.22 + (randf() - 0.5) * 0.06) * env)
+		for i in int(0.07 * MEZCLA):
+			_agregar(datos, (randf() - 0.5) * 0.02)
 	return _wav(datos)
 
 
