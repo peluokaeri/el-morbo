@@ -31,6 +31,12 @@ var codo_l := Vector3(-0.5, 0.5, 0.3)
 ## Dedos (índice, medio, anular, meñique, pulgar): cuánto se cierran hacia la palma (radianes por falange).
 var dedos_r := [0.0, 0.0, 0.0, 0.0, 0.0]
 var dedos_l := [0.0, 0.0, 0.0, 0.0, 0.0]
+## Orientación forzada de cada mano (gestos), en espacio del personaje: columna Y = hacia dónde apuntan
+## los dedos, Z = hacia dónde mira la palma (el pulgar queda en +X en la derecha y en -X en la izquierda).
+var orient_r := Basis()
+var orient_l := Basis()
+var peso_orient_r := 0.0
+var peso_orient_l := 0.0
 
 ## Dónde quedó de verdad la muñeca derecha (espacio del personaje), por si el brazo no llega.
 var mano_final_r := Vector3.ZERO
@@ -77,6 +83,8 @@ func _process_modification() -> void:
 		var final_r := _brazo(sk, "R", a_skel * mano_r, a_skel * codo_r)
 		mano_final_r = a_skel.affine_inverse() * final_r
 		_brazo(sk, "L", a_skel * mano_l, a_skel * codo_l)
+		_orientar(sk, "hand.R", a_skel.basis, orient_r, peso_orient_r)
+		_orientar(sk, "hand.L", a_skel.basis, orient_l, peso_orient_l)
 	for i in DEDOS.size():
 		_dedo(sk, DEDOS[i], "R", dedos_r[i])
 		_dedo(sk, DEDOS[i], "L", dedos_l[i])
@@ -135,6 +143,16 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> V
 	var q2 := Quaternion((g3.origin - g2.origin).normalized(), (mano - g2.origin).normalized())
 	sk.set_bone_global_pose(b2, Transform3D(Basis(q2) * g2.basis, g2.origin))
 	return mano
+
+
+func _orientar(sk: Skeleton3D, hueso: String, a_skel: Basis, orient: Basis, peso: float) -> void:
+	var i: int = _huesos.get(hueso, -1)
+	if i < 0 or peso < 0.001:
+		return
+	var gp := sk.get_bone_global_pose(i)
+	var actual := gp.basis.orthonormalized()
+	var obj := (a_skel.orthonormalized() * orient).orthonormalized()
+	sk.set_bone_global_pose(i, Transform3D(actual.slerp(obj, clampf(peso, 0.0, 1.0)), gp.origin))
 
 
 ## Punta aproximada de un dedo derecho (espacio del esqueleto).

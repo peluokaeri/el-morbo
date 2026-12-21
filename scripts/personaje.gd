@@ -58,6 +58,34 @@ var _z_pecho := -0.22
 var _t := 0.0
 
 var _mirada_obj := Vector2.ZERO
+
+# Gestos con las manos (ruleta T). Posiciones en el marco de la mirada: x derecha, y arriba, z adelante.
+# dir = hacia dónde apuntan los dedos, palma = hacia dónde mira la palma. Dedos: índice, medio, anular, meñique, pulgar.
+const GESTO_SEG := 2.8
+const GESTOS := {
+	"corazon": {"nombre": "Corazón",
+		"r": {"pos": Vector3(0.06, -0.17, 0.44), "dir": Vector3(-0.5, 0.85, 0.0), "palma": Vector3(0, 0, 1), "dedos": [0.6, 0.65, 0.7, 0.75, 0.15]},
+		"l": {"pos": Vector3(-0.06, -0.17, 0.44), "dir": Vector3(0.5, 0.85, 0.0), "palma": Vector3(0, 0, 1), "dedos": [0.6, 0.65, 0.7, 0.75, 0.15]}},
+	"fuck": {"nombre": "Fuck you",
+		"r": {"pos": Vector3(0.12, -0.04, 0.46), "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [1.5, 0.0, 1.5, 1.5, 0.9], "sube": 0.02}},
+	"coger": {"nombre": "Ñaca ñaca",
+		"l": {"pos": Vector3(-0.03, -0.2, 0.34), "dir": Vector3(0, 0, 1), "palma": Vector3(0, 1, 0), "dedos": [1.0, 1.4, 1.5, 1.5, 0.75]},
+		"r": {"pos": Vector3(0.16, -0.16, 0.42), "dir": Vector3(-1, 0, 0), "palma": Vector3(0, -1, 0), "dedos": [0.0, 1.5, 1.5, 1.5, 0.8], "mete": 0.06}},
+	"like": {"nombre": "Joya",
+		"r": {"pos": Vector3(0.12, -0.12, 0.4), "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [1.5, 1.5, 1.5, 1.5, 0.0], "sube": 0.015}},
+	"saludo": {"nombre": "Saludar",
+		"r": {"pos": Vector3(0.18, 0.0, 0.38), "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "agita": 0.45}},
+	"manito": {"nombre": "¿Qué querés?",
+		"r": {"pos": Vector3(0.1, -0.12, 0.4), "dir": Vector3(0, 1, 0.25), "palma": Vector3(0, 0, -1), "dedos": [0.8, 0.75, 0.8, 0.85, 0.75], "sacude": 0.035}},
+	"senalar": {"nombre": "Señalar",
+		"r": {"pos": Vector3(0.11, -0.12, 0.44), "dir": Vector3(0, 0.05, 1), "palma": Vector3(0, -1, 0), "dedos": [0.0, 1.5, 1.5, 1.5, 0.7]}},
+	"cuernos": {"nombre": "Rock",
+		"r": {"pos": Vector3(0.12, -0.05, 0.42), "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, 1.5, 1.5, 0.0, 1.1], "sube": 0.02}},
+}
+const ORDEN_GESTOS := ["corazon", "fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
+var _gesto := ""
+var _t_gesto := 0.0
+var _gesto_fijo := false     ## true: se mantiene hasta que lo suelten (señalar para votar)
 var _mirada := Vector2.ZERO
 var _boca_obj := 0.0
 var _boca_voz := 0.0
@@ -348,6 +376,7 @@ func _process(delta: float) -> void:
 	_inflar(delta)
 	_gestos(delta)
 	_papel_en_mano(delta)
+	_aplicar_gesto(delta)
 	if _mod:
 		_mod.yaw = 0.0 if explotado else _mirada.x
 		_mod.pitch = 0.0 if explotado else _mirada.y
@@ -393,6 +422,91 @@ func _gestos(delta: float) -> void:
 				_mod.dedos_r[i] = 0.0
 			else:
 				_mod.dedos_r[i] = DEDOS_PAPEL[i] if sostiene else DEDOS_MESA[i]
+
+
+## Empieza un gesto con las manos. fijo = se mantiene hasta terminar_gesto().
+func hacer_gesto(nombre: String, fijo: bool = false) -> void:
+	if not GESTOS.has(nombre) or explotado:
+		return
+	_gesto = nombre
+	_gesto_fijo = fijo
+	_t_gesto = 0.0
+
+
+func terminar_gesto() -> void:
+	if _gesto != "":
+		_gesto_fijo = false
+		_t_gesto = maxf(_t_gesto, GESTO_SEG - 0.3)
+
+
+func gesto_actual() -> String:
+	return _gesto
+
+
+## Mezcla los objetivos de las manos con el gesto. Las manos siguen a la cabeza (la mirada).
+func _aplicar_gesto(delta: float) -> void:
+	if _mod == null:
+		return
+	if _gesto == "" or explotado or _estado_papel != "":
+		_mod.peso_orient_r = move_toward(_mod.peso_orient_r, 0.0, delta * 5.0)
+		_mod.peso_orient_l = move_toward(_mod.peso_orient_l, 0.0, delta * 5.0)
+		if explotado or _estado_papel != "":
+			_gesto = ""
+		return
+	_t_gesto += delta
+	if _gesto_fijo:
+		_t_gesto = minf(_t_gesto, 1.0)
+	var peso := clampf(_t_gesto / 0.25, 0.0, 1.0) * clampf((GESTO_SEG - _t_gesto) / 0.3, 0.0, 1.0)
+	peso = peso * peso * (3.0 - 2.0 * peso)
+	var g: Dictionary = GESTOS[_gesto]
+	var giro := Basis(Vector3.UP, _mirada.x) * Basis(Vector3.RIGHT, _mirada.y)
+	var der := giro * Vector3.RIGHT
+	var arr := giro * Vector3.UP
+	var ade := giro * Vector3.FORWARD
+	var base := _ojos_local + Vector3(0, -0.1, 0)
+	var a_pers := func(v: Vector3) -> Vector3: return der * v.x + arr * v.y + ade * v.z
+	for lado in ["r", "l"]:
+		var orient_peso := 0.0
+		if g.has(lado):
+			var m: Dictionary = g[lado]
+			var pos: Vector3 = m["pos"]
+			var dir: Vector3 = m["dir"]
+			var t := _t_gesto
+			if m.has("sube"):
+				pos.y += sin(t * 6.0) * float(m["sube"])
+			if m.has("sacude"):
+				pos.y += sin(t * 14.0) * float(m["sacude"])
+			if m.has("mete"):
+				pos.x -= (0.5 + 0.5 * sin(t * 9.0)) * float(m["mete"])
+			if m.has("agita"):
+				dir.x += sin(t * 9.0) * float(m["agita"])
+			var obj: Vector3 = base + a_pers.call(pos)
+			var y_dir: Vector3 = (a_pers.call(dir) as Vector3).normalized()
+			var z_palma: Vector3 = a_pers.call(m["palma"])
+			z_palma = (z_palma - y_dir * z_palma.dot(y_dir)).normalized()
+			var orient := Basis(y_dir.cross(z_palma), y_dir, z_palma)
+			var signo := 1.0 if lado == "r" else -1.0
+			var codo: Vector3 = base + a_pers.call(Vector3(0.45 * signo, -0.45, 0.05))
+			var dedos: Array = m["dedos"]
+			if lado == "r":
+				_mano_r = _mano_r.lerp(obj, peso)
+				_codo_r = _codo_r.lerp(codo, peso)
+				_mod.orient_r = orient
+				for i in 5:
+					_mod.dedos_r[i] = lerpf(_mod.dedos_r[i], dedos[i], peso)
+			else:
+				_mano_l = _mano_l.lerp(obj, peso)
+				_codo_l = _codo_l.lerp(codo, peso)
+				_mod.orient_l = orient
+				for i in 5:
+					_mod.dedos_l[i] = lerpf(_mod.dedos_l[i], dedos[i], peso)
+			orient_peso = peso
+		if lado == "r":
+			_mod.peso_orient_r = orient_peso
+		else:
+			_mod.peso_orient_l = orient_peso
+	if _t_gesto >= GESTO_SEG:
+		_gesto = ""
 
 
 func _mano_mesa(lado: float) -> Vector3:

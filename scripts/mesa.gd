@@ -7,6 +7,7 @@ extends Node3D
 
 const PersonajeScript = preload("res://scripts/personaje.gd")
 const LobbyScript = preload("res://scripts/lobby.gd")
+const RuletaGestos = preload("res://scripts/ruleta_gestos.gd")
 const RADIO_SILLAS := 1.42
 const PITCH_BASE := -0.22        ## la vista arranca mirando un poco hacia la mesa
 const SENSIBILIDAD := 0.0025
@@ -31,6 +32,7 @@ var _envio := 0.0
 
 # UI mínima
 var _ui: Control
+var _ruleta: Control
 var _controles: Label
 var _tabla: PanelContainer
 var _lbl_tabla: Label
@@ -336,6 +338,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 		if event is InputEventMouseMotion:
 			return
+	if event is InputEventKey and event.keycode == KEY_T and not event.echo:
+		if event.pressed and _puede_gesticular():
+			_ruleta.abrir()
+		elif not event.pressed and _ruleta.visible:
+			var g: String = _ruleta.cerrar()
+			if g != "":
+				_gesto.rpc(g)
+		return
+	if event is InputEventMouseMotion and _ruleta.visible:
+		_ruleta.mover(event.relative)
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw = clampf(_yaw - event.relative.x * SENSIBILIDAD, deg_to_rad(-120), deg_to_rad(120))
 		_pitch = clampf(_pitch - event.relative.y * SENSIBILIDAD, deg_to_rad(-55), deg_to_rad(75))
@@ -355,6 +368,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if event.pressed and Red.soy_host() and minijuego == null:
 					_empezar_ronda()
+
+
+func _puede_gesticular() -> bool:
+	var yo = personaje_de(Red.mi_id())
+	if yo == null or yo.explotado or espectador or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return not (minijuego != null and minijuego.get("_escribiendo") == true)
+
+
+## Gesto con las manos: lo ven todos.
+@rpc("any_peer", "call_local", "reliable")
+func _gesto(clave: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if id == 0:
+		id = Red.mi_id()
+	var p = personaje_de(id)
+	if p != null and not p.explotado:
+		p.hacer_gesto(clave)
 
 
 func _notification(what: int) -> void:
@@ -386,6 +417,13 @@ func _armar_ui() -> void:
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.theme = Tema.obtener()
 	capa.add_child(_ui)
+
+	_ruleta = RuletaGestos.new()
+	_ui.add_child(_ruleta)
+	var nombres: Array = []
+	for g in PersonajeScript.ORDEN_GESTOS:
+		nombres.append(PersonajeScript.GESTOS[g]["nombre"])
+	_ruleta.configurar(PersonajeScript.ORDEN_GESTOS, nombres)
 
 	_manchas_cam = Control.new()
 	_manchas_cam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -493,7 +531,7 @@ func set_aviso(texto: String) -> void:
 func _actualizar_controles() -> void:
 	if _controles == null:
 		return
-	var lineas: Array = ["Mouse: mirar   ·   E: adivinar (mirando tu anotador)   ·   M: mutear   ·   TAB: puntos   ·   ESC: pausa"]
+	var lineas: Array = ["Mouse: mirar   ·   E: adivinar (mirando tu anotador)   ·   T: gestos   ·   M: mutear   ·   TAB: puntos   ·   ESC: pausa"]
 	if espectador:
 		lineas = ["ESPECTADOR (estás muerto: escuchás pero no hablás)   ·   Click / 1 2 3: cambiar toma   ·   TAB: puntos"]
 	if Red.soy_host():
