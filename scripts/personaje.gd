@@ -127,8 +127,22 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 ## Texto del papelito de la frente. Vacío = sin papelito.
 func set_cartel(texto: String, color: Color = Color(0.12, 0.1, 0.35)) -> void:
 	_papel.visible = texto != "" and not es_local and not explotado
-	_lbl_numero.text = texto
+	_ajustar(_lbl_numero, texto, 110, 190)
 	_lbl_numero.modulate = color
+
+
+## Texto que entra en un papel: los cortos van grandes; los largos (nombres) más chicos y en dos renglones.
+func _ajustar(l: Label3D, texto: String, grande: int, ancho_px: int) -> void:
+	l.text = texto
+	if texto.length() <= 5:
+		l.font_size = grande
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		l.width = 500
+	else:
+		var tam := int(clampf(ancho_px * 3.2 / maxf(texto.length(), 1.0), 30.0, grande * 0.55))
+		l.font_size = tam
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.width = ancho_px
 
 
 ## Antes prendía un foco arriba; quemaba la imagen, así que no hace nada.
@@ -189,6 +203,9 @@ func puede_agarrar() -> bool:
 
 
 func agarrar_papel() -> void:
+	var a := _hoja.get_node_or_null("Ayuda")
+	if a:
+		a.text = "Enter: confirmar   ·   Esc: soltar"
 	_estado_papel = "agarrando"
 	_t_papel = 0.0
 	_lbl_hoja_frente.text = "_"
@@ -201,7 +218,34 @@ func agarrar_papel() -> void:
 
 ## Lo que el jugador va escribiendo (solo lo ve él: está del lado de adentro de la hoja).
 func escribir(texto: String) -> void:
-	_lbl_hoja_frente.text = texto if texto != "" else "_"
+	_ajustar(_lbl_hoja_frente, texto if texto != "" else "_", 120, 220)
+
+
+## Resultado con texto (¿Quién soy?): lo ven todos del lado de atrás de la hoja.
+func mostrar_resultado_texto(texto: String, acerto: bool) -> void:
+	var txt := "%s %s" % [texto, "✔" if acerto else "✘"]
+	_ajustar(_lbl_hoja_dorso, txt, 120, 220)
+	_ajustar(_lbl_hoja_frente, txt, 120, 220)
+	_lbl_hoja_dorso.modulate = Color(0.05, 0.45, 0.1) if acerto else Color(0.75, 0.08, 0.05)
+	_estado_papel = "mostrando"
+	_t_papel = 0.0
+	_hoja.visible = true
+	if acerto:
+		celebrar()
+
+
+## El impostor: agarra la hoja y la lee. El texto solo lo pone la PC del dueño (los demás ven la hoja en blanco).
+func ver_papel(texto: String, ayuda: String = "E / Esc: dejarla") -> void:
+	agarrar_papel()
+	_ajustar(_lbl_hoja_frente, texto, 120, 220)
+	_lbl_hoja_dorso.text = ""
+	var a := _hoja.get_node_or_null("Ayuda")
+	if a:
+		a.text = ayuda
+
+
+func sostiene_papel() -> bool:
+	return _estado_papel in ["agarrando", "leyendo"]
 
 
 func mostrar_resultado(valor: int, acerto: bool) -> void:
@@ -695,6 +739,8 @@ func _armar_fijo() -> void:
 	_lbl_anotador = _label(40, 0.001, false)
 	_lbl_anotador.rotation.x = -PI / 2
 	_lbl_anotador.position = Vector3(0, 0.0125, 0.005)
+	_lbl_anotador.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_anotador.width = 140
 	_anotador.add_child(_lbl_anotador)
 	_lbl_intentos = _label(34, 0.001, false)
 	_lbl_intentos.rotation.x = -PI / 2

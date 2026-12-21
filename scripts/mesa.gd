@@ -408,7 +408,7 @@ func _capturar_mouse(capturar: bool) -> void:
 func _empezar_ronda() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://config.cfg")
-	Juego.iniciar_minijuego("numero", {"minimo": 1, "maximo": int(cfg.get_value("partida", "maximo", 100))})
+	Juego.iniciar_minijuego(Juego.ultimo_minijuego, {"minimo": 1, "maximo": int(cfg.get_value("partida", "maximo", 100))})
 
 
 # --- UI mínima ---------------------------------------------------------------

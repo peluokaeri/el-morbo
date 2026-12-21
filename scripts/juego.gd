@@ -13,6 +13,17 @@ const MINIJUEGOS := {
 	"numero": {
 		"nombre": "El número en la frente",
 		"script": preload("res://minijuegos/numero_cabeza.gd"),
+		"minimo": 1,
+	},
+	"quien": {
+		"nombre": "¿Quién soy?",
+		"script": preload("res://minijuegos/quien_soy.gd"),
+		"minimo": 1,
+	},
+	"impostor": {
+		"nombre": "El impostor",
+		"script": preload("res://minijuegos/impostor.gd"),
+		"minimo": 3,
 	},
 }
 
@@ -20,6 +31,7 @@ var puntajes: Dictionary = {}  ## peer_id -> int (acumulado de la noche)
 var en_minijuego := false
 var en_lobby := true           ## Antes de jugar están todos parados en el lobby.
 var ronda := 0
+var ultimo_minijuego := "numero"
 var mesa: Node = null          ## La Mesa se registra sola al aparecer.
 
 
@@ -36,6 +48,8 @@ func reiniciar() -> void:
 func iniciar_minijuego(clave: String, opciones: Dictionary = {}) -> void:
 	if not Red.soy_host() or en_minijuego or not MINIJUEGOS.has(clave):
 		return
+	if Red.jugadores.size() < int(MINIJUEGOS[clave].get("minimo", 1)):
+		return
 	var datos := {
 		"orden": Red.ids_por_asiento(),
 		"opciones": opciones,
@@ -49,6 +63,7 @@ func _empezar(clave: String, datos: Dictionary) -> void:
 	if mesa == null:
 		return
 	en_minijuego = true
+	ultimo_minijuego = clave
 	if en_lobby:
 		en_lobby = false
 		fase_cambio.emit()

@@ -1,0 +1,84 @@
+# Lista de personajes para "¿Quién soy?" y "El impostor".
+# Un personaje por renglón. Después de "|" van otras formas de escribirlo (separadas por coma)
+# que también cuentan como acierto. Los renglones que empiezan con # no cuentan.
+# Para sumar más, agregá renglones acá (y reexportá el juego).
+
+# --- Los del Discord
+Mario
+R-Shop | rshop, r shop, arshop
+Yankee44 | yankee, yanki, yankee 44
+Neuxico
+Pelu
+Lu
+Bardo
+
+# --- Under argentino (y no tan under)
+Duki | duko
+Trueno
+Wos
+YSY A | ysya, ysy
+Neo Pistea | neo
+Bizarrap | biza, bzrp
+Paulo Londra | londra
+Dillom
+Ca7riel | catriel
+Paco Amoroso | paco
+Khea
+Lit Killah | lit
+Cazzu
+Nicki Nicole
+Milo J | milo
+L-Gante | lgante, l gante
+Saramalacara | sara malacara
+Lucho SSJ | lucho
+Bhavi
+Homer el Mero Mero | homer, homer el mero
+Acru
+Nathy Peluso | nathy
+María Becerra | maria becerra
+Emilia | emilia mernes
+Tini | tini stoessel
+Lali | lali esposito
+
+# --- Argentinos famosos
+Lionel Messi | messi, leo messi
+Diego Maradona | maradona, diego, el diego
+Dibu Martínez | dibu, emiliano martinez
+Kun Agüero | kun, aguero
+Juan Román Riquelme | riquelme, roman
+Mirtha Legrand | mirtha, la chiqui
+Susana Giménez | susana, su
+Marcelo Tinelli | tinelli
+Moria Casán | moria
+Ricardo Fort | fort, el comandante
+Guillermo Francella | francella
+Ricardo Darín | darin
+Charly García | charly
+Gustavo Cerati | cerati
+Fito Páez | fito
+Andrés Calamaro | calamaro
+Indio Solari | el indio, indio
+Wanda Nara | wanda
+Javier Milei | milei
+Cristina Kirchner | cristina, cfk
+Papa Francisco | el papa, francisco, bergoglio
+Coscu
+Spreen
+Luquitas Rodríguez | luquitas
+Santiago Maratea | maratea
+Alfa | alfa de gran hermano
+Furia | furia de gran hermano
+Yao Cabrera | yao
+Jorge Rial | rial
+Pity Álvarez | pity
+
+# --- Mundiales (pocos y bien conocidos)
+Shakira
+Bad Bunny
+Michael Jackson | mj
+Cristiano Ronaldo | cristiano, cr7, ronaldo
+Elon Musk | elon, musk
+Homero Simpson | homero, homer simpson
+Bob Esponja | bob esponja
+Shrek
+Goku

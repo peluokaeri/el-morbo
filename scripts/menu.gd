@@ -17,6 +17,22 @@ const MODOS := [
 • Si te quedás solo y los demás están todos muertos, nadie te puede ayudar: tenés una última chance, un solo intento.
 • La partida termina cuando ya nadie puede adivinar. El primero en adivinar suma más puntos.""",
 	},
+	{
+		"nombre": "¿Quién soy?",
+		"resumen": "Tenés un famoso en la frente (o alguien del Discord). Averiguá quién sos preguntando.",
+		"texto": """• Hay turnos, en el sentido del reloj. En tu turno tenés 1 minuto para hacer UNA pregunta de sí o no; los demás contestan y apretás ENTER para pasar.
+• O en vez de preguntar, adivinás: mirás tu anotador, E, escribís el nombre y Enter. Adivinar usa tu turno.
+• 2 intentos. Si le pegás, te quedás en la mesa contestándole al resto. Si errás los dos, te explota la cabeza.
+• Mano a mano y última chance: igual que en el del número (1 minuto para jugarte).""",
+	},
+	{
+		"nombre": "El impostor",
+		"resumen": "Todos tienen el mismo famoso menos uno: el impostor. Descubrilo.",
+		"texto": """• Al empezar agarrás tu hoja: dice un famoso, o IMPOSTOR. Tenés 15 segundos para leerla y nadie ve la tuya (después la podés volver a mirar con E en tu anotador).
+• Arranca alguien al azar y en el sentido del reloj cada uno dice UNA palabra que tenga que ver con el famoso (1 minuto, ENTER para pasar). El impostor tiene que chamuyar.
+• Después, votación de 2 minutos: mirás a quien sospechás y apretás E para señalarlo. Al más votado le explota la cabeza (si hay empate, no se va nadie).
+• Si era el impostor, ganan los inocentes. Si no, otra vuelta. Si quedan el impostor y uno más, gana el impostor. Mínimo 3 jugadores.""",
+	},
 ]
 
 var _nombre: LineEdit
@@ -67,7 +83,7 @@ func _ready() -> void:
 	fila.add_child(izq)
 	var logo := Tema.titulo("EL MORBO", 76)
 	izq.add_child(logo)
-	var sub := Tema.label("bodegón de minijuegos  ·  alfa " + Red.VERSION, 18, Color(1, 0.9, 0.75, 0.7))
+	var sub := Tema.label("bodegón de minijuegos  ·  alfa 0.1  (v" + Red.VERSION + ")", 18, Color(1, 0.9, 0.75, 0.7))
 	izq.add_child(sub)
 	var esp := Control.new()
 	esp.custom_minimum_size.y = 26
@@ -283,6 +299,15 @@ func _panel_modos() -> Control:
 	caja.add_theme_constant_override("separation", 10)
 	caja.custom_minimum_size = Vector2(640, 0)
 	caja.add_child(Tema.titulo("Modos de juego", 34))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(640, 500)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	caja.add_child(scroll)
+	var lista := VBoxContainer.new()
+	lista.add_theme_constant_override("separation", 8)
+	scroll.add_child(lista)
+	var exterior := caja
+	caja = lista
 	for m in MODOS:
 		caja.add_child(Tema.label(m["nombre"], 26, Tema.DORADO))
 		var r := Tema.label(m["resumen"], 17, Tema.CREMA)
@@ -290,10 +315,10 @@ func _panel_modos() -> Control:
 		caja.add_child(r)
 		var t := Tema.label(m["texto"], 16, Color(1, 0.93, 0.82, 0.9))
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t.custom_minimum_size.x = 620
+		t.custom_minimum_size.x = 600
 		caja.add_child(t)
 	caja.add_child(Tema.label("Pronto: más minijuegos.", 15, Color(1, 0.9, 0.75, 0.6)))
-	return caja
+	return exterior
 
 
 # --- Conexión ------------------------------------------------------------------------

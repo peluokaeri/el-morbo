@@ -42,7 +42,8 @@ Sin ese archivo el juego anda igual, pero solo por IP.
 
 1. La primera vez: **Editor → Administrar plantillas de exportación → Descargar e instalar**.
 2. **Proyecto → Exportar…** → ya está el preset **Windows** → **Exportar proyecto** (sacale el tilde a *Exportar con depuración*).
-3. Queda en `export/windows/`: `ElMorbo.exe` + `EOSSDK-Win64-Shipping.dll`, `libeosg...dll` y `xaudio2_9redist.dll`. Pasá **toda la carpeta** en un zip.
+   Te pide dónde guardarlo: elegí una carpeta tuya (por ejemplo `Escritorio/ElMorbo-alfa/ElMorbo.exe`).
+3. Quedan `ElMorbo.exe` + `EOSSDK-Win64-Shipping.dll`, `libeosg...dll` y `xaudio2_9redist.dll`. Pasá **toda la carpeta** en un zip.
 4. Para una versión nueva: subí `Red.VERSION` y `config/version`, exportá de nuevo y reemplazá el zip en el link de descarga.
 
 ### Por IP (Tailscale o misma red), como antes
@@ -85,7 +86,31 @@ Controles:
 - **V** (si activaste push to talk): mantener para hablar.
 - **TAB** (mantener): ver la tabla de puntos.
 - **M**: mutear/desmutear el micrófono. La boca de cada personaje se mueve con su voz, y la voz suena desde su cabeza (si mirás a la izquierda, el que tenés a la derecha se escucha a la derecha).
-- **R** (host, entre rondas): nueva ronda.
+- **R** (host, entre rondas): nueva ronda (del último minijuego que jugaron).
+- **T** (mantener): ruleta de gestos. Mové el mouse hacia el gesto y soltá T: corazón, fuck you, ñaca ñaca,
+  joya, saludar, "¿qué querés?", señalar y rock. Las manos siguen a tu cabeza, así que apuntan a donde mirás.
+- **F11** o **Alt+Enter**: pantalla completa.
+
+## Minijuego 2: ¿Quién soy?
+
+- Cada uno tiene en la frente un famoso (o alguien del Discord) que ven todos menos vos. La lista está en `datos/famosos.txt`: se pueden sumar más renglones.
+- **Con turnos**, en el sentido del reloj, arrancando alguien al azar. En tu turno tenés **1 minuto** para hacer UNA pregunta de sí o no; los demás contestan hablando y apretás **Enter** para pasar.
+- O en vez de preguntar adivinás: mirás tu anotador, **E**, escribís el nombre y **Enter** (no importan tildes ni mayúsculas, y acepta apodos como "Messi" o "el Indio"). Adivinar usa tu turno.
+- **2 intentos**. Si le pegás te quedás en la mesa contestando; si errás los dos, te explota la cabeza.
+- Mano a mano y última chance, igual que en el del número.
+
+## Minijuego 3: El impostor
+
+- Sin papeles en la frente. Al empezar todos agarran su hoja: dice el mismo famoso para todos, menos para el impostor, que dice **IMPOSTOR**. 15 segundos para leerla (después se puede volver a mirar con **E** en tu anotador). Nadie ve la hoja de los demás.
+- Arranca alguien al azar (cada ronda uno distinto) y en el sentido del reloj cada uno tiene **1 minuto** para decir UNA palabra que tenga que ver con el famoso. **Enter** pasa el turno. El impostor chamuya.
+- Después, **votación de 2 minutos**: mirás al que sospechás y apretás **E**; tu personaje lo señala con el dedo. Cuando votaron todos (o se acaba el tiempo) al más votado le explota la cabeza. Empate o sin votos: no se va nadie.
+- Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras y otra votación. Si quedan solo el impostor y uno más, gana el impostor.
+- Mínimo 3 jugadores. 1 impostor.
+
+## El bartender
+
+Crazy Music atiende la barra: lava vasos, sirve tragos, camina, mira a la mesa y cuando a alguien le explota la cabeza se caga de risa.
+Es decorado: cada PC lo anima por su cuenta.
 
 ## Cómo está armado el código
 
@@ -106,7 +131,12 @@ Controles:
 | `scripts/personaje.gd` | Personaje sentado: modelo, animación, mirada, boca (jaw_open), parpadeo, caras, papelito, voz 3D |
 | `scripts/catalogo.gd` | Lista de personajes elegibles |
 | `scripts/mirada_modifier.gd` | Gira pecho, cuello y cabeza hacia donde mira el jugador, y mueve brazos (IK) y dedos |
-| `scripts/panel_opciones.gd` | Opciones: volúmenes y push to talk (menú y pausa) |
+| `scripts/panel_opciones.gd` | Opciones: sonido, micrófono y pantalla (menú y pausa) |
+| `scripts/ajustes.gd` (autoload `Ajustes`) | Pantalla completa, resolución, VSync y dispositivos de audio |
+| `scripts/ruleta_gestos.gd` | Ruleta de gestos (T); los gestos están en `personaje.gd` (`GESTOS`) |
+| `scripts/bartender.gd` | Crazy Music, el bartender |
+| `scripts/famosos.gd`, `datos/famosos.txt` | Lista de famosos y comparación de nombres |
+| `minijuegos/quien_soy.gd`, `minijuegos/impostor.gd` | Minijuegos 2 y 3 |
 | `minijuegos/minijuego.gd` | Clase base `Minijuego`: jugadores, avisos, fin con puntos (los turnos son opcionales) |
 | `minijuegos/numero_cabeza.gd` | Minijuego 1 |
 

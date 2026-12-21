@@ -207,11 +207,18 @@ func _actualizar_host() -> void:
 		var activo: bool = b.get_meta("clave") == eleccion
 		b.button_pressed = activo
 		b.disabled = not Red.soy_host() and not activo
-	if eleccion == "numero":
-		_lbl_detalle.text = "Números del 1 al %d   ·   2 intentos cada uno" % maximo
-	_spin_max.visible = Red.soy_host()
+	match eleccion:
+		"numero":
+			_lbl_detalle.text = "Números del 1 al %d   ·   2 intentos cada uno" % maximo
+		"quien":
+			_lbl_detalle.text = "Famosos en la frente   ·   turnos de 1 minuto   ·   2 intentos"
+		"impostor":
+			var faltan: int = int(Juego.MINIJUEGOS["impostor"]["minimo"]) - Red.jugadores.size()
+			_lbl_detalle.text = "Una palabra cada uno y votación   ·   " + ("mínimo 3 jugadores (faltan %d)" % faltan if faltan > 0 else "1 impostor")
+	_spin_max.visible = Red.soy_host() and eleccion == "numero"
 	_spin_max.set_value_no_signal(maximo)
 	_btn_empezar.visible = Red.soy_host()
+	_btn_empezar.disabled = Red.jugadores.size() < int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
 	_lbl_espera.visible = not Red.soy_host()
 
 
@@ -259,8 +266,8 @@ func _armar_ui() -> void:
 		b.toggle_mode = true
 		b.set_meta("clave", clave)
 		b.add_theme_font_override("font", Tema.fuente_titulo())
-		b.add_theme_font_size_override("font_size", 26)
-		b.custom_minimum_size = Vector2(380, 52)
+		b.add_theme_font_size_override("font_size", 22)
+		b.custom_minimum_size = Vector2(300, 48)
 		b.pressed.connect(_elegir.bind(clave))
 		_tabs.add_child(b)
 	_lbl_detalle = Tema.label("", 16, Tema.CREMA)
