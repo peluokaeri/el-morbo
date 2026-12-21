@@ -4,3 +4,6 @@
 export/
 # Credenciales de Epic: nunca al repo
 eos_credenciales.cfg
+exportar/*
+!exportar/LEEME.txt
+!exportar/.gdignore

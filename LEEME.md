@@ -42,7 +42,8 @@ Sin ese archivo el juego anda igual, pero solo por IP.
 
 1. La primera vez: **Editor → Administrar plantillas de exportación → Descargar e instalar**.
 2. **Proyecto → Exportar…** → ya está el preset **Windows** → **Exportar proyecto** (sacale el tilde a *Exportar con depuración*).
-   Te pide dónde guardarlo: elegí una carpeta tuya (por ejemplo `Escritorio/ElMorbo-alfa/ElMorbo.exe`).
+   Ya viene apuntando a la carpeta `exportar/` del proyecto (existe siempre): dejá la ruta como está y dale Guardar.
+   Si preferís otra carpeta, elegila con el botón **Examinar** (la carpeta tiene que existir).
 3. Quedan `ElMorbo.exe` + `EOSSDK-Win64-Shipping.dll`, `libeosg...dll` y `xaudio2_9redist.dll`. Pasá **toda la carpeta** en un zip.
 4. Para una versión nueva: subí `Red.VERSION` y `config/version`, exportá de nuevo y reemplazá el zip en el link de descarga.
 
