@@ -216,6 +216,9 @@ func _acerto(id: int, valor: int) -> void:
 func _fallo(id: int, valor: int) -> void:
 	intentos[id] = intentos.get(id, []) + [valor]
 	Sonidos.tocar("error")
+	var pj = mesa.personaje_de(id)
+	if pj:
+		pj.set_expresion("angry" if randf() < 0.5 else "sad", 2.5)
 	var quien := "Vos" if id == yo() else Red.nombre_de(id)
 	_mostrar_cartel("%s dijo %d...  ¡NO!" % [quien, valor], Tema.ROJO)
 	_actualizar_ui()
@@ -233,6 +236,10 @@ func _revelar(todos: Dictionary, perdedores: String) -> void:
 		var acerto := acertaron.has(id)
 		mesa.set_cartel(id, ("✔ " if acerto else "") + str(todos[id]), COLOR_ACIERTO if acerto else Tema.ROJO.darkened(0.3))
 	Sonidos.tocar("fin")
+	for id in todos:
+		var pj = mesa.personaje_de(id)
+		if pj and not acertaron.has(id):
+			pj.set_expresion("sad", 6.0)
 	_lbl_turno.text = "Fin de la ronda"
 	if todos.has(yo()) and not acertaron.has(yo()):
 		_mostrar_cartel("Tu número era el %d" % todos[yo()], Tema.ROJO, 4.0)

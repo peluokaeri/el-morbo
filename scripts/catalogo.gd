@@ -1,0 +1,60 @@
+class_name Catalogo
+extends RefCounted
+## Los personajes que se pueden elegir. Para sumar uno nuevo: exportar el .glb desde
+## Blender con el esqueleto estándar (30 huesos), las shape keys (jaw_open, smile, ...)
+## y la animación "sentado_idle", ponerlo en res://personajes/ y agregarlo acá.
+##
+## escala: tamaño en el juego. alto: cuánto se sube el modelo para que quede bien
+## sentado en la silla. papel: dónde va el papelito, relativo al hueso "head"
+## (en metros del modelo, +Y arriba, +Z hacia la cara).
+
+const PERSONAJES := {
+	"tano": {
+		"nombre": "El Tano",
+		"descripcion": "Pingüino mafioso. Sombrero, monóculo y anillos de oro.",
+		"escena": "res://personajes/tano.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"papel": Vector3(0, 0.34, 0.17),
+		"papel_giro": -0.05,
+		"color": Color(0.15, 0.15, 0.18),
+	},
+	"don_mono": {
+		"nombre": "Don Mono HDP",
+		"descripcion": "Mono amarillo cuadrado. Carnicero, cara de canchero.",
+		"escena": "res://personajes/don_mono.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"papel": Vector3(0, 0.25, 0.24),
+		"papel_giro": -0.2,
+		"color": Color(0.9, 0.75, 0.3),
+	},
+	"beto": {
+		"nombre": "Beto",
+		"descripcion": "Gato siamés con vestido de mucama.",
+		"escena": "res://personajes/beto.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"papel": Vector3(0, 0.24, 0.22),
+		"papel_giro": -0.2,
+		"color": Color(0.85, 0.78, 0.65),
+	},
+}
+
+const ORDEN := ["tano", "don_mono", "beto"]
+
+
+static func existe(clave: String) -> bool:
+	return PERSONAJES.has(clave)
+
+
+static func datos(clave: String) -> Dictionary:
+	return PERSONAJES.get(clave, PERSONAJES[ORDEN[0]])
+
+
+static func nombre(clave: String) -> String:
+	return datos(clave)["nombre"]
+
+
+static func por_defecto(asiento: int) -> String:
+	return ORDEN[asiento % ORDEN.size()]

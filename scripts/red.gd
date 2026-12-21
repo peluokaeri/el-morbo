@@ -10,9 +10,9 @@ signal jugadores_cambiaron
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.2.0"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.3.0"  ## Todos tienen que tener la misma versión del juego.
 
-## peer_id -> {"nombre": String, "asiento": int}
+## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
 var jugadores: Dictionary = {}
 var mi_nombre := ""
 
@@ -35,7 +35,7 @@ func hostear(nombre: String) -> void:
 		error_conexion.emit("No pude abrir el puerto %d. ¿Ya hay otra partida abierta en esta PC?" % PUERTO)
 		return
 	multiplayer.multiplayer_peer = peer
-	jugadores = {1: {"nombre": nombre, "asiento": 0}}
+	jugadores = {1: {"nombre": nombre, "asiento": 0, "personaje": _personaje_preferido(0)}}
 	conectado.emit()
 	jugadores_cambiaron.emit()
 
@@ -77,6 +77,58 @@ func soy_host() -> bool:
 
 func mi_id() -> int:
 	return multiplayer.get_unique_id()
+
+
+func personaje_de(id: int) -> String:
+	if jugadores.has(id):
+		return jugadores[id].get("personaje", Catalogo.ORDEN[0])
+	return Catalogo.ORDEN[0]
+
+
+## Cambiar mi personaje (se puede entre rondas). Se guarda como preferido.
+func elegir_personaje(clave: String) -> void:
+	if not Catalogo.existe(clave):
+		return
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	cfg.set_value("menu", "personaje", clave)
+	cfg.save("user://config.cfg")
+	if en_partida():
+		_pedir_personaje.rpc_id(1, clave)
+
+
+func _personaje_preferido(asiento: int) -> String:
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	var c: String = cfg.get_value("menu", "personaje", "")
+	if Catalogo.existe(c):
+		return c
+	return Catalogo.por_defecto(maxi(asiento, 0)) if asiento >= 0 else ""
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _pedir_personaje(clave: String) -> void:
+	if not multiplayer.is_server() or not Catalogo.existe(clave) or Juego.en_minijuego:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if id == 0:
+		id = 1
+	if not jugadores.has(id):
+		return
+	jugadores[id]["personaje"] = clave
+	_sync_jugadores.rpc(jugadores)
+	jugadores_cambiaron.emit()
+
+
+## Voz: paquetes de audio comprimido (canal 1, para no trabar los mensajes del juego).
+func enviar_voz(bytes: PackedByteArray) -> void:
+	if en_partida() and jugadores.size() > 1:
+		_voz.rpc(bytes)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _voz(bytes: PackedByteArray) -> void:
+	Micro.recibir_voz(multiplayer.get_remote_sender_id(), bytes)
 
 
 func nombre_de(id: int) -> String:
@@ -123,11 +175,11 @@ func _estado(yaw: float, pitch: float, boca: float) -> void:
 # --- Internos ----------------------------------------------------------------
 
 func _on_connected_to_server() -> void:
-	_pedir_entrar.rpc_id(1, mi_nombre, VERSION)
+	_pedir_entrar.rpc_id(1, mi_nombre, VERSION, _personaje_preferido(-1))
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _pedir_entrar(nombre: String, version: String) -> void:
+func _pedir_entrar(nombre: String, version: String, personaje: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -144,7 +196,9 @@ func _pedir_entrar(nombre: String, version: String) -> void:
 	nombre = nombre.strip_edges().substr(0, 20)
 	if nombre == "":
 		nombre = "Jugador %d" % (asiento + 1)
-	jugadores[id] = {"nombre": nombre, "asiento": asiento}
+	if not Catalogo.existe(personaje):
+		personaje = Catalogo.por_defecto(asiento)
+	jugadores[id] = {"nombre": nombre, "asiento": asiento, "personaje": personaje}
 	_bienvenida.rpc_id(id, jugadores)
 	_sync_jugadores.rpc(jugadores)
 	jugadores_cambiaron.emit()

@@ -20,8 +20,20 @@ func _ready() -> void:
 	var centro := CenterContainer.new()
 	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(centro)
+	var fila_central := HBoxContainer.new()
+	fila_central.add_theme_constant_override("separation", 24)
+	centro.add_child(fila_central)
+	var panel_pj := PanelContainer.new()
+	fila_central.add_child(panel_pj)
+	var caja_pj := VBoxContainer.new()
+	panel_pj.add_child(caja_pj)
+	caja_pj.add_child(Tema.titulo("Elegí tu personaje", 26))
+	var selector = preload("res://scripts/selector_personaje.gd").new(Vector2i(340, 340))
+	caja_pj.add_child(selector)
+	selector.mostrar(Red._personaje_preferido(0))
+	selector.elegido.connect(Red.elegir_personaje)
 	var panel := PanelContainer.new()
-	centro.add_child(panel)
+	fila_central.add_child(panel)
 	var caja := VBoxContainer.new()
 	caja.custom_minimum_size = Vector2(420, 0)
 	caja.add_theme_constant_override("separation", 10)
@@ -58,7 +70,7 @@ func _ready() -> void:
 	_ip.text_submitted.connect(func(_t): _on_unirse())
 
 	var micro := CheckBox.new()
-	micro.text = "Mover la boca de mi personaje con el micrófono"
+	micro.text = "Usar micrófono (chat de voz en el juego, mejor con auriculares)"
 	micro.button_pressed = Micro.activo
 	micro.toggled.connect(Micro.set_activo)
 	caja.add_child(micro)

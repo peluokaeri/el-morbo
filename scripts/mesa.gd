@@ -9,10 +9,7 @@ const RADIO_SILLAS := 1.5
 const PITCH_BASE := -0.22        ## la vista arranca mirando un poco hacia la mesa
 const SENSIBILIDAD := 0.0025
 const ENVIOS_POR_SEG := 15.0
-const COLORES := [
-	Color(0.85, 0.7, 0.2), Color(0.45, 0.32, 0.22), Color(0.6, 0.6, 0.62), Color(0.75, 0.45, 0.35),
-	Color(0.3, 0.3, 0.3), Color(0.9, 0.85, 0.75), Color(0.55, 0.4, 0.15), Color(0.5, 0.55, 0.4),
-]
+const SelectorScript = preload("res://scripts/selector_personaje.gd")
 
 var personajes: Dictionary = {}  ## peer_id -> Personaje
 var minijuego: Minijuego = null
@@ -35,6 +32,8 @@ var _spin_max: SpinBox
 var _spin_tiempo: SpinBox
 var _mira: Control
 var _ayuda: Label
+var _selector: VBoxContainer
+var _lbl_micro: Label
 
 
 func _ready() -> void:
@@ -49,7 +48,9 @@ func _ready() -> void:
 	Red.jugadores_cambiaron.connect(_actualizar_jugadores)
 	Juego.puntajes_cambiaron.connect(_actualizar_lobby)
 	Juego.minijuego_termino.connect(_on_minijuego_termino)
+	Micro.estado_cambio.connect(_actualizar_micro)
 	_actualizar_jugadores()
+	_actualizar_micro()
 	_capturar_mouse(true)
 
 
@@ -120,8 +121,7 @@ func _actualizar_jugadores() -> void:
 			p = PersonajeScript.new()
 			add_child(p)
 			personajes[id] = p
-		var asiento: int = Red.jugadores[id]["asiento"]
-		p.configurar(id, Red.nombre_de(id), COLORES[asiento % COLORES.size()], id == Red.mi_id())
+		p.configurar(id, Red.nombre_de(id), Red.personaje_de(id), id == Red.mi_id())
 		# Sentido horario visto desde arriba = ángulo decreciente.
 		var ang := -float(i) * TAU / float(maxi(n, 2))
 		p.position = Vector3(sin(ang), 0, cos(ang)) * RADIO_SILLAS
@@ -170,6 +170,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_capturar_mouse(Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
 	elif event is InputEventKey and event.keycode == KEY_TAB and not event.echo:
 		_actualizar_visibilidad_lobby(event.pressed)
+	elif event is InputEventKey and event.keycode == KEY_M and event.pressed and not event.echo:
+		Micro.alternar_mute()
 
 
 func _notification(what: int) -> void:
@@ -182,7 +184,7 @@ func _capturar_mouse(capturar: bool) -> void:
 	if _mira:
 		_mira.visible = capturar
 	if _ayuda:
-		_ayuda.text = ("Mouse: mirar alrededor   ·   ESC: mostrar el cursor para tocar botones   ·   TAB: puntajes" if capturar
+		_ayuda.text = ("Mouse: mirar   ·   ESC: cursor para tocar botones   ·   TAB: puntajes   ·   M: mutear micrófono" if capturar
 			else "Click en el bodegón o ESC: volver a mirar con el mouse")
 
 
@@ -212,6 +214,13 @@ func _armar_ui() -> void:
 	_ayuda.position.y -= 28
 	_ayuda.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui.add_child(_ayuda)
+
+	_lbl_micro = Tema.titulo("", 20, Tema.CREMA)
+	_lbl_micro.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_lbl_micro.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lbl_micro.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_lbl_micro.position += Vector2(-20, -24)
+	_ui.add_child(_lbl_micro)
 
 	_lobby = PanelContainer.new()
 	_lobby.position = Vector2(18, 18)
@@ -270,19 +279,65 @@ func _armar_ui() -> void:
 	caja.add_child(HSeparator.new())
 
 	var micro := CheckBox.new()
-	micro.text = "Mover la boca con mi micrófono"
+	micro.text = "Micrófono (voz y boca)"
 	micro.button_pressed = Micro.activo
 	micro.toggled.connect(Micro.set_activo)
 	caja.add_child(micro)
+	var abierto := CheckBox.new()
+	abierto.name = "Abierto"
+	abierto.text = "Que me escuchen  [M]"
+	abierto.button_pressed = Micro.abierto
+	abierto.toggled.connect(Micro.set_abierto)
+	caja.add_child(abierto)
 	var salir := Button.new()
 	salir.text = "Salir de la mesa"
 	salir.pressed.connect(Red.salir)
 	caja.add_child(salir)
+	_armar_selector()
+
+
+func _armar_selector() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "PanelPersonaje"
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	panel.position += Vector2(-18, 18)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_ui.add_child(panel)
+	var caja := VBoxContainer.new()
+	panel.add_child(caja)
+	caja.add_child(Tema.titulo("Tu personaje", 22))
+	_selector = SelectorScript.new(Vector2i(300, 260))
+	caja.add_child(_selector)
+	_selector.mostrar(Red.personaje_de(Red.mi_id()))
+	_selector.elegido.connect(Red.elegir_personaje)
+
+
+func _actualizar_micro() -> void:
+	if _lbl_micro == null:
+		return
+	if not Micro.activo:
+		_lbl_micro.text = "Micrófono apagado"
+		_lbl_micro.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
+	elif not Micro.abierto:
+		_lbl_micro.text = "MUTEADO  (M)"
+		_lbl_micro.add_theme_color_override("font_color", Tema.ROJO)
+	elif Micro.hablando:
+		_lbl_micro.text = "● Hablando"
+		_lbl_micro.add_theme_color_override("font_color", Tema.VERDE)
+	else:
+		_lbl_micro.text = "Micrófono abierto"
+		_lbl_micro.add_theme_color_override("font_color", Color(1, 0.95, 0.85, 0.7))
+	var check: CheckBox = _lobby.find_child("Abierto", true, false) as CheckBox if _lobby else null
+	if check:
+		check.set_pressed_no_signal(Micro.abierto)
 
 
 func _actualizar_visibilidad_lobby(tab_apretado: bool = false) -> void:
 	if _lobby:
 		_lobby.visible = minijuego == null or tab_apretado
+	var sel: Node = _ui.get_node_or_null("PanelPersonaje") if _ui else null
+	if sel:
+		sel.visible = minijuego == null
 
 
 func _actualizar_lobby() -> void:

@@ -1,53 +1,62 @@
 extends Node3D
-## Personaje sentado a la mesa. Por ahora es un animal "placeholder" hecho con formas,
-## hasta que estén los modelos de Blender. Mira hacia -Z (hacia el centro de la mesa).
+## Personaje sentado a la mesa, con su modelo de Blender (ver Catalogo).
+## Mira hacia -Z (hacia el centro de la mesa).
 ##
-## La cabeza gira hacia donde mira el jugador (se sincroniza por red), y el papelito
-## con el número está pegado en la frente: si no te mira, no se lo podés leer.
-##
-## Ganchos para el modelo final (no hace falta tocar el resto del juego):
-##   cargar_modelo(escena)   -> reemplaza el placeholder por el .glb/.tscn del personaje
-##   set_boca(0..1)          -> abre la mandíbula (se mueve con el micrófono)
-##   set_expresion(nombre)   -> expresiones con shape keys
-
-const ALTURA_CUELLO := 1.08
-const ALTURA_OJOS := 1.27
+## - La cabeza gira hacia donde mira el jugador (MiradaModifier, sincronizado por red).
+## - El papelito con el número va pegado a la frente (BoneAttachment3D en el hueso "head"):
+##   si no te mira, no se lo podés leer.
+## - La boca se abre con la shape key "jaw_open" según el volumen de la voz.
+## - Parpadea solo y cambia la cara con set_expresion().
+## - La voz de ese jugador sale de su cabeza (AudioStreamPlayer3D).
 
 var peer_id := 0
 var es_local := false
+var clave := ""
 
-var _cuerpo: Node3D          ## todo lo visible del personaje (se reemplaza por el modelo)
-var _torso: Node3D
-var _cabeza: Node3D          ## pivote en el cuello
-var _mandibula: Node3D
+var _modelo: Node3D = null
+var _skeleton: Skeleton3D = null
+var _malla: MeshInstance3D = null
+var _anim: AnimationPlayer = null
+var _mirada_mod: MiradaModifier = null
+var _cabeza_att: BoneAttachment3D = null
 var _papel: Node3D
 var _lbl_numero: Label3D
 var _lbl_nombre: Label3D
 var _foco_turno: SpotLight3D
 var _confeti: GPUParticles3D
-var _modelo: Node3D = null
+var _silla: Node3D
+var _voz: AudioStreamPlayer3D
+var _voz_playback: AudioStreamGeneratorPlayback = null
 
 var _mirada_obj := Vector2.ZERO   ## (yaw, pitch) objetivo
 var _mirada := Vector2.ZERO
 var _boca_obj := 0.0
+var _boca_voz := 0.0
 var _boca := 0.0
-var _tiempo := 0.0
+var _proximo_parpadeo := 2.0
+var _parpadeo := 0.0
+var _expresion := ""
+var _expresion_t := 0.0
+var _formas: Dictionary = {}  ## nombre de shape key -> índice
 
 
-func configurar(id: int, nombre: String, color: Color, local: bool) -> void:
+func configurar(id: int, nombre: String, personaje: String, local: bool) -> void:
 	peer_id = id
 	es_local = local
-	if _cuerpo == null:
-		_armar(color)
+	if _papel == null:
+		_armar_fijo()
+	if personaje != clave:
+		clave = personaje
+		_cargar_modelo()
 	_lbl_nombre.text = nombre
-	# En primera persona no me veo la cabeza ni mi propio papelito.
-	_cabeza.visible = not local
 	_lbl_nombre.visible = not local
+	if _mirada_mod:
+		_mirada_mod.ocultar_cabeza = local  # en primera persona no me veo la cara
 
 
 ## Texto del papelito. Vacío = sin papelito.
 func set_cartel(texto: String, color: Color = Color(0.12, 0.1, 0.35)) -> void:
-	_papel.visible = texto != ""
+	_papel.visible = texto != "" and not es_local
 	_lbl_numero.text = texto
 	_lbl_numero.modulate = color
 
@@ -66,135 +75,161 @@ func set_mirada(yaw: float, pitch: float) -> void:
 func celebrar() -> void:
 	_confeti.restart()
 	_confeti.emitting = true
+	set_expresion("smile", 2.5)
 
 
+## Dónde va la cámara del jugador local (los ojos del personaje).
 func posicion_ojos() -> Vector3:
-	return global_transform * Vector3(0, ALTURA_OJOS, -0.02)
+	if _skeleton:
+		var i := _skeleton.find_bone("head")
+		if i >= 0:
+			var rest := _skeleton.get_bone_global_rest(i)
+			return _skeleton.global_transform * (rest.origin + Vector3(0, 0.14, 0.1))
+	return global_transform * Vector3(0, 1.25, -0.05)
 
 
-# --- Ganchos para arte / voz ---------------------------------------------
+# --- Voz y cara ------------------------------------------------------------
 
+## Apertura de boca que llega por red (cuando no hay voz dentro del juego, ej. Discord).
 func set_boca(apertura: float) -> void:
 	_boca_obj = clampf(apertura, 0.0, 1.0)
 
 
-func set_expresion(_nombre: String) -> void:
-	pass  # TODO modelo final: shape keys (blend shapes) en el MeshInstance3D de la cara
+## Audio de la voz de este jugador (mono a Micro.FRECUENCIA_VOZ) para que suene desde su cabeza.
+func empujar_voz(frames: PackedVector2Array, nivel: float) -> void:
+	if _voz_playback == null:
+		_voz.play()
+		_voz_playback = _voz.get_stream_playback()
+	if _voz_playback and _voz_playback.get_frames_available() >= frames.size():
+		_voz_playback.push_buffer(frames)
+	_boca_voz = maxf(_boca_voz, nivel)
 
 
-func cargar_modelo(escena: PackedScene) -> void:
-	if _modelo:
-		_modelo.queue_free()
-	_modelo = escena.instantiate()
-	add_child(_modelo)
-	_cuerpo.visible = false
+## Cara por un rato: smile, frown, angry, sad, eyes_wide, squint.
+func set_expresion(nombre: String, duracion: float = 2.0) -> void:
+	_expresion = nombre
+	_expresion_t = duracion
 
 
 func _process(delta: float) -> void:
-	if _cabeza == null:
+	if _papel == null:
 		return
-	_tiempo += delta
-	var k := 1.0 - exp(-delta * 10.0)
-	_mirada = _mirada.lerp(_mirada_obj, k)
-	# La cabeza gira hasta ~75°, el resto lo acompaña el torso.
-	var yaw_cabeza := clampf(_mirada.x, -1.3, 1.3)
-	_cabeza.rotation = Vector3(_mirada.y * 0.85, yaw_cabeza, 0)
-	_torso.rotation.y = _mirada.x * 0.25
-	_boca = lerpf(_boca, _boca_obj, 1.0 - exp(-delta * 18.0))
-	if _mandibula:
-		_mandibula.rotation.x = _boca * 0.5
-	# Respira un poquito para que no parezca estatua
-	_torso.position.y = sin(_tiempo * 1.7 + peer_id) * 0.004
+	_mirada = _mirada.lerp(_mirada_obj, 1.0 - exp(-delta * 10.0))
+	if _mirada_mod:
+		_mirada_mod.yaw = _mirada.x
+		_mirada_mod.pitch = _mirada.y
+	# Boca: la voz que suena manda; si no, lo que llega por red.
+	_boca_voz = move_toward(_boca_voz, 0.0, delta * 3.0)
+	_boca = lerpf(_boca, maxf(_boca_obj, _boca_voz), 1.0 - exp(-delta * 20.0))
+	# Parpadeo
+	_proximo_parpadeo -= delta
+	if _proximo_parpadeo <= 0.0:
+		_parpadeo = 0.16
+		_proximo_parpadeo = randf_range(2.0, 6.0)
+	_parpadeo = maxf(_parpadeo - delta, 0.0)
+	var ojos := 1.0 - absf(_parpadeo - 0.08) / 0.08 if _parpadeo > 0.0 else 0.0
+	_expresion_t = maxf(_expresion_t - delta, 0.0)
+	var peso_expr := clampf(_expresion_t * 2.0, 0.0, 1.0)
+	_set_forma("jaw_open", _boca * 0.9)
+	_set_forma("mouth_O", _boca * 0.25)
+	_set_forma("blink_L", ojos)
+	_set_forma("blink_R", ojos)
+	for f in ["smile", "frown", "angry", "sad", "eyes_wide", "squint"]:
+		_set_forma(f, peso_expr if f == _expresion else 0.0)
 
 
-# --- Placeholder ---------------------------------------------------------
+func _set_forma(nombre: String, valor: float) -> void:
+	if _malla and _formas.has(nombre):
+		_malla.set_blend_shape_value(_formas[nombre], valor)
 
-func _armar(color: Color) -> void:
-	_cuerpo = Node3D.new()
-	add_child(_cuerpo)
 
-	var madera := Geo.madera(Color(0.3, 0.15, 0.07), Color(0.13, 0.05, 0.02), 1, 0.4)
-	var silla := Bodegon.silla(madera)
-	silla.position = Vector3(0, 0, 0.02)
-	_cuerpo.add_child(silla)
+# --- Armado ----------------------------------------------------------------
 
-	var piel := Geo.mat(color, 0.85)
-	var piel_osc := Geo.mat(color.darkened(0.35), 0.85)
-	var ropa := Geo.mat(Color(0.88, 0.86, 0.8), 0.9)  # delantal/camisa clara
+func _cargar_modelo() -> void:
+	# El papelito y la voz se guardan antes de borrar el modelo viejo
+	_papel.reparent(self, false)
+	_voz.reparent(self, false)
+	if _modelo:
+		_modelo.queue_free()
+	_modelo = null
+	_skeleton = null
+	_malla = null
+	_mirada_mod = null
+	var d := Catalogo.datos(clave)
+	var escena: PackedScene = load(d["escena"])
+	if escena == null:
+		push_error("No pude cargar el personaje " + clave)
+		return
+	_modelo = escena.instantiate()
+	_modelo.rotation.y = PI  # el modelo mira a +Z; acá se mira a -Z
+	_modelo.scale = Vector3.ONE * float(d["escala"])
+	_modelo.position.y = float(d["alto"])
+	add_child(_modelo)
+	_skeleton = _modelo.find_child("Skeleton3D", true, false)
+	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
+		_malla = m
+		break
+	_formas.clear()
+	if _malla and _malla.mesh:
+		for i in _malla.mesh.get_blend_shape_count():
+			_formas[str(_malla.mesh.get_blend_shape_name(i))] = i
+	_anim = _modelo.find_child("AnimationPlayer", true, false)
+	if _anim and _anim.has_animation("sentado_idle"):
+		_anim.get_animation("sentado_idle").loop_mode = Animation.LOOP_LINEAR
+		_anim.play("sentado_idle")
+		_anim.seek(randf() * _anim.current_animation_length)  # que no respiren todos al mismo tiempo
+	if _skeleton:
+		_mirada_mod = MiradaModifier.new()
+		_skeleton.add_child(_mirada_mod)
+		_mirada_mod.ocultar_cabeza = es_local
+		# Papelito y voz pegados a la cabeza (espacio del modelo: la cara mira a +Z)
+		_cabeza_att = BoneAttachment3D.new()
+		_cabeza_att.bone_name = "head"
+		_skeleton.add_child(_cabeza_att)
+		_papel.reparent(_cabeza_att, false)
+		_papel.position = d["papel"]
+		_papel.rotation = Vector3(float(d["papel_giro"]), 0.0, 0.05)
+		_voz.reparent(_cabeza_att, false)
+		_voz.position = Vector3(0, 0.05, 0.1)
+	_silla.position.y = float(d["alto"]) - 0.2
 
-	# Piernas (fijas) y torso (gira un poco con la mirada)
-	for x in [-0.11, 0.11]:
-		Geo.caja(_cuerpo, Vector3(0.14, 0.13, 0.42), Vector3(x, 0.55, -0.12), piel_osc)
-		Geo.caja(_cuerpo, Vector3(0.13, 0.48, 0.13), Vector3(x, 0.26, -0.31), piel_osc)
-		Geo.caja(_cuerpo, Vector3(0.14, 0.06, 0.2), Vector3(x, 0.03, -0.36), Geo.mat(Color(0.1, 0.07, 0.05), 0.5))
-	_torso = Node3D.new()
-	_cuerpo.add_child(_torso)
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.24
-	cap.height = 0.7
-	Geo.malla(_torso, cap, ropa, Vector3(0, 0.84, 0.03), Vector3(-0.1, 0, 0))
-	Geo.esfera(_torso, 0.2, Vector3(0, 0.92, -0.08), ropa, Vector3(1.1, 1.0, 0.7))
-	# Brazos apoyados en la mesa
-	for x in [-0.28, 0.28]:
-		var brazo := CapsuleMesh.new()
-		brazo.radius = 0.06
-		brazo.height = 0.45
-		Geo.malla(_torso, brazo, ropa, Vector3(x, 0.83, -0.2), Vector3(PI / 2 - 0.2, 0, 0))
-		Geo.esfera(_torso, 0.06, Vector3(x * 0.9, 0.78, -0.43), piel, Vector3(1.0, 0.7, 1.2))
 
-	# Cabeza con pivote en el cuello
-	_cabeza = Node3D.new()
-	_cabeza.position = Vector3(0, ALTURA_CUELLO, -0.02)
-	_torso.add_child(_cabeza)
-	Geo.cilindro(_cabeza, 0.08, 0.1, 0.12, Vector3(0, 0.02, 0), piel_osc)
-	var cara := Node3D.new()
-	cara.position = Vector3(0, 0.2, 0)
-	_cabeza.add_child(cara)
-	Geo.esfera(cara, 0.21, Vector3.ZERO, piel, Vector3(1.0, 0.95, 1.0))
-	for x in [-0.2, 0.2]:
-		Geo.esfera(cara, 0.08, Vector3(x, 0.1, 0.03), piel_osc, Vector3(0.5, 1.0, 1.0))
-	# Ojos desparejos a propósito, para que quede rancio
-	var blanco := Geo.mat(Color(0.95, 0.93, 0.85), 0.3)
-	var negro := Geo.mat(Color(0.03, 0.03, 0.03), 0.15)
-	Geo.esfera(cara, 0.058, Vector3(-0.08, 0.04, -0.165), blanco)
-	Geo.esfera(cara, 0.046, Vector3(0.085, 0.06, -0.17), blanco)
-	Geo.esfera(cara, 0.024, Vector3(-0.08, 0.04, -0.218), negro)
-	Geo.esfera(cara, 0.02, Vector3(0.09, 0.055, -0.212), negro)
-	# Cejas
-	Geo.caja(cara, Vector3(0.08, 0.015, 0.02), Vector3(-0.08, 0.11, -0.19), Geo.mat(color.darkened(0.6), 0.9), Vector3(0, 0, 0.2))
-	Geo.caja(cara, Vector3(0.07, 0.015, 0.02), Vector3(0.085, 0.115, -0.19), Geo.mat(color.darkened(0.6), 0.9), Vector3(0, 0, -0.35))
-	# Hocico y nariz
-	Geo.esfera(cara, 0.1, Vector3(0, -0.06, -0.16), piel_osc, Vector3(1.1, 0.8, 1.0))
-	Geo.esfera(cara, 0.03, Vector3(0, -0.02, -0.255), negro, Vector3(1.3, 0.9, 1.0))
-	# Mandíbula separada (pivote atrás, para abrir la boca)
-	_mandibula = Node3D.new()
-	_mandibula.position = Vector3(0, -0.11, -0.06)
-	cara.add_child(_mandibula)
-	Geo.esfera(_mandibula, 0.08, Vector3(0, -0.01, -0.1), piel_osc, Vector3(1.0, 0.45, 1.0))
-	Geo.caja(_mandibula, Vector3(0.1, 0.012, 0.06), Vector3(0, 0.02, -0.14), Geo.mat(Color(0.4, 0.05, 0.05), 0.6))
+func _armar_fijo() -> void:
+	_silla = Bodegon.silla(Geo.madera(Color(0.3, 0.15, 0.07), Color(0.13, 0.05, 0.02), 1, 0.4))
+	_silla.position = Vector3(0, 0, 0.12)
+	add_child(_silla)
 
-	# El papelito pegado en la frente, un poco inclinado
+	# El papelito (post-it) con el número. Mira a +Z (la cara del modelo).
 	_papel = Node3D.new()
-	_papel.position = Vector3(0, 0.17, -0.17)
-	_papel.rotation = Vector3(0.35, 0, 0.06)
-	cara.add_child(_papel)
 	var hoja := QuadMesh.new()
-	hoja.size = Vector2(0.24, 0.16)
-	var papel_mat := Geo.mat(Color(0.98, 0.93, 0.6), 0.95)  # tipo post-it amarillo
+	hoja.size = Vector2(0.2, 0.14)
+	var papel_mat := Geo.mat(Color(0.98, 0.93, 0.6), 0.95)
 	papel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	Geo.malla(_papel, hoja, papel_mat, Vector3.ZERO, Vector3(0, PI, 0))
-	Geo.caja(_papel, Vector3(0.24, 0.028, 0.002), Vector3(0, 0.066, 0.002), Geo.mat(Color(0.9, 0.85, 0.5), 0.9))  # cinta
+	Geo.malla(_papel, hoja, papel_mat, Vector3.ZERO)
+	Geo.caja(_papel, Vector3(0.2, 0.024, 0.002), Vector3(0, 0.058, -0.002), Geo.mat(Color(0.9, 0.85, 0.5), 0.9))  # cinta
 	_lbl_numero = Label3D.new()
-	_lbl_numero.font_size = 128
+	_lbl_numero.font_size = 110
 	_lbl_numero.pixel_size = 0.001
 	_lbl_numero.outline_size = 0
 	_lbl_numero.double_sided = false          # de atrás no se lee
 	_lbl_numero.shaded = true
-	_lbl_numero.position = Vector3(0, -0.005, -0.003)
-	_lbl_numero.rotation = Vector3(0, PI, 0)  # mira hacia adelante de la cara (-Z)
+	_lbl_numero.position = Vector3(0, -0.005, 0.003)
 	_lbl_numero.modulate = Color(0.12, 0.1, 0.35)
 	_papel.add_child(_lbl_numero)
 	_papel.visible = false
+	add_child(_papel)
+
+	# Voz: sale de la cabeza (se mueve a la cabeza cuando carga el modelo)
+	_voz = AudioStreamPlayer3D.new()
+	var gen := AudioStreamGenerator.new()
+	gen.mix_rate = Micro.FRECUENCIA_VOZ
+	gen.buffer_length = 0.5
+	_voz.stream = gen
+	_voz.unit_size = 4.0
+	_voz.max_db = 6.0
+	_voz.volume_db = 4.0
+	_voz.position = Vector3(0, 1.3, 0)
+	add_child(_voz)
 
 	# Nombre flotando (chiquito)
 	_lbl_nombre = Label3D.new()
@@ -203,7 +238,7 @@ func _armar(color: Color) -> void:
 	_lbl_nombre.outline_size = 14
 	_lbl_nombre.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_lbl_nombre.no_depth_test = true
-	_lbl_nombre.position = Vector3(0, 1.72, 0)
+	_lbl_nombre.position = Vector3(0, 1.9, 0)
 	add_child(_lbl_nombre)
 
 	# Foco que lo ilumina cuando es su turno

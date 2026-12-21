@@ -24,12 +24,17 @@ Usamos **Tailscale** (gratis) para que parezca que están todos en la misma red:
 5. La primera vez Windows pregunta por el firewall: **Permitir** (redes privadas y públicas).
 
 El puerto es el **7777 UDP**. Todos tienen que tener la misma versión del juego.
-La voz va por **Discord** por ahora.
+La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la cabeza de tu personaje (con sonido 3D). Usen **auriculares** para que no se acople. **M** mutea.
 
 ### Pasarle el juego a los amigos
 
 - Opción fácil: que instalen Godot 4.8 y abran este proyecto igual que vos.
 - Opción .exe: en Godot, **Proyecto → Exportar… → Agregar → Windows Desktop** (la primera vez te pide bajar las *export templates*, aceptá). Exportá, y pasales el `.exe` + `.pck` en un zip.
+
+## Personajes
+
+Se elige en el menú (con vista previa) o en la mesa entre rondas: **El Tano**, **Don Mono HDP** y **Beto**.
+Los modelos están en `personajes/` y se configuran en `scripts/catalogo.gd` (tamaño, altura en la silla y dónde va el papelito).
 
 ## Minijuego 1: El número en la frente
 
@@ -45,7 +50,7 @@ Controles:
 - **Mouse**: mirar alrededor (tu cabeza gira igual para los demás).
 - **ESC**: mostrar/ocultar el cursor para tocar botones. Click en el bodegón vuelve a mirar.
 - **TAB** (mantener): ver la tabla de puntos durante la ronda.
-- La boca de tu personaje se mueve con tu micrófono (se puede apagar en el menú). La voz igual va por Discord.
+- **M**: mutear/desmutear el micrófono. La boca de cada personaje se mueve con su voz.
 
 ## Cómo está armado el código
 
@@ -58,9 +63,12 @@ Controles:
 | `scripts/geo.gd` | Ayudas para armar objetos (piezas torneadas, materiales) |
 | `scripts/tema.gd` | Estilo de la interfaz |
 | `scripts/sonidos.gd` (autoload `Sonidos`) | Sonidos sintetizados |
-| `scripts/microfono.gd` (autoload `Micro`) | Volumen del micrófono para mover la boca |
+| `scripts/microfono.gd` (autoload `Micro`) | Chat de voz: micrófono, compresión, envío y volumen para la boca |
 | `shaders/` | Materiales: baldosas, madera, revoque, mantel, tele |
-| `scripts/personaje.gd` | Personaje sentado (placeholder). Ganchos: `cargar_modelo()`, `set_boca()`, `set_expresion()` |
+| `scripts/personaje.gd` | Personaje sentado: modelo, animación, mirada, boca (jaw_open), parpadeo, caras, papelito, voz 3D |
+| `scripts/catalogo.gd` | Lista de personajes elegibles |
+| `scripts/mirada_modifier.gd` | Gira pecho, cuello y cabeza hacia donde mira el jugador |
+| `scripts/selector_personaje.gd` | Selector con vista previa 3D |
 | `minijuegos/minijuego.gd` | Clase base `Minijuego`: turnos en sentido horario, timer, avisos, fin con puntos |
 | `minijuegos/numero_cabeza.gd` | Minijuego 1 |
 
@@ -72,14 +80,13 @@ El host es la autoridad: reparte los números y valida cada jugada.
 2. Sobreescribir `_al_preparar()` (UI), `_al_iniciar_servidor()` (lógica del host), `puede_jugar(id)`, etc.
 3. Registrarlo en `MINIJUEGOS` dentro de `scripts/juego.gd` y agregar su botón en el lobby (`mesa.gd`).
 
-### Cuando estén los modelos de Blender
+### Sumar un personaje
 
-Exportar cada personaje como `.glb` (cara mirando hacia -Z, sentado, origen en el piso bajo la silla)
-y llamar `personaje.cargar_modelo(load("res://personajes/don_mono.glb"))`.
-Mandíbula separada → `set_boca(0..1)`; expresiones con shape keys → `set_expresion("nombre")`.
+Exportar el `.glb` desde Blender con el esqueleto estándar (30 huesos), las shape keys
+(`jaw_open`, `smile`, `blink_L`, ...) y la animación `sentado_idle`, copiarlo a `personajes/`
+y agregarlo en `scripts/catalogo.gd`.
 
 ## Pendiente / ideas
 
-- Elegir personaje en el lobby.
 - Escenario del bodegón modelado (hoy es con formas básicas).
 - Que los que entran tarde puedan mirar como espectadores.
