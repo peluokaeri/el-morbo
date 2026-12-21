@@ -31,6 +31,12 @@ La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la 
 - Opción fácil: que instalen Godot 4.8 y abran este proyecto igual que vos.
 - Opción .exe: en Godot, **Proyecto → Exportar… → Agregar → Windows Desktop** (la primera vez te pide bajar las *export templates*, aceptá). Exportá, y pasales el `.exe` + `.pck` en un zip.
 
+## Lobby
+
+Al entrar quedan todos parados en fila en el bodegón, y van apareciendo a medida que se suman.
+Con las flechitas abajo de tu personaje lo cambiás. Arriba el host elige el minijuego (y hasta qué número),
+y con **EMPEZAR** se sientan todos a la mesa. Desde la pausa (ESC) el host puede volver al lobby.
+
 ## Personajes
 
 Se elige en el menú (con vista previa) o en la mesa entre rondas: **El Tano**, **Don Mono HDP** y **Beto**.
@@ -42,10 +48,10 @@ y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas
 
 - Cada uno tiene un papelito pegado en la frente con un número. Ves el de los demás **solo si te están mirando** (el papelito sigue la cabeza), y el tuyo nunca. Así que: "¡mirame que no te veo el número!".
 - **No hay turnos**: se organizan hablando ("che, ahora pregunto yo"). Preguntás lo que quieras para acercarte a tu número y los demás contestan.
-- **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja y se la pone adelante de la cara, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
-- Si le pegás, ganás en ese orden. Si errás los dos, quedás afuera. Cuando ya nadie puede adivinar se revelan todos los números.
+- **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja del anotador (que desaparece de la mesa) y la sostiene en pinza de una esquina, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
+- Si le pegás, ganás en ese orden. Si errás los dos, te hinchás y explotás: la sangre y los pedazos quedan en el bodegón (y encima de los demás) hasta la ronda siguiente. Cuando ya nadie puede adivinar se revelan todos los números.
 - Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1… Los que quedan afuera, 0.
-- El host elige el número máximo en el menú, y con **R** arranca una ronda nueva.
+- El host elige el número máximo en el lobby, y con **R** arranca una ronda nueva en la mesa.
 
 En la mesa no hay interfaz: solo los controles chiquitos arriba a la izquierda.
 
@@ -63,6 +69,8 @@ Controles:
 |---|---|
 | `scripts/red.gd` (autoload `Red`) | Conexión ENet host/cliente, lista de jugadores y asientos |
 | `scripts/juego.gd` (autoload `Juego`) | Sistema compartido: puntajes, rondas, arranca/cierra minijuegos |
+| `scripts/lobby.gd`, `scripts/figura_lobby.gd` | Lobby: jugadores parados en fila, cambio de personaje, el host elige el minijuego |
+| `scripts/gore.gd` | Explosión del que pierde: gotas, pedazos y manchas de sangre |
 | `scripts/mesa.gd` | Personajes en la mesa, cámara en primera persona, sincroniza mirada y boca, lobby |
 | `scripts/bodegon.gd` | El escenario armado por código (hasta tener el modelado) |
 | `scripts/geo.gd` | Ayudas para armar objetos (piezas torneadas, materiales) |

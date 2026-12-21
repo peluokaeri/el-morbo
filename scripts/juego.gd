@@ -7,6 +7,7 @@ extends Node
 signal puntajes_cambiaron
 signal minijuego_empezo(clave: String)
 signal minijuego_termino(puntos: Dictionary)
+signal fase_cambio            ## Lobby <-> mesa
 
 const MINIJUEGOS := {
 	"numero": {
@@ -17,6 +18,7 @@ const MINIJUEGOS := {
 
 var puntajes: Dictionary = {}  ## peer_id -> int (acumulado de la noche)
 var en_minijuego := false
+var en_lobby := true           ## Antes de jugar están todos parados en el lobby.
 var ronda := 0
 var mesa: Node = null          ## La Mesa se registra sola al aparecer.
 
@@ -25,6 +27,7 @@ func reiniciar() -> void:
 	puntajes = {}
 	ronda = 0
 	en_minijuego = false
+	en_lobby = true
 	if mesa:
 		mesa.sacar_minijuego()
 
@@ -46,6 +49,9 @@ func _empezar(clave: String, datos: Dictionary) -> void:
 	if mesa == null:
 		return
 	en_minijuego = true
+	if en_lobby:
+		en_lobby = false
+		fase_cambio.emit()
 	ronda = datos.get("ronda", ronda + 1)
 	var mj: Minijuego = MINIJUEGOS[clave]["script"].new()
 	mj.name = "Minijuego"  # mismo nombre en todas las PCs para que funcionen las RPC
@@ -80,6 +86,22 @@ func _terminar(total: Dictionary, puntos: Dictionary) -> void:
 	minijuego_termino.emit(puntos)
 
 
+## Solo el host: todos se levantan de la mesa y vuelven al lobby (corta la ronda si hay una).
+func volver_al_lobby() -> void:
+	if Red.soy_host():
+		_ir_lobby.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _ir_lobby() -> void:
+	if en_minijuego:
+		en_minijuego = false
+		if mesa:
+			mesa.sacar_minijuego()
+	en_lobby = true
+	fase_cambio.emit()
+
+
 func jugador_salio(id: int) -> void:
 	puntajes.erase(id)
 	if en_minijuego and mesa and mesa.minijuego:
@@ -87,11 +109,14 @@ func jugador_salio(id: int) -> void:
 
 
 func sincronizar_a(id: int) -> void:
-	_set_puntajes.rpc_id(id, puntajes, ronda)
+	_set_puntajes.rpc_id(id, puntajes, ronda, en_lobby)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _set_puntajes(total: Dictionary, r: int) -> void:
+func _set_puntajes(total: Dictionary, r: int, lobby: bool) -> void:
 	puntajes = total
 	ronda = r
 	puntajes_cambiaron.emit()
+	if lobby != en_lobby:
+		en_lobby = lobby
+		fase_cambio.emit()

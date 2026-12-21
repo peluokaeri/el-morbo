@@ -6,6 +6,7 @@ extends Node3D
 ## Los minijuegos se agregan como hijo con el nombre "Minijuego".
 
 const PersonajeScript = preload("res://scripts/personaje.gd")
+const LobbyScript = preload("res://scripts/lobby.gd")
 const RADIO_SILLAS := 1.42
 const PITCH_BASE := -0.22        ## la vista arranca mirando un poco hacia la mesa
 const SENSIBILIDAD := 0.0025
@@ -13,6 +14,8 @@ const ENVIOS_POR_SEG := 15.0
 
 var personajes: Dictionary = {}  ## peer_id -> Personaje
 var minijuego: Minijuego = null
+var _sangre: Node3D = null
+var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
 
 var _camara: Camera3D
 var _yaw := 0.0
@@ -45,8 +48,46 @@ func _ready() -> void:
 	Juego.minijuego_empezo.connect(func(_c): _actualizar_controles())
 	Juego.minijuego_termino.connect(func(_p): _actualizar_controles())
 	Micro.estado_cambio.connect(_actualizar_controles)
+	Juego.fase_cambio.connect(_aplicar_fase)
 	_actualizar_jugadores()
-	_capturar_mouse(true)
+	_aplicar_fase()
+
+
+func en_lobby() -> bool:
+	return lobby != null and lobby.visible
+
+
+## Lobby (parados en fila, eligiendo) o mesa (sentados, jugando).
+func _aplicar_fase() -> void:
+	var mesa_central := find_child("MesaCentral", true, false)
+	if Juego.en_lobby:
+		if lobby == null:
+			lobby = LobbyScript.new()
+			lobby.name = "Lobby"
+			lobby.mesa = self
+			add_child(lobby)
+		lobby.activar()
+		limpiar_sangre()
+		for p in personajes.values():
+			p.visible = false
+		if mesa_central:
+			mesa_central.visible = false
+		_ui.visible = false
+		_capturar_mouse(false)
+		_pausa.visible = false
+	else:
+		if lobby:
+			lobby.desactivar()
+		for p in personajes.values():
+			p.visible = true
+		if mesa_central:
+			mesa_central.visible = true
+		_ui.visible = true
+		_camara.make_current()
+		_yaw = 0.0
+		_pitch = 0.0
+		_aplicar_camara()
+		_capturar_mouse(true)
 
 
 func _exit_tree() -> void:
@@ -59,6 +100,7 @@ func _exit_tree() -> void:
 
 func agregar_minijuego(mj: Minijuego) -> void:
 	sacar_minijuego()
+	limpiar_sangre()
 	minijuego = mj
 	mj.mesa = self
 	add_child(mj)
@@ -72,6 +114,15 @@ func sacar_minijuego() -> void:
 	for p in personajes.values():
 		p.set_cartel("")
 		p.set_resaltado(false)
+
+
+## Limpia la sangre y vuelve a armar a los que explotaron (al empezar otra ronda o en el lobby).
+func limpiar_sangre() -> void:
+	for p in personajes.values():
+		p.revivir()
+	if _sangre:
+		for c in _sangre.get_children():
+			c.queue_free()
 
 
 func set_cartel(id: int, texto: String, color: Color = Color(0.12, 0.1, 0.35)) -> void:
@@ -89,7 +140,19 @@ func celebrar(id: int) -> void:
 		personajes[id].celebrar()
 
 
+## Donde van la sangre y los pedazos de los que explotan. Queda hasta la ronda siguiente.
+func contenedor_sangre() -> Node3D:
+	if _sangre == null:
+		_sangre = Node3D.new()
+		_sangre.name = "Sangre"
+		add_child(_sangre)
+		Gore.colisiones(self)
+	return _sangre
+
+
 func personaje_de(id: int) -> Node3D:
+	if en_lobby():
+		return lobby.figura_de(id)
 	return personajes.get(id)
 
 
@@ -117,6 +180,7 @@ func _actualizar_jugadores() -> void:
 			p = PersonajeScript.new()
 			add_child(p)
 			personajes[id] = p
+			p.visible = not Juego.en_lobby
 		# Sentido horario visto desde arriba = ángulo decreciente.
 		var ang := -float(i) * TAU / float(maxi(n, 2))
 		p.position = Vector3(sin(ang), 0, cos(ang)) * RADIO_SILLAS
@@ -137,7 +201,7 @@ func _aplicar_camara() -> void:
 
 
 func _process(delta: float) -> void:
-	var yo = personajes.get(Red.mi_id())
+	var yo = personaje_de(Red.mi_id())
 	if yo != null:
 		yo.set_mirada(_yaw, PITCH_BASE + _pitch)
 		yo.set_boca(Micro.nivel)
@@ -149,13 +213,17 @@ func _process(delta: float) -> void:
 
 ## Llega por Red: hacia dónde mira otro jugador y cuánto abre la boca.
 func recibir_estado(id: int, yaw: float, pitch: float, boca: float) -> void:
-	var p = personajes.get(id)
+	var p = personaje_de(id)
 	if p != null:
 		p.set_mirada(yaw, pitch)
 		p.set_boca(boca)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if en_lobby():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+			Micro.alternar_mute()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw = clampf(_yaw - event.relative.x * SENSIBILIDAD, deg_to_rad(-120), deg_to_rad(120))
 		_pitch = clampf(_pitch - event.relative.y * SENSIBILIDAD, deg_to_rad(-55), deg_to_rad(75))
@@ -178,7 +246,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree():
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree() and not en_lobby():
 		_capturar_mouse(false)
 
 
@@ -257,6 +325,11 @@ func _armar_ui() -> void:
 	_chk_abierto.button_pressed = Micro.abierto
 	_chk_abierto.toggled.connect(Micro.set_abierto)
 	cp.add_child(_chk_abierto)
+	var volver := Button.new()
+	volver.text = "Volver al lobby (host)"
+	volver.name = "Volver"
+	volver.pressed.connect(Juego.volver_al_lobby)
+	cp.add_child(volver)
 	var salir := Button.new()
 	salir.text = "Salir de la mesa"
 	salir.pressed.connect(Red.salir)
@@ -278,6 +351,9 @@ func _actualizar_controles() -> void:
 	_controles.text = "\n".join(PackedStringArray(lineas))
 	if _chk_abierto:
 		_chk_abierto.set_pressed_no_signal(Micro.abierto)
+	var volver := _pausa.find_child("Volver", true, false) if _pausa else null
+	if volver:
+		volver.visible = Red.soy_host()
 
 
 func _actualizar_tabla() -> void:

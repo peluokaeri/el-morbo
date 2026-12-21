@@ -217,8 +217,9 @@ func _resultado(id: int, valor: int, ok: bool, quedan: int) -> void:
 			p.set_cartel("✔ %d" % valor, COLOR_ACIERTO)
 			p.set_texto_anotador("¡%d!" % valor, COLOR_ACIERTO)
 		elif quedan <= 0:
+			# Perdió: se hincha y explota (la sangre queda hasta que termina la ronda).
 			p.set_texto_anotador("Afuera", COLOR_AFUERA)
-			p.set_expresion("sad", 6.0)
+			p.explotar()
 	Sonidos.tocar("acierto" if ok else "error", 0.0 if id == yo() else -5.0)
 
 
@@ -230,7 +231,7 @@ func _revelar(todos: Dictionary) -> void:
 		mesa.set_cartel(id, ("✔ " if acerto else "") + str(todos[id]), COLOR_ACIERTO if acerto else COLOR_AFUERA)
 		if p:
 			p.set_texto_anotador("Era el %d" % todos[id], COLOR_ACIERTO if acerto else COLOR_AFUERA)
-			if not acerto:
+			if not acerto and not p.explotado:
 				p.set_expresion("sad", 7.0)
 		if id == yo():
 			_escribiendo = false

@@ -1,0 +1,313 @@
+extends Node3D
+## Lobby antes de jugar: los jugadores aparecen parados en fila a medida que entran.
+## Cada uno cambia su personaje con las flechitas que tiene abajo.
+## El host elige el minijuego (arriba) y lo arranca con EMPEZAR.
+## Vive adentro de la Mesa (/root/Main/Mesa/Lobby) para que las RPC tengan el mismo camino.
+
+const FiguraScript = preload("res://scripts/figura_lobby.gd")
+const FILA_Z := 2.6          ## dónde se paran (lado de la puerta, mirando a la barra)
+const SEPARACION := 0.95
+const FOV := 50.0
+
+var mesa: Node3D
+var figuras: Dictionary = {}   ## peer_id -> figura
+var eleccion := "numero"
+var maximo := 100
+
+var _camara: Camera3D
+var _ui: Control
+var _carteles: Dictionary = {} ## peer_id -> Control debajo de cada figura
+var _tabs: HBoxContainer
+var _lbl_detalle: Label
+var _spin_max: SpinBox
+var _btn_empezar: Button
+var _lbl_espera: Label
+var _lbl_info: Label
+
+
+func _ready() -> void:
+	_camara = Camera3D.new()
+	_camara.fov = FOV
+	add_child(_camara)
+	_camara.make_current()
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	maximo = int(cfg.get_value("partida", "maximo", 100))
+	_armar_ui()
+	Red.jugadores_cambiaron.connect(actualizar)
+	Micro.estado_cambio.connect(_actualizar_info)
+	actualizar()
+	if Red.soy_host():
+		_enviar_eleccion()
+
+
+func activar() -> void:
+	visible = true
+	_ui.visible = true
+	_camara.make_current()
+	actualizar()
+
+
+func desactivar() -> void:
+	visible = false
+	_ui.visible = false
+
+
+func figura_de(id: int) -> Node3D:
+	return figuras.get(id)
+
+
+# --- Jugadores en fila ---------------------------------------------------------
+
+func actualizar() -> void:
+	var ids := Red.ids_por_asiento()
+	for id in figuras.keys():
+		if not ids.has(id):
+			figuras[id].queue_free()
+			figuras.erase(id)
+			_carteles[id].queue_free()
+			_carteles.erase(id)
+	var n := ids.size()
+	for i in n:
+		var id: int = ids[i]
+		var f = figuras.get(id)
+		if f == null:
+			f = FiguraScript.new()
+			add_child(f)
+			figuras[id] = f
+			_carteles[id] = _crear_cartel(id)
+		f.position = Vector3(-(float(i) - float(n - 1) / 2.0) * SEPARACION, 0, FILA_Z)  # el host a la izquierda
+		f.rotation = Vector3.ZERO   # la figura mira a -Z: hacia la cámara
+		f.configurar(id, Red.personaje_de(id))
+		f._ready()
+		_actualizar_cartel(id)
+	# La cámara se aleja según cuántos haya
+	var ancho := float(maxi(n, 2)) * SEPARACION
+	var fov_h := 2.0 * atan(tan(deg_to_rad(FOV) / 2.0) * 16.0 / 9.0)
+	var dist := clampf((ancho / 2.0 + 0.9) / tan(fov_h / 2.0), 3.4, 5.0)
+	_camara.global_position = global_transform * Vector3(0, 1.05, FILA_Z - dist)
+	_camara.look_at(global_transform * Vector3(0, 0.72, FILA_Z), Vector3.UP)
+	_actualizar_host()
+	_actualizar_info()
+
+
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	for id in _carteles:
+		var f = figuras.get(id)
+		if f == null:
+			continue
+		var c: Control = _carteles[id]
+		var p := _camara.unproject_position(f.global_position + Vector3(0, -0.02, 0))
+		c.position = p - Vector2(c.size.x / 2.0, -6.0)
+
+
+func _crear_cartel(id: int) -> Control:
+	var caja := VBoxContainer.new()
+	caja.alignment = BoxContainer.ALIGNMENT_CENTER
+	caja.custom_minimum_size.x = 220
+	caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fila := HBoxContainer.new()
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	fila.add_theme_constant_override("separation", 6)
+	caja.add_child(fila)
+	var es_yo := id == Red.mi_id()
+	if es_yo:
+		var izq := Button.new()
+		izq.text = "◀"
+		izq.custom_minimum_size = Vector2(38, 34)
+		izq.pressed.connect(_cambiar_personaje.bind(-1))
+		fila.add_child(izq)
+	var pj := Tema.label("", 18, Tema.DORADO)
+	pj.name = "Personaje"
+	pj.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pj.custom_minimum_size.x = 130
+	pj.add_theme_constant_override("outline_size", 6)
+	pj.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	fila.add_child(pj)
+	if es_yo:
+		var der := Button.new()
+		der.text = "▶"
+		der.custom_minimum_size = Vector2(38, 34)
+		der.pressed.connect(_cambiar_personaje.bind(1))
+		fila.add_child(der)
+	var nom := Tema.label("", 20, Tema.CREMA)
+	nom.name = "Nombre"
+	nom.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nom.add_theme_constant_override("outline_size", 6)
+	nom.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	caja.add_child(nom)
+	_ui.add_child(caja)
+	return caja
+
+
+func _actualizar_cartel(id: int) -> void:
+	var c: Control = _carteles.get(id)
+	if c == null:
+		return
+	var pj: Label = c.find_child("Personaje", true, false)
+	var nom: Label = c.find_child("Nombre", true, false)
+	pj.text = Catalogo.nombre(Red.personaje_de(id))
+	var extra := ""
+	if id == 1:
+		extra = "  (host)"
+	nom.text = "✔ " + Red.nombre_de(id) + extra
+
+
+func _cambiar_personaje(paso: int) -> void:
+	var lista: Array = Catalogo.ORDEN
+	var i := lista.find(Red.personaje_de(Red.mi_id()))
+	i = posmod(i + paso, lista.size())
+	Red.elegir_personaje(lista[i])
+	Sonidos.tocar("click")
+
+
+# --- Minijuego (lo elige el host) ------------------------------------------------
+
+func _elegir(clave: String) -> void:
+	if not Red.soy_host():
+		return
+	eleccion = clave
+	Sonidos.tocar("click")
+	_enviar_eleccion()
+
+
+func _cambiar_maximo(v: float) -> void:
+	maximo = int(v)
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	cfg.set_value("partida", "maximo", maximo)
+	cfg.save("user://config.cfg")
+	_enviar_eleccion()
+
+
+func _enviar_eleccion() -> void:
+	if Red.soy_host():
+		_eleccion.rpc(eleccion, maximo)
+
+
+@rpc("authority", "call_local", "reliable")
+func _eleccion(clave: String, maxi_: int) -> void:
+	eleccion = clave
+	maximo = maxi_
+	_actualizar_host()
+
+
+func _empezar() -> void:
+	if not Red.soy_host():
+		return
+	Juego.iniciar_minijuego(eleccion, {"minimo": 1, "maximo": maximo})
+
+
+func _actualizar_host() -> void:
+	if _tabs == null:
+		return
+	for b in _tabs.get_children():
+		var activo: bool = b.get_meta("clave") == eleccion
+		b.button_pressed = activo
+		b.disabled = not Red.soy_host() and not activo
+	if eleccion == "numero":
+		_lbl_detalle.text = "Números del 1 al %d   ·   2 intentos cada uno" % maximo
+	_spin_max.visible = Red.soy_host()
+	_spin_max.set_value_no_signal(maximo)
+	_btn_empezar.visible = Red.soy_host()
+	_lbl_espera.visible = not Red.soy_host()
+
+
+func _actualizar_info() -> void:
+	if _lbl_info == null:
+		return
+	var lineas: Array = []
+	if Red.soy_host():
+		var ips := Red.mis_ips()
+		lineas.append("Pasales tu IP: " + (ips[0] if not ips.is_empty() else "?"))
+	var mic := "Micrófono apagado"
+	if Micro.activo:
+		mic = "MUTEADO (M)" if not Micro.abierto else ("● hablando" if Micro.hablando else "Micrófono abierto  ·  M: mutear")
+	lineas.append(mic)
+	lineas.append("%d jugador%s en el bodegón" % [Red.jugadores.size(), "" if Red.jugadores.size() == 1 else "es"])
+	_lbl_info.text = "\n".join(PackedStringArray(lineas))
+
+
+func _armar_ui() -> void:
+	var capa := CanvasLayer.new()
+	capa.layer = 2
+	add_child(capa)
+	_ui = Control.new()
+	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.theme = Tema.obtener()
+	capa.add_child(_ui)
+
+	# Arriba al centro: los minijuegos (el host elige)
+	var arriba := VBoxContainer.new()
+	arriba.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	arriba.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	arriba.position.y = 16
+	arriba.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ui.add_child(arriba)
+	_tabs = HBoxContainer.new()
+	_tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tabs.add_theme_constant_override("separation", 14)
+	arriba.add_child(_tabs)
+	for clave in Juego.MINIJUEGOS:
+		var b := Button.new()
+		b.text = String(Juego.MINIJUEGOS[clave]["nombre"]).to_upper()
+		b.toggle_mode = true
+		b.set_meta("clave", clave)
+		b.add_theme_font_override("font", Tema.fuente_titulo())
+		b.add_theme_font_size_override("font_size", 26)
+		b.custom_minimum_size = Vector2(380, 52)
+		b.pressed.connect(_elegir.bind(clave))
+		_tabs.add_child(b)
+	_lbl_detalle = Tema.label("", 16, Tema.CREMA)
+	_lbl_detalle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_detalle.add_theme_constant_override("outline_size", 5)
+	_lbl_detalle.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	arriba.add_child(_lbl_detalle)
+
+	# Arriba a la izquierda: salir
+	var salir := Button.new()
+	salir.text = "⟵  Salir"
+	salir.position = Vector2(16, 16)
+	salir.pressed.connect(Red.salir)
+	_ui.add_child(salir)
+	_lbl_info = Tema.label("", 14, Color(1, 0.95, 0.85, 0.75))
+	_lbl_info.position = Vector2(18, 64)
+	_lbl_info.add_theme_constant_override("outline_size", 4)
+	_lbl_info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_ui.add_child(_lbl_info)
+
+	# Abajo a la derecha: empezar (host) o esperando (los demás)
+	var abajo := VBoxContainer.new()
+	abajo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	abajo.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	abajo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	abajo.position -= Vector2(24, 24)
+	abajo.alignment = BoxContainer.ALIGNMENT_END
+	abajo.add_theme_constant_override("separation", 8)
+	_ui.add_child(abajo)
+	var fila_max := HBoxContainer.new()
+	fila_max.alignment = BoxContainer.ALIGNMENT_END
+	abajo.add_child(fila_max)
+	_spin_max = SpinBox.new()
+	_spin_max.min_value = 10
+	_spin_max.max_value = 1000
+	_spin_max.step = 10
+	_spin_max.prefix = "Hasta el"
+	_spin_max.value = maximo
+	_spin_max.custom_minimum_size.x = 170
+	_spin_max.value_changed.connect(_cambiar_maximo)
+	fila_max.add_child(_spin_max)
+	_btn_empezar = Button.new()
+	_btn_empezar.text = "EMPEZAR  ▶"
+	_btn_empezar.add_theme_font_override("font", Tema.fuente_titulo())
+	_btn_empezar.add_theme_font_size_override("font_size", 30)
+	_btn_empezar.custom_minimum_size = Vector2(240, 64)
+	_btn_empezar.pressed.connect(_empezar)
+	abajo.add_child(_btn_empezar)
+	_lbl_espera = Tema.label("Esperando que el host arranque…", 20, Tema.CREMA)
+	_lbl_espera.add_theme_constant_override("outline_size", 5)
+	_lbl_espera.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	abajo.add_child(_lbl_espera)

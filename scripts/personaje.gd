@@ -46,7 +46,8 @@ var _t_papel := 0.0
 const MANO_X := 0.34           ## qué tan abiertas quedan las manos sobre la mesa
 const DEDOS_MESA := [0.25, 0.3, 0.35, 0.4, 0.15]    ## relajados, apoyados en la mesa
 const DEDOS_PAPEL := [0.55, 0.9, 1.0, 1.1, 0.45]    ## pinza: índice y pulgar agarran la hoja
-const CAMARA_ADELANTE := 0.1   ## primera persona: la cámara va adelante de la cara
+const CAMARA_ADELANTE := 0.1
+const HOJA := Vector2(0.24, 0.17)  ## tamaño de la hoja que se agarra   ## primera persona: la cámara va adelante de la cara
 var _mano_r := Vector3.ZERO
 var _mano_l := Vector3.ZERO
 var _codo_r := Vector3.ZERO
@@ -66,6 +67,12 @@ var _parpadeo := 0.0
 var _expresion := ""
 var _expresion_t := 0.0
 var _formas: Dictionary = {}
+
+# Explosión (cuando pierde)
+const INFLADO_SEG := 2.4
+var _inflando := -1.0          ## >= 0 mientras se hincha
+var explotado := false
+var _escala_base := 1.0
 
 
 func configurar(id: int, nombre: String, personaje: String, local: bool) -> void:
@@ -155,6 +162,8 @@ func agarrar_papel() -> void:
 	_lbl_hoja_dorso.text = ""
 	_lbl_hoja_dorso.modulate = Color(0.1, 0.1, 0.3)
 	_hoja.visible = true
+	_hoja.position = _anotador.position + Vector3(0, 0.014, 0)
+	_hoja.rotation = Vector3(-PI / 2 + 0.15, 0, 0)
 
 
 ## Lo que el jugador va escribiendo (solo lo ve él: está del lado de adentro de la hoja).
@@ -181,6 +190,61 @@ func soltar_papel() -> void:
 	if _estado_papel != "":
 		_estado_papel = "dejando"
 		_t_papel = 0.0
+
+
+# --- Perder: se hincha y explota -----------------------------------------------
+
+func explotar() -> void:
+	if explotado or _inflando >= 0.0 or _modelo == null:
+		return
+	_inflando = 0.0
+	soltar_papel()
+	Sonidos.tocar("inflar", -2.0)
+
+
+## Vuelve a aparecer entero (al terminar la ronda).
+func revivir() -> void:
+	_inflando = -1.0
+	explotado = false
+	_lbl_nombre.visible = not es_local
+	if _modelo:
+		_modelo.visible = true
+		_modelo.scale = Vector3.ONE * _escala_base
+		_modelo.rotation = Vector3(0, PI, 0)
+	_anotador.visible = true
+
+
+func _inflar(delta: float) -> void:
+	if _inflando < 0.0:
+		return
+	_inflando += delta
+	var t := clampf(_inflando / INFLADO_SEG, 0.0, 1.0)
+	var hinchado := 1.0 + t * t * 0.75
+	var temblor := t * t * 0.06
+	var ondula := sin(_inflando * (10.0 + t * 30.0))
+	_modelo.scale = _escala_base * Vector3(hinchado * (1.0 + ondula * 0.04), hinchado * (1.0 - ondula * 0.03), hinchado * (1.0 + ondula * 0.04))
+	_modelo.rotation = Vector3(randf_range(-temblor, temblor), PI + randf_range(-temblor, temblor), randf_range(-temblor, temblor))
+	_expresion = "eyes_wide"
+	_expresion_t = 1.0
+	_boca_obj = 0.6 + ondula * 0.3
+	if _inflando >= INFLADO_SEG:
+		_inflando = -1.0
+		explotado = true
+		_modelo.visible = false
+		_lbl_nombre.visible = false
+		_hoja.visible = false
+		var centro := global_transform * Vector3(0, 1.0, -0.05)
+		var frente := -global_basis.z
+		var otros: Array = []
+		var mesa = Juego.mesa
+		var sangre: Node3D = mesa.contenedor_sangre() if mesa else get_parent()
+		if mesa:
+			for p in mesa.personajes.values():
+				if p != self and p.visible and not p.explotado:
+					otros.append(p)
+		var color: Color = Catalogo.datos(clave).get("color", Color(0.8, 0.6, 0.5))
+		Gore.explotar(sangre, centro, frente, color, otros)
+		Sonidos.tocar("explosion", 2.0)
 
 
 # --- Voz y cara ------------------------------------------------------------
@@ -214,6 +278,7 @@ func _process(delta: float) -> void:
 	_boca_voz = move_toward(_boca_voz, 0.0, delta * 3.0)
 	_boca = lerpf(_boca, maxf(_boca_obj, _boca_voz), 1.0 - exp(-delta * 20.0))
 	_cara(delta)
+	_inflar(delta)
 	_gestos(delta)
 	_papel_en_mano(delta)
 	if _mod:
@@ -252,9 +317,14 @@ func _gestos(delta: float) -> void:
 	_codo_l = _codo_mesa(-1.0)
 	if _mod:
 		var sostiene := _estado_papel in ["leyendo", "mostrando"]
+		var con_pinza := sostiene and not _mod.pose_pinza.is_empty()
+		_mod.peso_pinza = move_toward(_mod.peso_pinza, 1.0 if con_pinza else 0.0, delta * 6.0)
 		for i in 5:
 			_mod.dedos_l[i] = DEDOS_MESA[i]
-			_mod.dedos_r[i] = DEDOS_PAPEL[i] if sostiene else DEDOS_MESA[i]
+			if con_pinza:
+				_mod.dedos_r[i] = 0.0
+			else:
+				_mod.dedos_r[i] = DEDOS_PAPEL[i] if sostiene else DEDOS_MESA[i]
 
 
 func _mano_mesa(lado: float) -> Vector3:
@@ -268,7 +338,7 @@ func _codo_mesa(lado: float) -> Vector3:
 func _papel_en_mano(delta: float) -> void:
 	var oy := _ojos_local.y
 	var pad := _anotador.position + Vector3(0, 0.03, 0.02)
-	var leer := Vector3(0.18, oy - 0.42, -0.5)
+	var leer := Vector3(0.18, oy - 0.38, -0.5)
 	var mostrar := Vector3(0.16, oy - 0.3, -0.5)
 	var k := 1.0 - exp(-delta * 9.0)
 	_t_papel += delta
@@ -300,12 +370,19 @@ func _papel_en_mano(delta: float) -> void:
 	_codo_r = _codo_r.lerp(Vector3(0.55, 0.55, 0.0), k)
 	# La hoja va agarrada de la esquina de abajo a la derecha, por arriba de los dedos,
 	# así los dedos no tapan el número (ni para el que la sostiene ni para los demás).
-	# Se pega a donde quedó la muñeca de verdad (si el brazo no llega, la hoja no flota).
-	var adelante := Vector3(-0.12, 0.15, -0.09) if plano < 0.5 else Vector3(-0.05, -0.02, -0.1)
-	var muneca := _mod.mano_final_r if _mod and _mod.mano_final_r != Vector3.ZERO else _mano_r
-	_hoja.position = _hoja.position.lerp(muneca + adelante, k * 1.5)
 	var giro := lerpf(0.0, -PI / 2, plano)
 	_hoja.rotation.x = lerp_angle(_hoja.rotation.x, giro + 0.15, k)
+	var destino: Vector3
+	if plano < 0.5 and _mod and _mod.pinza_final_r != Vector3.ZERO:
+		# Sostenida: la esquina de abajo a la derecha queda entre el pulgar y el índice.
+		var esquina := Vector3(HOJA.x / 2.0 - 0.02, -HOJA.y / 2.0 + 0.02, 0.0)
+		destino = _mod.pinza_final_r - _hoja.basis * esquina
+	else:
+		var muneca := _mod.mano_final_r if _mod and _mod.mano_final_r != Vector3.ZERO else _mano_r
+		destino = muneca + Vector3(-0.05, -0.02, -0.1)
+	_hoja.position = _hoja.position.lerp(destino, k * 1.5)
+	# La hoja de arriba del anotador es la que agarra: mientras la tiene, no está en la mesa.
+	_anotador.visible = _estado_papel in ["", "agarrando"]
 
 
 func _set_forma(nombre: String, valor: float) -> void:
@@ -331,7 +408,8 @@ func _cargar_modelo() -> void:
 		return
 	_modelo = escena.instantiate()
 	_modelo.rotation.y = PI  # el modelo mira a +Z; acá se mira a -Z
-	_modelo.scale = Vector3.ONE * float(d["escala"])
+	_escala_base = float(d["escala"])
+	_modelo.scale = Vector3.ONE * _escala_base
 	_modelo.position.y = float(d["alto"])
 	add_child(_modelo)
 	_z_mano = float(d.get("mano_z", -0.38))
@@ -352,6 +430,7 @@ func _cargar_modelo() -> void:
 	if _skeleton:
 		_mod = MiradaModifier.new()
 		_mod.personaje = self
+		_mod.pose_pinza = _leer_pinza()
 		_skeleton.add_child(_mod)
 		_mod.ocultar_cabeza = es_local
 		_cabeza_att = BoneAttachment3D.new()
@@ -369,6 +448,26 @@ func _cargar_modelo() -> void:
 	_mano_l = _mano_mesa(-1.0)
 	_codo_r = _codo_mesa(1.0)
 	_codo_l = _codo_mesa(-1.0)
+
+
+## Toma la pose de los dedos derechos del final de la animación "agarrar_papel" (la pinza
+## que armó el modelador), para aplicarla encima mientras sostiene la hoja.
+func _leer_pinza() -> Dictionary:
+	var pose := {}
+	if _anim == null or not _anim.has_animation("agarrar_papel") or _skeleton == null:
+		return pose
+	var a := _anim.get_animation("agarrar_papel")
+	for t in a.get_track_count():
+		if a.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+			continue
+		var hueso := String(a.track_get_path(t).get_concatenated_subnames())
+		if not hueso.ends_with(".R") or not (hueso.begins_with("indice") or hueso.begins_with("medio") \
+				or hueso.begins_with("anular") or hueso.begins_with("menique") or hueso.begins_with("pulgar")):
+			continue
+		var i := _skeleton.find_bone(hueso)
+		if i >= 0:
+			pose[i] = a.rotation_track_interpolate(t, a.length)
+	return pose
 
 
 func _armar_fijo() -> void:
@@ -423,7 +522,7 @@ func _armar_fijo() -> void:
 	_hoja = Node3D.new()
 	add_child(_hoja)
 	var q := QuadMesh.new()
-	q.size = Vector2(0.24, 0.17)
+	q.size = HOJA
 	var hoja_mat := Geo.mat(Color(0.95, 0.93, 0.87), 0.9)
 	hoja_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	hoja_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # que se lea siempre, sin sombras

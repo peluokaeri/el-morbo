@@ -21,6 +21,8 @@ func _ready() -> void:
 	_sonidos["pasar"] = _notas([[440.0, 0.08], [330.0, 0.14]], 0.3)
 	_sonidos["fin"] = _notas([[523.0, 0.15], [523.0, 0.15], [784.0, 0.5]], 0.4)
 	_sonidos["click"] = _notas([[1000.0, 0.015]], 0.2)
+	_sonidos["inflar"] = _inflar(2.4)
+	_sonidos["explosion"] = _explosion(1.6)
 
 
 func tocar(nombre: String, volumen_db: float = 0.0) -> void:
@@ -60,6 +62,36 @@ func _bocina(f: float, dur: float) -> AudioStreamWAV:
 		var cuadrada := 1.0 if fmod(fase, 1.0) < 0.5 else -1.0
 		var env := minf(t * 100.0, 1.0) * minf((dur - t) * 20.0, 1.0)
 		_agregar(datos, cuadrada * env * 0.18)
+	return _wav(datos)
+
+
+## Globo que se infla: tono que sube y tiembla cada vez más.
+func _inflar(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var k := t / dur
+		var f := 180.0 + 520.0 * k * k + sin(t * (25.0 + 60.0 * k)) * (8.0 + 40.0 * k)
+		fase += f / MEZCLA
+		var v := sin(TAU * fase) * 0.6 + sin(TAU * fase * 2.0) * 0.25 + (randf() - 0.5) * 0.15 * k
+		_agregar(datos, v * minf(t * 10.0, 1.0) * (0.15 + 0.25 * k))
+	return _wav(datos)
+
+
+## Explosión húmeda: golpe grave + ruido que se apaga + chapoteos.
+func _explosion(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var filtrado := 0.0
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var golpe := sin(TAU * (60.0 - 30.0 * t) * t) * exp(-t * 6.0)
+		filtrado = lerpf(filtrado, randf() * 2.0 - 1.0, 0.25)
+		var ruido := filtrado * exp(-t * 3.5)
+		var chapoteo := 0.0
+		if t > 0.35 and fmod(t * 7.0, 1.0) < 0.06:
+			chapoteo = (randf() * 2.0 - 1.0) * exp(-(t - 0.35) * 2.5) * 0.6
+		_agregar(datos, (golpe * 0.9 + ruido * 0.7 + chapoteo) * 0.8)
 	return _wav(datos)
 
 

@@ -30,6 +30,11 @@ var dedos_l := [0.0, 0.0, 0.0, 0.0, 0.0]
 
 ## Dónde quedó de verdad la muñeca derecha (espacio del personaje), por si el brazo no llega.
 var mano_final_r := Vector3.ZERO
+## Pinza de la mano derecha (pose de "agarrar_papel" del modelo): hueso -> rotación, y cuánto se aplica.
+var pose_pinza: Dictionary = {}
+var peso_pinza := 0.0
+## Punto entre la punta del pulgar y la del índice derecho (espacio del personaje).
+var pinza_final_r := Vector3.ZERO
 
 var _huesos := {}
 
@@ -63,6 +68,15 @@ func _process_modification() -> void:
 	for i in DEDOS.size():
 		_dedo(sk, DEDOS[i], "R", dedos_r[i])
 		_dedo(sk, DEDOS[i], "L", dedos_l[i])
+	if peso_pinza > 0.001:
+		for i in pose_pinza:
+			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(pose_pinza[i], peso_pinza))
+	if personaje != null:
+		var punta_i := _punta(sk, "indice")
+		var punta_p := _punta(sk, "pulgar")
+		if punta_i != Vector3.INF and punta_p != Vector3.INF:
+			var a_pers := personaje.global_transform.affine_inverse() * sk.global_transform
+			pinza_final_r = a_pers * ((punta_i + punta_p) * 0.5)
 	if ocultar_cabeza:
 		# Primera persona: se achica el cuello (y con él la cabeza) hasta desaparecer.
 		var hueso: int = _huesos["neck"] if _huesos.get("neck", -1) >= 0 else _huesos["head"]
@@ -109,6 +123,17 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> V
 	var q2 := Quaternion((g3.origin - g2.origin).normalized(), (mano - g2.origin).normalized())
 	sk.set_bone_global_pose(b2, Transform3D(Basis(q2) * g2.basis, g2.origin))
 	return mano
+
+
+## Punta aproximada de un dedo derecho (espacio del esqueleto).
+func _punta(sk: Skeleton3D, dedo: String) -> Vector3:
+	var b2: int = _huesos.get("%s_02.R" % dedo, -1)
+	var b3: int = _huesos.get("%s_03.R" % dedo, -1)
+	if b2 < 0 or b3 < 0:
+		return Vector3.INF
+	var o2 := sk.get_bone_global_pose(b2).origin
+	var o3 := sk.get_bone_global_pose(b3).origin
+	return o3 + (o3 - o2) * 0.8
 
 
 ## Dobla las 3 falanges de un dedo sobre su eje X local (positivo cierra hacia la palma).

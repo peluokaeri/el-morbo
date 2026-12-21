@@ -10,7 +10,7 @@ signal jugadores_cambiaron
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.5.0"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.6.0"  ## Todos tienen que tener la misma versión del juego.
 
 ## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
 var jugadores: Dictionary = {}
