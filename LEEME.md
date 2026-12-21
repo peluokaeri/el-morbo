@@ -35,6 +35,8 @@ La voz va **dentro del juego**: hablás por tu micrófono y se escucha desde la 
 
 Se elige en el menú (con vista previa) o en la mesa entre rondas: **El Tano**, **Don Mono HDP** y **Beto**.
 Los modelos están en `personajes/` y se configuran en `scripts/catalogo.gd` (tamaño, altura en la silla y dónde va el papelito).
+Las manos quedan quietas sobre la mesa, a los costados del anotador. En primera persona no se dibujan tu cabeza ni tu cuello
+y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas raras; los demás te ven entero.
 
 ## Minijuego 1: El número en la frente
 
@@ -85,7 +87,7 @@ El host es la autoridad: reparte los números y valida cada jugada.
 
 ### Sumar un personaje
 
-Exportar el `.glb` desde Blender con el esqueleto estándar (30 huesos), las shape keys
+Exportar el `.glb` desde Blender con el esqueleto estándar (50 huesos: cada dedo con 3 falanges `indice_01.R`… que se doblan sobre su eje X), las shape keys
 (`jaw_open`, `smile`, `blink_L`, ...) y la animación `sentado_idle`, copiarlo a `personajes/`
 y agregarlo en `scripts/catalogo.gd`.
 

@@ -3,14 +3,15 @@ extends SkeletonModifier3D
 ## Pose del personaje encima de la animación "sentado_idle":
 ## - Gira pecho, cuello y cabeza hacia donde mira el jugador.
 ## - Pone las manos donde diga el personaje (IK de dos huesos: brazo y antebrazo),
-##   así quedan apoyadas sobre la mesa, cruzadas, en el mentón o agarrando el papel.
-## - Mueve los dedos (golpecitos en la mesa).
-## - Puede achicar la cabeza a casi nada (jugador local en primera persona).
+##   así quedan apoyadas sobre la mesa o agarrando el papel.
+## - Dobla los dedos (apoyados en la mesa, o en pinza sosteniendo la hoja).
+## - Puede achicar cuello y cabeza a casi nada (jugador local en primera persona).
 ##
 ## Los objetivos de las manos vienen en coordenadas del Personaje (que mira a -Z).
 ## El modelo de Blender mira a +Z, por eso el pitch va invertido.
 
-const DEDOS := ["indice", "medio", "anular", "menique"]
+const DEDOS := ["indice", "medio", "anular", "menique", "pulgar"]
+const FALANGES := [1.0, 1.1, 0.8]   ## cuánto se dobla cada falange (de la base a la punta)
 
 var personaje: Node3D = null
 var yaw := 0.0
@@ -23,9 +24,12 @@ var mano_r := Vector3.ZERO
 var mano_l := Vector3.ZERO
 var codo_r := Vector3(0.5, 0.5, 0.3)
 var codo_l := Vector3(-0.5, 0.5, 0.3)
-## Dedos: valor por dedo (positivo = baja la punta, negativo = la levanta)
-var dedos_r := [0.0, 0.0, 0.0, 0.0]
-var dedos_l := [0.0, 0.0, 0.0, 0.0]
+## Dedos (índice, medio, anular, meñique, pulgar): cuánto se cierran hacia la palma (radianes por falange).
+var dedos_r := [0.0, 0.0, 0.0, 0.0, 0.0]
+var dedos_l := [0.0, 0.0, 0.0, 0.0, 0.0]
+
+## Dónde quedó de verdad la muñeca derecha (espacio del personaje), por si el brazo no llega.
+var mano_final_r := Vector3.ZERO
 
 var _huesos := {}
 
@@ -38,7 +42,9 @@ func _ready() -> void:
 		_huesos[n] = sk.find_bone(n)
 	for lado in ["R", "L"]:
 		for d in DEDOS:
-			_huesos["%s.%s" % [d, lado]] = sk.find_bone("%s.%s" % [d, lado])
+			for f in 3:
+				var n := "%s_0%d.%s" % [d, f + 1, lado]
+				_huesos[n] = sk.find_bone(n)
 
 
 func _process_modification() -> void:
@@ -51,14 +57,17 @@ func _process_modification() -> void:
 	_girar(sk, _huesos["head"], y_cabeza * 0.5, pitch * 0.55)
 	if usar_ik and personaje != null:
 		var a_skel := sk.global_transform.affine_inverse() * personaje.global_transform
-		_brazo(sk, "R", a_skel * mano_r, a_skel * codo_r)
+		var final_r := _brazo(sk, "R", a_skel * mano_r, a_skel * codo_r)
+		mano_final_r = a_skel.affine_inverse() * final_r
 		_brazo(sk, "L", a_skel * mano_l, a_skel * codo_l)
 	for i in DEDOS.size():
-		_dedo(sk, "%s.R" % DEDOS[i], dedos_r[i])
-		_dedo(sk, "%s.L" % DEDOS[i], dedos_l[i])
+		_dedo(sk, DEDOS[i], "R", dedos_r[i])
+		_dedo(sk, DEDOS[i], "L", dedos_l[i])
 	if ocultar_cabeza:
-		var gp := sk.get_bone_global_pose(_huesos["head"])
-		sk.set_bone_global_pose(_huesos["head"], Transform3D(gp.basis * Basis.from_scale(Vector3.ONE * 0.001), gp.origin))
+		# Primera persona: se achica el cuello (y con él la cabeza) hasta desaparecer.
+		var hueso: int = _huesos["neck"] if _huesos.get("neck", -1) >= 0 else _huesos["head"]
+		var gp := sk.get_bone_global_pose(hueso)
+		sk.set_bone_global_pose(hueso, Transform3D(gp.basis * Basis.from_scale(Vector3.ONE * 0.001), gp.origin))
 
 
 func _girar(sk: Skeleton3D, hueso: int, y: float, p: float) -> void:
@@ -70,12 +79,12 @@ func _girar(sk: Skeleton3D, hueso: int, y: float, p: float) -> void:
 
 
 ## IK analítico de dos huesos (hombro-codo-muñeca) con un punto de referencia para el codo.
-func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> void:
+func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> Vector3:
 	var b1: int = _huesos["upper_arm." + lado]
 	var b2: int = _huesos["forearm." + lado]
 	var b3: int = _huesos["hand." + lado]
 	if b1 < 0 or b2 < 0 or b3 < 0:
-		return
+		return objetivo
 	var g1 := sk.get_bone_global_pose(b1)
 	var g2 := sk.get_bone_global_pose(b2)
 	var g3 := sk.get_bone_global_pose(b3)
@@ -84,7 +93,7 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> v
 	var l2 := g2.origin.distance_to(g3.origin)
 	var al := objetivo - s
 	if al.length() < 0.001:
-		return
+		return objetivo
 	var d := clampf(al.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.002)
 	var dir := al.normalized()
 	var a := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
@@ -99,11 +108,16 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> v
 	g3 = sk.get_bone_global_pose(b3)
 	var q2 := Quaternion((g3.origin - g2.origin).normalized(), (mano - g2.origin).normalized())
 	sk.set_bone_global_pose(b2, Transform3D(Basis(q2) * g2.basis, g2.origin))
+	return mano
 
 
-func _dedo(sk: Skeleton3D, nombre: String, valor: float) -> void:
-	var i: int = _huesos.get(nombre, -1)
-	if i < 0 or absf(valor) < 0.001:
+## Dobla las 3 falanges de un dedo sobre su eje X local (positivo cierra hacia la palma).
+func _dedo(sk: Skeleton3D, dedo: String, lado: String, valor: float) -> void:
+	if absf(valor) < 0.001:
 		return
-	var gp := sk.get_bone_global_pose(i)
-	sk.set_bone_global_pose(i, Transform3D(gp.basis * Basis(Vector3.BACK, valor * 0.9), gp.origin))
+	for f in 3:
+		var i: int = _huesos.get("%s_0%d.%s" % [dedo, f + 1, lado], -1)
+		if i < 0:
+			continue
+		var pose := sk.get_bone_pose_rotation(i)
+		sk.set_bone_pose_rotation(i, pose * Quaternion(Vector3.RIGHT, valor * FALANGES[f]))

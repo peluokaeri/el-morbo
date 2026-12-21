@@ -8,15 +8,17 @@ uniform vec3 color_rojo : source_color = vec3(0.55, 0.05, 0.04);
 uniform vec3 color_blanco : source_color = vec3(0.82, 0.78, 0.7);
 
 varying vec3 pos_local;
+varying vec3 normal_local;
 
 void vertex() {
 	pos_local = VERTEX;
+	normal_local = NORMAL;
 }
 
 void fragment() {
-	// Arriba usa XZ; la caída del mantel usa el contorno + altura.
+	// Arriba usa XZ (según la normal del modelo, no la de la cámara); la caída del mantel usa el contorno + altura.
 	vec2 p = pos_local.xz;
-	if (abs(NORMAL.y) < 0.5 || pos_local.y < -0.01) {
+	if (abs(normal_local.y) < 0.5 || pos_local.y < -0.01) {
 		float ang = atan(pos_local.z, pos_local.x);
 		p = vec2(ang * length(pos_local.xz), pos_local.y);
 	}

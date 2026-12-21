@@ -169,19 +169,11 @@ func _comida(mesa: Node3D) -> void:
 		var p := Vector3(-0.32 + randf_range(-0.05, 0.05), y + 0.025, -0.05 + randf_range(-0.07, 0.07))
 		Geo.caja(mesa, Vector3(0.012, 0.012, 0.07), p, papa, Vector3(randf_range(-0.3, 0.3), randf() * TAU, randf_range(-0.2, 0.2)))
 	fuente.name = "Fuente"
-	# Vasos con vino repartidos
+	# Vasos con vino repartidos (lejos del borde: ahí van las manos y el anotador)
 	for i in 6:
 		var a := float(i) * TAU / 6.0 + 0.4
-		var pos := Vector3(sin(a), 0, cos(a)) * (RADIO_MESA - 0.32) + Vector3(0, y, 0)
+		var pos := Vector3(sin(a), 0, cos(a)) * (RADIO_MESA - 0.5) + Vector3(0, y, 0)
 		_vaso(mesa, pos, randf() < 0.6)
-	# Platos y cubiertos sueltos
-	for i in 5:
-		var a := float(i) * TAU / 5.0 + 0.1
-		var pos := Vector3(sin(a), 0, cos(a)) * (RADIO_MESA - 0.2) + Vector3(0, y, 0)
-		Geo.malla(mesa, _perfil_plato(0.12), m_ceramica, pos)
-		var tenedor := Geo.caja(mesa, Vector3(0.012, 0.004, 0.17), pos + Vector3(0, 0.004, 0), m_metal)
-		tenedor.rotation.y = a + 0.4
-		tenedor.position += Vector3(sin(a + PI / 2), 0, cos(a + PI / 2)) * 0.16
 	# Servilletero y salero
 	Geo.caja(mesa, Vector3(0.1, 0.07, 0.05), Vector3(0.3, y + 0.035, -0.12), m_metal)
 	Geo.caja(mesa, Vector3(0.09, 0.06, 0.02), Vector3(0.3, y + 0.06, -0.12), Geo.mat(Color(0.95, 0.95, 0.92), 0.9))
@@ -470,9 +462,9 @@ func _mesa_extra(pos: Vector3) -> void:
 	for x in [-0.38, 0.38]:
 		for z in [-0.38, 0.38]:
 			Geo.caja(m, Vector3(0.05, ALTO_MESA - 0.04, 0.05), Vector3(x, (ALTO_MESA - 0.04) / 2, z), m_madera_osc)
-	var mantel := QuadMesh.new()
+	var mantel := PlaneMesh.new()
 	mantel.size = Vector2(0.75, 0.75)
-	Geo.malla(m, mantel, Geo.shader(SH_MANTEL), Vector3(0, ALTO_MESA + 0.002, 0), Vector3(-PI / 2, 0.3, 0))
+	Geo.malla(m, mantel, Geo.shader(SH_MANTEL), Vector3(0, ALTO_MESA + 0.002, 0), Vector3(0, 0.3, 0))
 	_botella(m, Vector3(0.1, ALTO_MESA, -0.1), Color(0.08, 0.16, 0.06), "")
 	_vaso(m, Vector3(-0.15, ALTO_MESA, 0.1), false)
 	# Sillas dadas vuelta arriba de la mesa (ya cerraron esa)
