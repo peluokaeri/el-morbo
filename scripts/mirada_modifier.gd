@@ -17,6 +17,10 @@ var personaje: Node3D = null
 var yaw := 0.0
 var pitch := 0.0
 var ocultar_cabeza := false
+## Muerte: la cabeza se hincha (escala), después desaparece y el cuerpo se desploma sobre la mesa.
+var escala_cabeza := Vector3.ONE
+var sin_cabeza := false
+var desplome := 0.0            ## 0 = sentado derecho, 1 = tirado sobre la mesa
 
 ## Objetivos de las muñecas y de los codos (espacio del personaje).
 var usar_ik := true
@@ -43,7 +47,7 @@ func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for n in ["chest", "neck", "head", "upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L"]:
+	for n in ["spine", "chest", "neck", "head", "upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L"]:
 		_huesos[n] = sk.find_bone(n)
 	for lado in ["R", "L"]:
 		for d in DEDOS:
@@ -56,10 +60,18 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _huesos.get("head", -1) < 0:
 		return
+	if desplome > 0.001:
+		_girar(sk, _huesos.get("spine", -1), 0.0, -0.6 * desplome)
+		_girar(sk, _huesos["chest"], 0.0, -0.55 * desplome)
+		_girar(sk, _huesos["neck"], 0.0, -0.4 * desplome)
 	var y_cabeza := clampf(yaw, -1.3, 1.3)
 	_girar(sk, _huesos["chest"], yaw * 0.22, pitch * 0.1)
 	_girar(sk, _huesos["neck"], y_cabeza * 0.4, pitch * 0.4)
 	_girar(sk, _huesos["head"], y_cabeza * 0.5, pitch * 0.55)
+	if sin_cabeza or escala_cabeza != Vector3.ONE:
+		var gh := sk.get_bone_global_pose(_huesos["head"])
+		var esc := Vector3.ONE * 0.001 if sin_cabeza else escala_cabeza
+		sk.set_bone_global_pose(_huesos["head"], Transform3D(gh.basis * Basis.from_scale(esc), gh.origin))
 	if usar_ik and personaje != null:
 		var a_skel := sk.global_transform.affine_inverse() * personaje.global_transform
 		var final_r := _brazo(sk, "R", a_skel * mano_r, a_skel * codo_r)

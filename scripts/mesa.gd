@@ -15,6 +15,10 @@ const ENVIOS_POR_SEG := 15.0
 var personajes: Dictionary = {}  ## peer_id -> Personaje
 var minijuego: Minijuego = null
 var _sangre: Node3D = null
+var espectador := false          ## muerto: mira desde arriba con 3 tomas
+var _toma := 0
+var _manchas_cam: Control
+var _cartel_final: PanelContainer
 var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
 
 var _camara: Camera3D
@@ -120,6 +124,8 @@ func sacar_minijuego() -> void:
 func limpiar_sangre() -> void:
 	for p in personajes.values():
 		p.revivir()
+	set_espectador(false)
+	Micro.muerto = false
 	if _sangre:
 		for c in _sangre.get_children():
 			c.queue_free()
@@ -138,6 +144,85 @@ func resaltar_turno(id: int) -> void:
 func celebrar(id: int) -> void:
 	if personajes.has(id):
 		personajes[id].celebrar()
+
+
+## Sangre en la pantalla: aparece de golpe y se va rápido.
+func salpicar_camara(fuerza: float) -> void:
+	if _manchas_cam == null or espectador:
+		return
+	var tam := get_viewport().get_visible_rect().size
+	for i in int(3 + fuerza * 5):
+		var r := TextureRect.new()
+		r.texture = Gore.textura_mancha()
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_SCALE
+		var lado := randf_range(0.25, 0.6) * tam.y * (0.7 + fuerza * 0.5)
+		r.size = Vector2(lado, lado)
+		r.pivot_offset = r.size / 2.0
+		r.rotation = randf() * TAU
+		r.position = Vector2(randf() * tam.x, randf() * tam.y) - r.size / 2.0
+		r.modulate = Color(1, 1, 1, 0.92)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_manchas_cam.add_child(r)
+		var tw := r.create_tween()
+		tw.tween_interval(randf_range(0.35, 0.7))
+		tw.tween_property(r, "modulate:a", 0.0, randf_range(0.6, 1.0))
+		tw.parallel().tween_property(r, "position:y", r.position.y + lado * 0.25, 1.0)
+		tw.tween_callback(r.queue_free)
+
+
+## Modo espectador (el jugador local murió): 3 tomas desde arriba de toda la mesa.
+func set_espectador(activo: bool) -> void:
+	if espectador == activo:
+		return
+	espectador = activo
+	_toma = 0
+	if activo:
+		_capturar_mouse(true)
+		_aplicar_toma(true)
+	else:
+		_aplicar_camara()
+	_actualizar_controles()
+
+
+const TOMAS := [
+	[Vector3(0.0, 2.75, 2.7), Vector3(0, 0.6, -0.15)],    # desde arriba, de frente (sin la lámpara en el medio)
+	[Vector3(3.3, 2.85, 2.9), Vector3(0, 0.8, 0)],        # esquina de la puerta
+	[Vector3(-3.6, 2.8, -2.4), Vector3(0, 0.8, 0)],       # esquina de la barra
+]
+
+
+func _aplicar_toma(de_golpe: bool) -> void:
+	var t: Array = TOMAS[_toma]
+	var destino := Transform3D(Basis(), t[0]).looking_at(t[1], Vector3.UP)
+	if de_golpe:
+		_camara.global_transform = destino
+	else:
+		var tw := create_tween()
+		tw.tween_property(_camara, "global_transform", destino, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _cambiar_toma(i: int) -> void:
+	_toma = posmod(i, TOMAS.size())
+	_aplicar_toma(false)
+	Sonidos.tocar("click", -6.0)
+
+
+## Cartel grande al final de la partida (quién ganó).
+func cartel_final(titulo: String, subtitulo: String, segundos: float) -> void:
+	if _cartel_final == null:
+		return
+	var t: Label = _cartel_final.find_child("Titulo", true, false)
+	var st: Label = _cartel_final.find_child("Sub", true, false)
+	t.text = titulo
+	st.text = subtitulo
+	_cartel_final.visible = true
+	_cartel_final.modulate.a = 0.0
+	var tw := _cartel_final.create_tween()
+	tw.tween_property(_cartel_final, "modulate:a", 1.0, 0.4)
+	tw.tween_interval(segundos)
+	tw.tween_property(_cartel_final, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(func(): _cartel_final.visible = false)
 
 
 ## Donde van la sangre y los pedazos de los que explotan. Queda hasta la ronda siguiente.
@@ -196,6 +281,8 @@ func _actualizar_jugadores() -> void:
 
 
 func _aplicar_camara() -> void:
+	if espectador:
+		return
 	# Yaw y pitch absolutos, sin roll: el horizonte siempre queda derecho.
 	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0)), _ojos)
 
@@ -224,6 +311,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 			Micro.alternar_mute()
 		return
+	if espectador:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				_capturar_mouse(true)
+			else:
+				_cambiar_toma(_toma + 1)
+			return
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_1, KEY_KP_1:
+					_cambiar_toma(0)
+					return
+				KEY_2, KEY_KP_2:
+					_cambiar_toma(1)
+					return
+				KEY_3, KEY_KP_3:
+					_cambiar_toma(2)
+					return
+				KEY_SPACE:
+					_cambiar_toma(_toma + 1)
+					return
+		if event is InputEventMouseMotion:
+			return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw = clampf(_yaw - event.relative.x * SENSIBILIDAD, deg_to_rad(-120), deg_to_rad(120))
 		_pitch = clampf(_pitch - event.relative.y * SENSIBILIDAD, deg_to_rad(-55), deg_to_rad(75))
@@ -272,6 +382,33 @@ func _armar_ui() -> void:
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.theme = Tema.obtener()
 	capa.add_child(_ui)
+
+	_manchas_cam = Control.new()
+	_manchas_cam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_manchas_cam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_manchas_cam)
+
+	_cartel_final = PanelContainer.new()
+	_cartel_final.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_cartel_final.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_cartel_final.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_cartel_final.visible = false
+	_cartel_final.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_cartel_final)
+	var cf := VBoxContainer.new()
+	cf.alignment = BoxContainer.ALIGNMENT_CENTER
+	cf.custom_minimum_size = Vector2(520, 0)
+	_cartel_final.add_child(cf)
+	var tit := Tema.titulo("", 44)
+	tit.name = "Titulo"
+	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tit.autowrap_mode = TextServer.AUTOWRAP_WORD
+	cf.add_child(tit)
+	var sub := Tema.label("", 20)
+	sub.name = "Sub"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
+	cf.add_child(sub)
 
 	_controles = Tema.label("", 13, Color(1, 0.95, 0.85, 0.6))
 	_controles.add_theme_constant_override("outline_size", 3)
@@ -340,12 +477,16 @@ func _actualizar_controles() -> void:
 	if _controles == null:
 		return
 	var lineas: Array = ["Mouse: mirar   ·   E: adivinar (mirando tu anotador)   ·   M: mutear   ·   TAB: puntos   ·   ESC: pausa"]
+	if espectador:
+		lineas = ["ESPECTADOR (estás muerto: escuchás pero no hablás)   ·   Click / 1 2 3: cambiar toma   ·   TAB: puntos"]
 	if Red.soy_host():
 		var ips := Red.mis_ips()
 		var ip: String = ips[0] if not ips.is_empty() else "?"
 		lineas.append(("R: nueva ronda" if minijuego == null else "Ronda en juego") + "   ·   Tu IP: " + ip)
 	var mic := "Micrófono apagado"
-	if Micro.activo:
+	if Micro.muerto:
+		mic = "Los muertos no hablan"
+	elif Micro.activo:
 		mic = "MUTEADO" if not Micro.abierto else ("● hablando" if Micro.hablando else "micrófono abierto")
 	lineas.append(mic)
 	_controles.text = "\n".join(PackedStringArray(lineas))

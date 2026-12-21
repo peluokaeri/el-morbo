@@ -6,12 +6,18 @@ extends Minijuego
 ## - Para adivinar: mirás tu anotador sobre la mesa y tocás E. Tu personaje agarra la hoja
 ##   y se la pone adelante de la cara (todos ven que vas a adivinar). Escribís el número
 ##   con el teclado y Enter. Esc la suelta sin gastar intento.
-## - Tenés 2 intentos. Si le pegás, ganás en ese orden; si errás los dos, quedás afuera.
+## - Tenés 2 intentos. Si le pegás, ganaste (seguís en la mesa, hablando y mirando).
+##   Si errás los dos, te explota la cabeza: pasás a espectador (3 tomas desde arriba)
+##   y ya no hablás, solo escuchás.
+## - Si queda uno solo sin adivinar y todos los demás están muertos (nadie le puede decir
+##   nada), tiene una última chance: un solo intento.
+## - Termina cuando ya nadie puede adivinar: cartel con los ganadores y vuelta al lobby.
 ## - Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1...
-##   Los que se quedan sin intentos, 0.
+##   Los muertos, 0.
 
 const INTENTOS := 2
-const DEMORA_FINAL := 8.0
+const DEMORA_FINAL := 7.0
+const DEMORA_ESPECTADOR := 3.2   ## después de reventar, el muerto pasa a ver desde arriba
 const ANGULO_MIRAR := 0.26       ## radianes: qué tan derecho tenés que mirar el anotador
 const COLOR_MARCADOR := Color(0.1, 0.12, 0.45)
 const COLOR_ACIERTO := Color(0.05, 0.45, 0.1)
@@ -24,6 +30,8 @@ var restantes: Dictionary = {} ## id -> intentos que le quedan
 var _numeros: Dictionary = {}  ## solo host
 var _escribiendo := false
 var _entrada := ""
+var _ultima_chance := false
+var _ultimo_murio := false     ## solo host: la última jugada fue una muerte (esperar la explosión)
 
 
 func _al_preparar() -> void:
@@ -145,6 +153,7 @@ func _srv_adivinar(valor: int) -> void:
 		return
 	var ok: bool = valor == _numeros[id]
 	var quedan: int = restantes[id] - (0 if ok else 1)
+	_ultimo_murio = not ok and quedan <= 0
 	_resultado.rpc(id, valor, ok, quedan)
 	_chequear_fin()
 
@@ -153,14 +162,31 @@ func _al_salir(_id: int) -> void:
 	_chequear_fin()
 
 
-## Termina cuando ya nadie puede adivinar (todos le pegaron o se quedaron sin intentos).
+func _muerto(id: int) -> bool:
+	return not acertaron.has(id) and restantes.get(id, 0) <= 0
+
+
+## Termina cuando ya nadie puede adivinar (todos los vivos le pegaron o se murieron).
+## Si queda uno solo sin adivinar y los demás están todos muertos: última chance.
 func _chequear_fin() -> void:
 	if finalizado:
 		return
+	var pendientes: Array = []
 	for id in orden:
 		if _puede_adivinar(id):
-			return
-	_terminar_ronda()
+			pendientes.append(id)
+	if pendientes.is_empty():
+		_terminar_ronda()
+		return
+	if pendientes.size() == 1 and not _ultima_chance:
+		var solo: int = pendientes[0]
+		var acompanado := false
+		for id in orden:
+			if id != solo and not _muerto(id):
+				acompanado = true
+		if not acompanado:
+			_ultima_chance = true
+			_avisar_ultima.rpc(solo)
 
 
 func _terminar_ronda() -> void:
@@ -173,8 +199,13 @@ func _terminar_ronda() -> void:
 	for i in acertaron.size():
 		if orden.has(acertaron[i]):
 			puntos[acertaron[i]] = n - i
+	finalizado = true   # que nadie más juegue mientras se termina de ver la explosión
+	if _ultimo_murio:
+		await get_tree().create_timer(3.6).timeout
 	_revelar.rpc(_numeros)
-	finalizar(puntos, DEMORA_FINAL)
+	finalizado = false
+	await finalizar(puntos, DEMORA_FINAL)
+	Juego.volver_al_lobby()
 
 
 # --- Host -> todos ---------------------------------------------------------------
@@ -220,7 +251,25 @@ func _resultado(id: int, valor: int, ok: bool, quedan: int) -> void:
 			# Perdió: se hincha y explota (la sangre queda hasta que termina la ronda).
 			p.set_texto_anotador("Afuera", COLOR_AFUERA)
 			p.explotar()
+			if id == yo():
+				# Muerto: no habla más y después de reventar mira desde arriba.
+				Micro.muerto = true
+				mesa._actualizar_controles()
+				get_tree().create_timer(p.INFLADO_SEG + DEMORA_ESPECTADOR).timeout.connect(func():
+					if is_instance_valid(mesa) and Micro.muerto:
+						mesa.set_espectador(true))
 	Sonidos.tocar("acierto" if ok else "error", 0.0 if id == yo() else -5.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func _avisar_ultima(id: int) -> void:
+	_ultima_chance = true
+	restantes[id] = mini(restantes.get(id, 1), 1)
+	var p = mesa.personaje_de(id)
+	if p:
+		p.set_intentos(1, 1)
+		p.set_texto_anotador("Última chance", COLOR_AFUERA)
+	Sonidos.tocar("mi_turno")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -235,4 +284,13 @@ func _revelar(todos: Dictionary) -> void:
 				p.set_expresion("sad", 7.0)
 		if id == yo():
 			_escribiendo = false
+	var nombres: Array = []
+	for id in acertaron:
+		nombres.append(Red.nombre_de(id))
+	var titulo := "Perdieron todos"
+	if nombres.size() == 1:
+		titulo = "¡Ganó %s!" % nombres[0]
+	elif nombres.size() > 1:
+		titulo = "¡Ganaron %s y %s!" % [", ".join(PackedStringArray(nombres.slice(0, -1))), nombres[-1]]
+	mesa.cartel_final(titulo, "Volviendo al lobby…", DEMORA_FINAL - 1.2)
 	Sonidos.tocar("fin")

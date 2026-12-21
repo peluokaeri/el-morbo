@@ -49,7 +49,10 @@ y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas
 - Cada uno tiene un papelito pegado en la frente con un número. Ves el de los demás **solo si te están mirando** (el papelito sigue la cabeza), y el tuyo nunca. Así que: "¡mirame que no te veo el número!".
 - **No hay turnos**: se organizan hablando ("che, ahora pregunto yo"). Preguntás lo que quieras para acercarte a tu número y los demás contestan.
 - **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja del anotador (que desaparece de la mesa) y la sostiene en pinza de una esquina, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
-- Si le pegás, ganás en ese orden. Si errás los dos, te hinchás y explotás: la sangre y los pedazos quedan en el bodegón (y encima de los demás) hasta la ronda siguiente. Cuando ya nadie puede adivinar se revelan todos los números.
+- Si le pegás, ganaste: seguís en la mesa mirando y hablando. Si errás los dos, se te hincha la cabeza y explota, el cuerpo cae sobre la mesa y la sangre queda en el lugar hasta la próxima ronda (a los de al lado los salpica un rato, y la cámara también, apenas un segundo).
+- Muerto pasás a **espectador**: ves la mesa desde arriba en 3 tomas (click, espacio o 1 2 3 para cambiar). Los muertos no hablan, solo escuchan.
+- Si queda uno solo sin adivinar y los demás están todos muertos, tiene una **última chance** (un solo intento).
+- Cuando ya nadie puede adivinar, aparece el cartel con los ganadores (o "Perdieron todos") y vuelven al lobby.
 - Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1… Los que quedan afuera, 0.
 - El host elige el número máximo en el lobby, y con **R** arranca una ronda nueva en la mesa.
 

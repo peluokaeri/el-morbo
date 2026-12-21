@@ -17,6 +17,7 @@ const TAM_PAQUETE := 320        ## muestras por paquete (20 ms a 16 kHz)
 signal estado_cambio
 
 var activo := true          ## micrófono encendido (para la boca)
+var muerto := false         ## en el juego: los muertos no hablan (solo escuchan)
 var abierto := true         ## los demás te escuchan (M para mutear)
 var nivel := 0.0            ## 0..1, suavizado
 var hablando := false
@@ -140,7 +141,7 @@ func _process(delta: float) -> void:
 
 	# ¿Mando voz?
 	_sosten = SOSTEN_HABLA if nivel > UMBRAL_HABLA else maxf(_sosten - delta, 0.0)
-	var mandar := abierto and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
+	var mandar := abierto and not muerto and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
 	if mandar != hablando:
 		hablando = mandar
 		estado_cambio.emit()

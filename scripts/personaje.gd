@@ -73,6 +73,11 @@ const INFLADO_SEG := 2.4
 var _inflando := -1.0          ## >= 0 mientras se hincha
 var explotado := false
 var _escala_base := 1.0
+var _t_muerto := 0.0
+var _munon: MeshInstance3D = null      ## el cuello cortado (cuando le explota la cabeza)
+var _chorro: GPUParticles3D = null     ## sangre que sale del cuello
+var _anclas: Dictionary = {}           ## hueso -> BoneAttachment3D para las manchas
+var _manchas_propias: Array = []
 
 
 func configurar(id: int, nombre: String, personaje: String, local: bool) -> void:
@@ -93,7 +98,7 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 
 ## Texto del papelito de la frente. Vacío = sin papelito.
 func set_cartel(texto: String, color: Color = Color(0.12, 0.1, 0.35)) -> void:
-	_papel.visible = texto != "" and not es_local
+	_papel.visible = texto != "" and not es_local and not explotado
 	_lbl_numero.text = texto
 	_lbl_numero.modulate = color
 
@@ -192,7 +197,7 @@ func soltar_papel() -> void:
 		_t_papel = 0.0
 
 
-# --- Perder: se hincha y explota -----------------------------------------------
+# --- Perder: se le hincha la cabeza, explota y el cuerpo cae sobre la mesa -------
 
 func explotar() -> void:
 	if explotado or _inflando >= 0.0 or _modelo == null:
@@ -202,49 +207,111 @@ func explotar() -> void:
 	Sonidos.tocar("inflar", -2.0)
 
 
-## Vuelve a aparecer entero (al terminar la ronda).
+## Vuelve a estar entero (ronda nueva o lobby).
 func revivir() -> void:
 	_inflando = -1.0
 	explotado = false
+	_t_muerto = 0.0
 	_lbl_nombre.visible = not es_local
-	if _modelo:
-		_modelo.visible = true
-		_modelo.scale = Vector3.ONE * _escala_base
-		_modelo.rotation = Vector3(0, PI, 0)
+	if _mod:
+		_mod.escala_cabeza = Vector3.ONE
+		_mod.sin_cabeza = false
+		_mod.desplome = 0.0
+	if _munon:
+		_munon.visible = false
+	if _chorro:
+		_chorro.emitting = false
+	for m in _manchas_propias:
+		if is_instance_valid(m):
+			m.queue_free()
+	_manchas_propias.clear()
 	_anotador.visible = true
 
 
 func _inflar(delta: float) -> void:
-	if _inflando < 0.0:
+	if explotado and _mod:
+		# Muerto: el cuerpo cae sobre la mesa (con un rebotecito) y queda ahí.
+		_t_muerto += delta
+		var t := clampf(_t_muerto / 0.55, 0.0, 1.0)
+		var caida := t * t
+		if t >= 1.0:
+			caida = 1.0 + sin(minf(_t_muerto - 0.55, 0.3) / 0.3 * PI) * 0.06
+		_mod.desplome = caida
+		_mano_r = _mano_r.lerp(Vector3(0.26, MESA_Y, _z_mano - 0.14), 0.1)
+		_mano_l = _mano_l.lerp(Vector3(-0.26, MESA_Y, _z_mano - 0.14), 0.1)
+		return
+	if _inflando < 0.0 or _mod == null:
 		return
 	_inflando += delta
 	var t := clampf(_inflando / INFLADO_SEG, 0.0, 1.0)
-	var hinchado := 1.0 + t * t * 0.75
-	var temblor := t * t * 0.06
-	var ondula := sin(_inflando * (10.0 + t * 30.0))
-	_modelo.scale = _escala_base * Vector3(hinchado * (1.0 + ondula * 0.04), hinchado * (1.0 - ondula * 0.03), hinchado * (1.0 + ondula * 0.04))
-	_modelo.rotation = Vector3(randf_range(-temblor, temblor), PI + randf_range(-temblor, temblor), randf_range(-temblor, temblor))
+	var hinchado := 1.0 + t * t * 1.4
+	var ondula := sin(_inflando * (10.0 + t * 34.0))
+	_mod.escala_cabeza = hinchado * Vector3(1.0 + ondula * 0.06 * t, 1.0 - ondula * 0.05 * t, 1.0 + ondula * 0.06 * t)
 	_expresion = "eyes_wide"
 	_expresion_t = 1.0
 	_boca_obj = 0.6 + ondula * 0.3
 	if _inflando >= INFLADO_SEG:
-		_inflando = -1.0
-		explotado = true
-		_modelo.visible = false
-		_lbl_nombre.visible = false
-		_hoja.visible = false
-		var centro := global_transform * Vector3(0, 1.0, -0.05)
-		var frente := -global_basis.z
-		var otros: Array = []
-		var mesa = Juego.mesa
-		var sangre: Node3D = mesa.contenedor_sangre() if mesa else get_parent()
-		if mesa:
-			for p in mesa.personajes.values():
-				if p != self and p.visible and not p.explotado:
-					otros.append(p)
-		var color: Color = Catalogo.datos(clave).get("color", Color(0.8, 0.6, 0.5))
-		Gore.explotar(sangre, centro, frente, color, otros)
-		Sonidos.tocar("explosion", 2.0)
+		_reventar()
+
+
+func _reventar() -> void:
+	_inflando = -1.0
+	explotado = true
+	_t_muerto = 0.0
+	_mod.sin_cabeza = true
+	_mod.escala_cabeza = Vector3.ONE
+	_papel.visible = false
+	_lbl_nombre.visible = false
+	_hoja.visible = false
+	_boca_obj = 0.0
+	var cabeza := posicion_ojos()
+	var frente := -global_basis.z
+	var mesa = Juego.mesa
+	var sangre: Node3D = mesa.contenedor_sangre() if mesa else get_parent()
+	var color: Color = Catalogo.datos(clave).get("color", Color(0.8, 0.6, 0.5))
+	Gore.explotar(sangre, cabeza, frente, color)
+	# Muñón y chorro que sale del cuello unos segundos
+	if _munon:
+		_munon.visible = true
+	if _chorro:
+		_chorro.restart()
+		_chorro.emitting = true
+		get_tree().create_timer(4.0).timeout.connect(func():
+			if is_instance_valid(_chorro):
+				_chorro.emitting = false)
+	# A los de al lado los salpica (la sangre se les va con el tiempo) y les mancha la cámara
+	if mesa:
+		for p in mesa.personajes.values():
+			if p == self or p.explotado:
+				continue
+			var dist: float = p.global_position.distance_to(global_position)
+			p.manchar(cabeza, clampf(1.6 - dist * 0.35, 0.35, 1.0))
+	Sonidos.tocar("explosion", 2.0)
+
+
+## Le salta sangre desde "origen": manchas que siguen su cabeza y pecho y se van solas.
+## Si es el jugador local, también se le ensucia la cámara un ratito.
+func manchar(origen: Vector3, fuerza: float) -> void:
+	if _skeleton == null:
+		return
+	for hueso in ["head", "chest"]:
+		var att: BoneAttachment3D = _anclas.get(hueso)
+		if att == null:
+			att = BoneAttachment3D.new()
+			att.bone_name = hueso
+			_skeleton.add_child(att)
+			_anclas[hueso] = att
+		for i in (3 if hueso == "chest" else 2):
+			var d := Gore.mancha_personaje(origen, att.global_position + Vector3(randf_range(-0.12, 0.12), randf_range(-0.1, 0.12), randf_range(-0.1, 0.1)), fuerza)
+			att.add_child(d)
+			d.global_transform = d.get_meta("destino")
+			_manchas_propias.append(d)
+			var tw := d.create_tween()
+			tw.tween_interval(randf_range(6.0, 9.0))
+			tw.tween_property(d, "modulate:a", 0.0, 6.0)
+			tw.tween_callback(d.queue_free)
+	if es_local and Juego.mesa:
+		Juego.mesa.salpicar_camara(fuerza)
 
 
 # --- Voz y cara ------------------------------------------------------------
@@ -282,8 +349,8 @@ func _process(delta: float) -> void:
 	_gestos(delta)
 	_papel_en_mano(delta)
 	if _mod:
-		_mod.yaw = _mirada.x
-		_mod.pitch = _mirada.y
+		_mod.yaw = 0.0 if explotado else _mirada.x
+		_mod.pitch = 0.0 if explotado else _mirada.y
 		_mod.mano_r = _mano_r
 		_mod.mano_l = _mano_l
 		_mod.codo_r = _codo_r
@@ -310,11 +377,12 @@ func _cara(delta: float) -> void:
 ## Manos quietas sobre la mesa, bien abiertas. Solo la derecha se mueve para agarrar la hoja.
 func _gestos(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 6.0)
-	if _estado_papel == "":
-		_mano_r = _mano_r.lerp(_mano_mesa(1.0), k)
-		_codo_r = _codo_r.lerp(_codo_mesa(1.0), k)
-	_mano_l = _mano_mesa(-1.0)
-	_codo_l = _codo_mesa(-1.0)
+	if not explotado:
+		if _estado_papel == "":
+			_mano_r = _mano_r.lerp(_mano_mesa(1.0), k)
+			_codo_r = _codo_r.lerp(_codo_mesa(1.0), k)
+		_mano_l = _mano_mesa(-1.0)
+		_codo_l = _codo_mesa(-1.0)
 	if _mod:
 		var sostiene := _estado_papel in ["leyendo", "mostrando"]
 		var con_pinza := sostiene and not _mod.pose_pinza.is_empty()
@@ -441,6 +509,18 @@ func _cargar_modelo() -> void:
 		_papel.rotation = Vector3(float(d["papel_giro"]), 0.0, 0.05)
 		_voz.reparent(_cabeza_att, false)
 		_voz.position = Vector3(0, 0.05, 0.1)
+		var cuello := BoneAttachment3D.new()
+		cuello.bone_name = "neck"
+		_skeleton.add_child(cuello)
+		_munon = Gore.munon()
+		_munon.visible = false
+		cuello.add_child(_munon)
+		_chorro = Gore.chorro()
+		cuello.add_child(_chorro)
+		_anclas.clear()
+		_manchas_propias.clear()
+		for m in _modelo.find_children("*", "MeshInstance3D", true, false):
+			m.layers = Gore.CAPA_PERSONAJES
 	_silla.position.y = float(d["alto"]) - 0.2
 	_ojos_local = to_local(posicion_ojos()) if is_inside_tree() else Vector3(0, 1.25, -0.05)
 	_anotador.position = Vector3(0.0, 0.779, _z_mano - 0.07)

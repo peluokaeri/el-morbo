@@ -11,63 +11,132 @@ static var _manchas: Array[Texture2D] = []
 static var _orm: Texture2D = null
 
 
-## centro: dónde explota (más o menos el pecho). frente: hacia dónde mira el que explota.
-## color_piel: el color del personaje, para algunos pedazos.
-static func explotar(contenedor: Node3D, centro: Vector3, frente: Vector3, color_piel: Color, otros: Array) -> void:
+## Capa de render de los personajes: las manchas del lugar no los tocan (no los seguirían),
+## a ellos se les ponen manchas propias pegadas a la cabeza y al pecho.
+const CAPA_PERSONAJES := 2
+
+
+## Explota una cabeza en "centro". frente: hacia dónde miraba. color_piel: para los pedazos.
+static func explotar(contenedor: Node3D, centro: Vector3, frente: Vector3, color_piel: Color) -> void:
 	_texturas()
-	# Gotas
-	var gotas := _particulas(600, 0.035, Color(0.6, 0.0, 0.02), 2.5, 7.0, 900.0)
+	var gotas := _particulas(520, 0.032, Color(0.6, 0.0, 0.02), 2.5, 6.5, 900.0)
 	contenedor.add_child(gotas)
 	gotas.global_position = centro
 	gotas.emitting = true
-	# Pedazos (quedan tirados hasta que termina la ronda)
-	var trozos := _particulas(60, 0.1, Color.WHITE, 1.5, 4.5, 900.0, true, color_piel)
+	var trozos := _particulas(34, 0.07, Color.WHITE, 1.5, 4.0, 900.0, true, color_piel)
 	contenedor.add_child(trozos)
 	trozos.global_position = centro
 	trozos.emitting = true
-	# Charco y salpicaduras en el piso alrededor de la silla
+	# Charco abajo de la silla y salpicaduras por el piso
 	var piso := Vector3(centro.x, 0.0, centro.z)
-	_mancha(contenedor, piso, Vector3.UP, 2.6, 0.0)
-	for i in 16:
+	_mancha(contenedor, piso - frente * 0.1, Vector3.UP, 1.8, 0.0)
+	for i in 14:
 		var ang := randf() * TAU
 		var r := randf_range(0.5, 2.6)
-		_mancha(contenedor, piso + Vector3(cos(ang) * r, 0, sin(ang) * r), Vector3.UP, randf_range(0.6, 1.6), 0.0)
-	# Sobre la mesa, hacia adelante
+		_mancha(contenedor, piso + Vector3(cos(ang) * r, 0, sin(ang) * r), Vector3.UP, randf_range(0.5, 1.4), 0.0)
+	# Sobre la mesa, hacia adelante (ahí cae el cuerpo)
 	var mesa_y := Bodegon.ALTO_MESA + 0.03
 	for i in 10:
 		var p := centro + frente * randf_range(0.3, 1.5) + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
-		var plano := Vector2(p.x, p.z)
-		if plano.length() < Bodegon.RADIO_MESA:
+		if Vector2(p.x, p.z).length() < Bodegon.RADIO_MESA:
 			_mancha(contenedor, Vector3(p.x, mesa_y, p.z), Vector3.UP, randf_range(0.5, 1.0), 0.0)
-	# A los demás les salpica de frente (la mancha se proyecta desde el que explotó)
-	for o in otros:
-		var destino: Vector3 = o.global_position + Vector3(0, 1.08, 0)
-		var dir: Vector3 = (destino - centro)
-		dir.y = 0.0
-		if dir.length() < 0.01:
-			continue
-		dir = dir.normalized()
-		for i in 5:
-			var p2 := destino + Vector3(randf_range(-0.2, 0.2), randf_range(-0.18, 0.3), randf_range(-0.2, 0.2))
-			_mancha(contenedor, p2 - dir * 0.3, -dir, randf_range(0.4, 0.65), 0.5)
+
+
+## Mancha para un personaje: se proyecta desde "origen" hacia "punto". La posición final
+## queda en la meta "destino" (hay que ponerla después de agregarla a su hueso).
+static func mancha_personaje(origen: Vector3, punto: Vector3, fuerza: float) -> Decal:
+	_texturas()
+	var dir := punto - origen
+	dir.y *= 0.3
+	dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	var d := _decal(randf_range(0.3, 0.5) * (0.6 + fuerza * 0.5), 0.45)
+	d.cull_mask = CAPA_PERSONAJES
+	d.modulate.a = clampf(0.6 + fuerza * 0.4, 0.0, 1.0)
+	d.set_meta("destino", _orientar(punto - dir * 0.2, -dir, d.size.y))
+	return d
+
+
+## El cuello cortado: un disco de carne roja.
+static func munon() -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var esfera := SphereMesh.new()
+	esfera.radius = 0.075
+	esfera.height = 0.07
+	m.mesh = esfera
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.5, 0.02, 0.03)
+	mat.roughness = 0.2
+	m.material_override = mat
+	m.position = Vector3(0, 0.07, 0)
+	m.layers = CAPA_PERSONAJES
+	return m
+
+
+## Chorro de sangre que sale del cuello (apunta a +Y del hueso).
+static func chorro() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 220
+	p.lifetime = 1.4
+	p.emitting = false
+	p.visibility_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+	p.position = Vector3(0, 0.08, 0)
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 22.0
+	pm.initial_velocity_min = 1.8
+	pm.initial_velocity_max = 3.4
+	pm.gravity = Vector3(0, -9.8, 0)
+	pm.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
+	pm.scale_min = 0.6
+	pm.scale_max = 1.4
+	pm.color = Color(0.6, 0.0, 0.02)
+	p.process_material = pm
+	var esfera := SphereMesh.new()
+	esfera.radius = 0.014
+	esfera.height = 0.028
+	esfera.radial_segments = 6
+	esfera.rings = 3
+	p.draw_pass_1 = esfera
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.2
+	p.material_override = mat
+	return p
 
 
 ## Una mancha que se proyecta en la dirección -normal (piso: normal = arriba).
 static func _mancha(contenedor: Node3D, pos: Vector3, normal: Vector3, tam: float, profundidad: float) -> void:
+	var d := _decal(tam, maxf(profundidad, 0.25))
+	d.cull_mask = 1   # solo el lugar (los personajes están en otra capa)
+	d.modulate = Color(1, 1, 1, randf_range(0.85, 1.0))
+	contenedor.add_child(d)
+	d.global_transform = _orientar(pos, normal, d.size.y)
+
+
+static func _decal(tam: float, profundidad: float) -> Decal:
 	var d := Decal.new()
 	d.texture_albedo = _manchas[randi() % _manchas.size()]
-	d.modulate = Color(1, 1, 1, randf_range(0.85, 1.0))
-	d.size = Vector3(tam, maxf(profundidad, 0.25), tam)
+	d.texture_orm = _brillo()
+	d.size = Vector3(tam, profundidad, tam)
 	d.upper_fade = 0.1
 	d.lower_fade = 0.1
 	d.albedo_mix = 1.0
-	d.texture_orm = _brillo()
-	contenedor.add_child(d)
+	return d
+
+
+## Transform de un Decal que se proyecta en la dirección -normal sobre "pos".
+static func _orientar(pos: Vector3, normal: Vector3, profundidad: float) -> Transform3D:
 	var arriba := normal.normalized()
 	var lateral := arriba.cross(Vector3.FORWARD if absf(arriba.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
 	var adelante := lateral.cross(arriba)
 	var b := Basis(lateral, arriba, adelante) * Basis(Vector3.UP, randf() * TAU)
-	d.global_transform = Transform3D(b, pos + arriba * (d.size.y * 0.4))
+	return Transform3D(b, pos + arriba * (profundidad * 0.4))
+
+
+## Textura de una mancha (para la cámara ensuciada).
+static func textura_mancha() -> Texture2D:
+	_texturas()
+	return _manchas[randi() % _manchas.size()]
 
 
 static func _particulas(cantidad: int, tam: float, color: Color, vmin: float, vmax: float,
