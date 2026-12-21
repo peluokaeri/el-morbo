@@ -1,0 +1,97 @@
+extends Node
+## Juego: el sistema compartido por todos los minijuegos.
+## Lleva los puntajes acumulados, el número de ronda y arranca/cierra minijuegos.
+## Para sumar un minijuego nuevo: crear un script que extienda Minijuego
+## en res://minijuegos/ y registrarlo en MINIJUEGOS.
+
+signal puntajes_cambiaron
+signal minijuego_empezo(clave: String)
+signal minijuego_termino(puntos: Dictionary)
+
+const MINIJUEGOS := {
+	"numero": {
+		"nombre": "El número en la frente",
+		"script": preload("res://minijuegos/numero_cabeza.gd"),
+	},
+}
+
+var puntajes: Dictionary = {}  ## peer_id -> int (acumulado de la noche)
+var en_minijuego := false
+var ronda := 0
+var mesa: Node = null          ## La Mesa se registra sola al aparecer.
+
+
+func reiniciar() -> void:
+	puntajes = {}
+	ronda = 0
+	en_minijuego = false
+	if mesa:
+		mesa.sacar_minijuego()
+
+
+## Solo el host. opciones depende de cada minijuego.
+func iniciar_minijuego(clave: String, opciones: Dictionary = {}) -> void:
+	if not Red.soy_host() or en_minijuego or not MINIJUEGOS.has(clave):
+		return
+	var datos := {
+		"orden": Red.ids_por_asiento(),
+		"opciones": opciones,
+		"ronda": ronda + 1,
+	}
+	_empezar.rpc(clave, datos)
+
+
+@rpc("authority", "call_local", "reliable")
+func _empezar(clave: String, datos: Dictionary) -> void:
+	if mesa == null:
+		return
+	en_minijuego = true
+	ronda = datos.get("ronda", ronda + 1)
+	var mj: Minijuego = MINIJUEGOS[clave]["script"].new()
+	mj.name = "Minijuego"  # mismo nombre en todas las PCs para que funcionen las RPC
+	mesa.agregar_minijuego(mj)
+	mj.preparar(datos)
+	minijuego_empezo.emit(clave)
+
+
+## Lo llama el minijuego (en el host) cuando termina. puntos: peer_id -> int
+func minijuego_terminado(puntos: Dictionary) -> void:
+	if not Red.soy_host():
+		return
+	for id in puntos:
+		if Red.jugadores.has(id):
+			puntajes[id] = puntajes.get(id, 0) + puntos[id]
+	_terminar.rpc(puntajes, puntos)
+
+
+## El host corta el minijuego sin repartir puntos.
+func cancelar_minijuego() -> void:
+	if Red.soy_host() and en_minijuego:
+		_terminar.rpc(puntajes, {})
+
+
+@rpc("authority", "call_local", "reliable")
+func _terminar(total: Dictionary, puntos: Dictionary) -> void:
+	puntajes = total
+	en_minijuego = false
+	if mesa:
+		mesa.sacar_minijuego()
+	puntajes_cambiaron.emit()
+	minijuego_termino.emit(puntos)
+
+
+func jugador_salio(id: int) -> void:
+	puntajes.erase(id)
+	if en_minijuego and mesa and mesa.minijuego:
+		mesa.minijuego.jugador_salio(id)
+
+
+func sincronizar_a(id: int) -> void:
+	_set_puntajes.rpc_id(id, puntajes, ronda)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _set_puntajes(total: Dictionary, r: int) -> void:
+	puntajes = total
+	ronda = r
+	puntajes_cambiaron.emit()

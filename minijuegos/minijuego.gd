@@ -1,0 +1,174 @@
+class_name Minijuego
+extends Node
+## Base de todos los minijuegos.
+## Trae resuelto: orden de turnos en sentido horario, timer por turno,
+## avisos para todos y el cierre con puntos. El host es la autoridad.
+##
+## Para hacer uno nuevo, extendé esta clase y sobreescribí lo que necesites:
+##   _al_preparar()          -> en todas las PCs, al empezar (armar UI, etc.)
+##   _al_iniciar_servidor()  -> solo en el host, cuando ya todos tienen el nodo
+##   _al_cambiar_turno(id)   -> en todas las PCs
+##   puede_jugar(id)         -> si a ese jugador le toca turno todavía
+##   _al_salir(id)           -> en el host, cuando alguien se desconecta
+
+signal turno_cambio(id: int)
+signal aviso(texto: String)
+
+var mesa: Node = null
+var orden: Array = []          ## peer ids en orden de turno (sentido horario)
+var opciones: Dictionary = {}
+var turno_idx := -1
+var tiempo_turno := 0.0        ## segundos por turno; 0 = sin límite
+var restante := 0.0
+var finalizado := false
+var _tiempo_vencido := false
+
+
+func preparar(datos: Dictionary) -> void:
+	orden = datos.get("orden", [])
+	opciones = datos.get("opciones", {})
+	_al_preparar()
+	if multiplayer.is_server():
+		_al_iniciar_servidor.call_deferred()
+
+
+# --- Para sobreescribir ----------------------------------------------------
+
+func _al_preparar() -> void:
+	pass
+
+
+func _al_iniciar_servidor() -> void:
+	pasar_turno()
+
+
+func _al_cambiar_turno(_id: int) -> void:
+	pass
+
+
+func _al_terminar_tiempo() -> void:
+	avisar("Se le acabó el tiempo a %s." % Red.nombre_de(jugador_de_turno()))
+	pasar_turno()
+
+
+func _al_salir(_id: int) -> void:
+	pass
+
+
+func _sin_jugadores_disponibles() -> void:
+	finalizar({})
+
+
+func puede_jugar(_id: int) -> bool:
+	return true
+
+
+# --- Helpers -------------------------------------------------------------
+
+func yo() -> int:
+	return multiplayer.get_unique_id()
+
+
+func jugador_de_turno() -> int:
+	if turno_idx >= 0 and turno_idx < orden.size():
+		return orden[turno_idx]
+	return 0
+
+
+func es_mi_turno() -> bool:
+	return jugador_de_turno() == yo()
+
+
+## Quién mandó la RPC que se está ejecutando (sirve también si la llamó el host).
+func quien_llama() -> int:
+	var id := multiplayer.get_remote_sender_id()
+	return id if id != 0 else yo()
+
+
+## Solo host: muestra un mensaje a todos.
+func avisar(texto: String) -> void:
+	if multiplayer.is_server():
+		_aviso.rpc(texto)
+
+
+## Solo host: pasa al próximo jugador que pueda jugar (sentido horario).
+func pasar_turno() -> void:
+	if not multiplayer.is_server() or finalizado:
+		return
+	var n := orden.size()
+	for paso in range(1, n + 1):
+		var idx := (turno_idx + paso) % n
+		if puede_jugar(orden[idx]):
+			_set_turno.rpc(idx)
+			return
+	_sin_jugadores_disponibles()
+
+
+## Solo host: cierra el minijuego y reparte puntos (peer_id -> int).
+## demora: segundos para que todos vean el resultado antes de volver a la mesa.
+func finalizar(puntos: Dictionary, demora: float = 0.0) -> void:
+	if not multiplayer.is_server() or finalizado:
+		return
+	finalizado = true
+	_marcar_finalizado.rpc()
+	if demora > 0.0:
+		await get_tree().create_timer(demora).timeout
+	Juego.minijuego_terminado(puntos)
+
+
+## Solo host: lo llama Juego cuando alguien se desconecta.
+func jugador_salio(id: int) -> void:
+	if not orden.has(id):
+		return
+	var era_su_turno := id == jugador_de_turno()
+	_quitar_de_orden.rpc(id)
+	if finalizado:
+		return
+	_al_salir(id)
+	if not finalizado and era_su_turno:
+		pasar_turno()
+
+
+# --- RPC -----------------------------------------------------------------
+
+@rpc("authority", "call_local", "reliable")
+func _set_turno(idx: int) -> void:
+	turno_idx = idx
+	restante = tiempo_turno
+	_tiempo_vencido = false
+	var id := jugador_de_turno()
+	if mesa:
+		mesa.resaltar_turno(id)
+	turno_cambio.emit(id)
+	_al_cambiar_turno(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _aviso(texto: String) -> void:
+	aviso.emit(texto)
+
+
+@rpc("authority", "call_local", "reliable")
+func _quitar_de_orden(id: int) -> void:
+	var idx := orden.find(id)
+	if idx < 0:
+		return
+	orden.remove_at(idx)
+	if idx <= turno_idx:
+		turno_idx -= 1  # así el próximo pasar_turno cae en quien corresponde
+
+
+@rpc("authority", "call_local", "reliable")
+func _marcar_finalizado() -> void:
+	finalizado = true
+	if mesa:
+		mesa.resaltar_turno(0)
+
+
+func _process(delta: float) -> void:
+	if tiempo_turno <= 0.0 or turno_idx < 0 or finalizado:
+		return
+	restante = maxf(restante - delta, 0.0)
+	if restante <= 0.0 and not _tiempo_vencido and multiplayer.is_server():
+		_tiempo_vencido = true
+		_al_terminar_tiempo()
