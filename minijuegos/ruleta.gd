@@ -675,7 +675,11 @@ func _process(delta: float) -> void:
 		var n: Node3D = _en_mano[id]
 		var p = mesa.personaje_de(id)
 		if p and is_instance_valid(n):
-			p.mano_izq_hacia(n.global_position)
+			if n.has_meta("agarre"):
+				var ag: Vector2 = n.get_meta("agarre")
+				p.mano_izq_agarra(n.global_transform, ag.x * ESCALA_ITEM, ag.y * ESCALA_ITEM)
+			else:
+				p.mano_izq_hacia(n.global_position)
 		else:
 			_en_mano.erase(id)
 	# Corazones arriba de la cabeza (siguen al personaje)
@@ -1107,6 +1111,7 @@ func _modelo_item(clave: String) -> Node3D:
 				Geo.caja(n, Vector3(0.004, 0.004, 0.07), Vector3(lado * 0.056, 0.03, 0.035), marco)
 			Geo.caja(n, Vector3(0.012, 0.004, 0.004), Vector3(0, 0.034, 0), marco)
 		"sifon":
+			n.set_meta("agarre", Vector2(0.075, 0.029))
 			var vidrio := Geo.vidrio(Color(0.35, 0.6, 0.85, 0.5))
 			Geo.cilindro(n, 0.028, 0.03, 0.13, Vector3(0, 0.065, 0), vidrio)
 			Geo.cilindro(n, 0.024, 0.024, 0.1, Vector3(0, 0.055, 0), Geo.mat(Color(0.8, 0.9, 1.0, 0.35), 0.1))
@@ -1114,6 +1119,7 @@ func _modelo_item(clave: String) -> Node3D:
 			Geo.cilindro(n, 0.005, 0.005, 0.05, Vector3(0, 0.162, -0.03), metal, Vector3(PI / 2.4, 0, 0))
 			Geo.caja(n, Vector3(0.01, 0.006, 0.05), Vector3(0, 0.18, 0.012), metal, Vector3(-0.3, 0, 0))
 		"fernet":
+			n.set_meta("agarre", Vector2(0.04, 0.028))
 			var vidrio := Geo.vidrio(Color(0.9, 0.95, 1.0, 0.3))
 			Geo.cilindro(n, 0.03, 0.026, 0.09, Vector3(0, 0.045, 0), vidrio)
 			var liq := Geo.cilindro(n, 0.027, 0.024, 0.065, Vector3(0, 0.036, 0), Geo.mat(Color(0.12, 0.05, 0.02), 0.15))

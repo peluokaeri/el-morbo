@@ -119,7 +119,7 @@ Controles:
 - Con cada carga se reparten **2 ítems** a cada uno (máximo 6): son objetos 3D en fila delante de cada jugador. En tu turno mirás uno tuyo (se marca con un aro amarillo y un cartel) y apretás **E**, o usás **1 a 6**. Esposas y mano larga: E en el ítem y después E mirando a alguien (E en el ítem otra vez cancela). Cada ítem tiene su animación, que ven todos (la mano izquierda lo agarra; el reloj se frena mientras dura):
   - Anteojos del abuelo: te los ponés y la próxima bala sale del tambor; vos la ves roja (de verdad) o gris (fogueo), los demás la ven negra.
   - Sifón: le tirás soda al revólver, la próxima bala sale volando y cae en la mesa con su color (todos la ven).
-  - Fernet: te lo tomás, +1 vida.
+  - Fernet: te lo tomás, +1 vida. Los vasos (fernet, cerveza, sifón) se agarran de costado: palma contra el vaso y dedos rodeándolo (`personaje._pose_agarre`).
   - Esposas: vuelan a las muñecas del que mirás (o del que sigue) y pierde su turno.
   - Facón: serruchás el caño, se cae la punta y el próximo tiro saca 2 vidas (el caño queda corto hasta ese tiro).
   - Llamada anónima: suena el teléfono, te llevás el tubo a la oreja y te dicen qué es una bala de más adelante.

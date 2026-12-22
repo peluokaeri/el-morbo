@@ -135,7 +135,9 @@ const ESCALA_REVOLVER_MANO := 1.6
 # Mano izquierda llevando un objeto (ítems de la ruleta)
 var _izq_pos := Vector3.ZERO
 var _izq_t := 0.0
-var _izq_peso := 0.0   ## tiene que coincidir con ruleta.gd ESCALA_REVOLVER
+var _izq_peso := 0.0
+var _izq_radio := -1.0       ## > 0: agarre de costado (vaso)
+var _izq_basis := Basis()
 var _apretar_pos := Vector3.ZERO
 var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
@@ -966,18 +968,8 @@ func _tomar(delta: float) -> void:
 	_nivel_cerveza(nivel)
 	var peso := clampf(t / 0.45, 0.0, 1.0) * clampf((TOMAR_SEG - t) / 0.4, 0.0, 1.0)
 	peso = peso * peso * (3.0 - 2.0 * peso)
-	var dir := Vector3(-0.15, 0.3, -1.0).normalized()
-	var palma := Vector3(-1, 0, 0)
-	palma = (palma - dir * palma.dot(dir)).normalized()
-	var agarre := _vaso.transform * Vector3(0.06, ALTO_VASO * 0.45, 0.075 * _k_mano)
-	_mano_r = _mano_r.lerp(agarre, peso)
-	_codo_r = _codo_r.lerp(Vector3(0.55, 0.75, 0.05), peso)
-	_mod.orient_r = Basis(Basis.from_euler(Vector3(inclina * 1.05, 0, 0)) * Basis(dir.cross(palma), dir, palma))
-	_mod.peso_orient_r = maxf(_mod.peso_orient_r, peso)
-	_mod.dedos_abs_r = maxf(_mod.dedos_abs_r, peso)
-	var objetivo := [[0.55, 0.6, 0.45], [0.55, 0.6, 0.45], [0.6, 0.6, 0.45], [0.65, 0.6, 0.45], [0.3, 0.35, 0.25]]
-	for i in 5:
-		_mod.dedos_r[i] = _a_v3(_mod.dedos_r[i]).lerp(_a_v3(objetivo[i]), peso)
+	var b_vaso := Basis.from_euler(Vector3(inclina * 1.05, 0, 0))
+	_pose_agarre(1, _vaso.transform * Vector3(0, ALTO_VASO * 0.45, 0), b_vaso, 0.037, peso)
 	if t >= TOMAR_SEG:
 		_tomar_t = -1.0
 		_sorbos = _sorbos_despues
@@ -1190,7 +1182,7 @@ func reventar_ya() -> void:
 func posicion_boca() -> Vector3:
 	var o := _ojos_sin_camara()
 	if es_local:
-		return global_transform * (o + Vector3(-0.02, -0.17, -0.36))
+		return global_transform * (o + Vector3(0.02, -0.2, -0.42))
 	return global_transform * (o + Vector3(0.0, -0.13, -0.17))
 
 
@@ -1220,6 +1212,48 @@ func posicion_munecas() -> Vector3:
 func mano_izq_hacia(pos_global: Vector3) -> void:
 	_izq_pos = to_local(pos_global)
 	_izq_t = 0.15
+	_izq_radio = -1.0
+
+
+## La mano izquierda agarra de costado un vaso/botella (base en pos_global, con su orientación).
+func mano_izq_agarra(base_global: Transform3D, alto: float, radio: float) -> void:
+	var b := (global_basis.orthonormalized().inverse() * base_global.basis.orthonormalized())
+	_izq_pos = to_local(base_global.origin) + b * Vector3(0, alto, 0)
+	_izq_basis = b
+	_izq_radio = radio
+	_izq_t = 0.15
+
+
+## Agarre de costado, como se agarra un vaso: la palma contra el costado, los dedos
+## rodeando el frente y el pulgar del lado de atrás. lado 1 = derecha, -1 = izquierda.
+## centro y b en espacio del personaje.
+func _pose_agarre(lado: int, centro: Vector3, b: Basis, radio: float, peso: float) -> void:
+	if _k_mano <= 0.0:
+		_k_mano = _medir_mano()
+	var k := maxf(_k_mano, 0.5)
+	var dir := (b * Vector3(-0.1 * lado, 0.1, -1.0)).normalized()
+	var palma := b * Vector3(-lado, 0, 0)
+	palma = (palma - dir * palma.dot(dir)).normalized()
+	# la palma (entre la muñeca y los nudillos) contra el costado; los nudillos quedan adelante del vaso
+	var muneca := centro + b * Vector3(lado * (radio + 0.02), -0.015, 0) - dir * (0.125 * k)
+	var orient := Basis(dir.cross(palma), dir, palma)
+	var dedos := [[0.75, 0.8, 0.55], [0.8, 0.8, 0.55], [0.85, 0.8, 0.55], [0.9, 0.8, 0.55], [0.45, 0.45, 0.35]]
+	if lado > 0:
+		_mano_r = _mano_r.lerp(muneca, peso)
+		_codo_r = _codo_r.lerp(Vector3(0.55, 0.75, 0.05), peso)
+		_mod.orient_r = orient
+		_mod.peso_orient_r = maxf(_mod.peso_orient_r, peso)
+		_mod.dedos_abs_r = maxf(_mod.dedos_abs_r, peso)
+		for i in 5:
+			_mod.dedos_r[i] = _a_v3(_mod.dedos_r[i]).lerp(_a_v3(dedos[i]), peso)
+	else:
+		_mano_l = _mano_l.lerp(muneca, peso)
+		_codo_l = _codo_l.lerp(Vector3(-0.55, 0.75, 0.05), peso)
+		_mod.orient_l = orient
+		_mod.peso_orient_l = maxf(_mod.peso_orient_l, peso)
+		_mod.dedos_abs_l = maxf(_mod.dedos_abs_l, peso)
+		for i in 5:
+			_mod.dedos_l[i] = _a_v3(_mod.dedos_l[i]).lerp(_a_v3(dedos[i]), peso)
 
 
 func _mano_izq(delta: float) -> void:
@@ -1230,6 +1264,9 @@ func _mano_izq(delta: float) -> void:
 	if _izq_peso <= 0.0:
 		return
 	var peso := _izq_peso * _izq_peso * (3.0 - 2.0 * _izq_peso)
+	if _izq_radio > 0.0:
+		_pose_agarre(-1, _izq_pos, _izq_basis, _izq_radio, peso)
+		return
 	# en primera persona la mano queda abajo del objeto para no tapar la pantalla
 	_mano_l = _mano_l.lerp(_izq_pos + (Vector3(-0.02, -0.09, 0.02) if es_local else Vector3(0.0, 0.03, 0.08)), peso)
 	_codo_l = _codo_l.lerp(Vector3(-0.5, 0.8, 0.05), peso)
