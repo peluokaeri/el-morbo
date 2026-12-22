@@ -67,6 +67,11 @@ func puede_jugar(_id: int) -> bool:
 
 
 ## ¿Ahora se puede pasar el turno con el botón? (por ejemplo, no en la última chance)
+## Los eventos random no arrancan mientras esto dé true (por ejemplo, durante una votación).
+func bloquea_eventos() -> bool:
+	return finalizado
+
+
 func boton_habilitado() -> bool:
 	return usa_boton and not finalizado and not _boton_apretado and es_mi_turno()
 

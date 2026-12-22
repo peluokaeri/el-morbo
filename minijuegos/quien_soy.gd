@@ -353,6 +353,8 @@ func _resultado(id: int, texto: String, ok: bool, quedan: int) -> void:
 	var p = mesa.personaje_de(id)
 	if ok and not acertaron.has(id):
 		acertaron.append(id)
+		if multiplayer.is_server() and mesa.premios:
+			mesa.premios.gano(id)   # el bartender le lleva cerveza y maníes
 	if p:
 		if texto != "":
 			p.mostrar_resultado_texto(texto, ok)

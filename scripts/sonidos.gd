@@ -26,6 +26,14 @@ func _ready() -> void:
 	_sonidos["inflar"] = _inflar(2.4)
 	_sonidos["explosion"] = _explosion(1.6)
 	_sonidos["risa"] = _risa(7)
+	_sonidos["mani_tiro"] = _soplido(0.12, 2400.0)
+	_sonidos["mani_pega"] = _boing()
+	_sonidos["mani_cae"] = _notas([[2600.0, 0.02], [2200.0, 0.02]], 0.18)
+	_sonidos["sorbo"] = _tragos(3)
+	_sonidos["vaso"] = _notas([[2900.0, 0.05], [3500.0, 0.25]], 0.18)
+	_sonidos["palanca"] = _bocina(70.0, 0.12)
+	_sonidos["jackpot"] = _notas([[784.0, 0.07], [1046.0, 0.07], [1318.0, 0.07], [1568.0, 0.07], [2093.0, 0.45]], 0.42)
+	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
 
 func tocar(nombre: String, volumen_db: float = 0.0) -> void:
@@ -37,6 +45,70 @@ func tocar(nombre: String, volumen_db: float = 0.0) -> void:
 			p.volume_db = volumen_db
 			p.play()
 			return
+
+
+## Igual que tocar() pero sale de un punto de la escena (se escucha de dónde viene).
+func tocar_en(nombre: String, donde: Vector3, volumen_db: float = 0.0) -> void:
+	if not _sonidos.has(nombre):
+		return
+	var arbol := get_tree()
+	if arbol == null or arbol.current_scene == null:
+		tocar(nombre, volumen_db)
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.bus = "Efectos"
+	p.stream = _sonidos[nombre]
+	p.volume_db = volumen_db
+	p.unit_size = 3.0
+	arbol.current_scene.add_child(p)
+	p.global_position = donde
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
+## Soplido corto (ruido filtrado): un maní que sale volando.
+func _soplido(dur: float, f: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var filtrado := 0.0
+	var k := clampf(f / MEZCLA, 0.02, 0.9)
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		filtrado = lerpf(filtrado, randf() * 2.0 - 1.0, k)
+		var env := sin(PI * t / dur)
+		_agregar(datos, filtrado * env * 0.35)
+	return _wav(datos)
+
+
+## "Toc" + resorte: cuando un maní te pega.
+func _boing() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	var dur := 0.38
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var toc := (randf() * 2.0 - 1.0) * exp(-t * 90.0) * 0.6
+		var f := 260.0 + 140.0 * sin(t * 38.0) * exp(-t * 5.0) + 120.0 * t
+		fase += f / MEZCLA
+		var v := sin(TAU * fase) * exp(-t * 7.0) * minf(t * 80.0, 1.0)
+		_agregar(datos, toc + v * 0.4)
+	return _wav(datos)
+
+
+## Tragos de cerveza: "glup glup".
+func _tragos(n: int) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	for g in n:
+		var dur := 0.16
+		for i in int(dur * MEZCLA):
+			var t := float(i) / MEZCLA
+			var f := 140.0 + 260.0 * t / dur
+			fase += f / MEZCLA
+			var env := sin(PI * t / dur)
+			_agregar(datos, (sin(TAU * fase) * 0.5 + (randf() - 0.5) * 0.08) * env * 0.5)
+		for i in int(0.12 * MEZCLA):
+			_agregar(datos, 0.0)
+	return _wav(datos)
 
 
 ## Secuencia de notas tipo campanita: [[frecuencia, duración], ...]

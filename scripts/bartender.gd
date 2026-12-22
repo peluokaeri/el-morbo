@@ -1,7 +1,11 @@
 extends Node3D
 ## Crazy Music, el bartender: atrás del mostrador lava vasos, sirve tragos, camina y mira a la mesa.
 ## Cuando a alguien le explota la cabeza se caga de risa mirándolo y después se pone a hacer otra cosa.
-## Es decorado: cada PC lo anima por su cuenta (no se sincroniza).
+## Lo que hace solo es decorado (cada PC lo anima por su cuenta). Cuando alguien gana, el host
+## le pide una entrega (entregar): prepara el trago, lo lleva hasta la mesa y vuelve, con el mismo
+## recorrido y tiempos en todas las PCs, así todos lo ven igual.
+
+signal entrega_terminada
 
 const ESCENA := "res://personajes/crazy_music.glb"
 const ESCALA := 1.65
@@ -10,6 +14,12 @@ const PROPS := {
 	"limpiar_vaso": ["prop_vaso", "prop_trapo"],
 	"servir_trago": ["prop_coctelera"],
 }
+
+const VEL_ENTREGA := 1.3        ## m/s caminando con el trago
+const PREPARAR_SEG := 2.8        ## va hasta la punta del mostrador y prepara
+const DEJAR_SEG := 1.3           ## lo apoya en la mesa
+const RADIO_VUELTA := 2.15       ## camina alrededor de la mesa a esta distancia del centro
+const X_SALIDA := 1.45           ## por dónde sale de atrás del mostrador
 
 var x_min := -2.5
 var x_max := -0.2
@@ -30,6 +40,14 @@ var _mirada := Vector2.ZERO
 var _t_mirar := 0.0
 var _parpadeo := 0.0
 var _prox_parpadeo := 2.0
+
+# Entrega
+var _ruta: PackedVector3Array = PackedVector3Array()
+var _ruta_i := 0
+var _al_llegar: Callable
+var _destino := Vector3.ZERO
+var _z_casa := 0.0
+var _desde_prep := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -57,7 +75,49 @@ func _ready() -> void:
 		_mod = MiradaModifier.new()
 		_mod.usar_ik = false
 		_skel.add_child(_mod)
+	_z_casa = position.z
 	_cambiar("idle")
+
+
+func sirviendo() -> bool:
+	return _estado in ["preparar", "ir", "dejar", "volver"]
+
+
+## Le lleva el trago al que está en `destino` (posición del vaso en la mesa, base del personaje).
+## al_llegar se llama cuando lo apoya. Tiempos fijos: todos lo ven igual.
+func entregar(destino: Transform3D, al_llegar: Callable) -> void:
+	if _modelo == null:
+		al_llegar.call()
+		get_tree().create_timer(0.1).timeout.connect(func(): entrega_terminada.emit())
+		return
+	_al_llegar = al_llegar
+	_destino = destino.origin
+	var parado := destino.origin + destino.basis.x * 0.34 + destino.basis.z * 0.38
+	parado.y = 0.0
+	var padre := get_parent() as Node3D
+	var a_local := padre.global_transform.affine_inverse() if padre else Transform3D()
+	parado = a_local * parado
+	var salida := Vector3(X_SALIDA, 0, _z_casa)
+	var frente := Vector3(X_SALIDA, 0, _z_casa + 1.35)
+	_ruta = PackedVector3Array([salida, frente])
+	var a0 := atan2(frente.x, frente.z)
+	var a1 := atan2(parado.x, parado.z)
+	var da := wrapf(a1 - a0, -PI, PI)
+	var pasos := maxi(int(absf(da) / 0.25), 1)
+	for i in range(0, pasos + 1):
+		var a := a0 + da * float(i) / float(pasos)
+		_ruta.append(Vector3(sin(a), 0, cos(a)) * RADIO_VUELTA)
+	_ruta.append(parado)
+	_desde_prep = position
+	_cambiar("preparar")
+
+
+func cancelar_entrega() -> void:
+	if sirviendo():
+		_al_llegar = Callable()
+		_ruta = PackedVector3Array()
+		position = Vector3(clampf(position.x, x_min, x_max), 0, _z_casa)
+		_cambiar("idle")
 
 
 func _cambiar(estado: String) -> void:
@@ -90,11 +150,29 @@ func _cambiar(estado: String) -> void:
 			anim = "hablar_cabeceo"
 			_dur = randf_range(2.0, 3.5)
 			_elegir_a_quien_mirar()
+		"preparar":
+			anim = "servir_trago"
+			_dur = PREPARAR_SEG
+			_mirar_a = Vector3.INF
+		"ir", "volver":
+			anim = "caminar"
+			_dur = 999.0
+			_ruta_i = 0
+			_mirar_a = Vector3.INF
+		"dejar":
+			anim = "servir_trago"
+			_dur = DEJAR_SEG
+			_mirar_a = _destino + Vector3(0, 0.3, 0)
+			_t_mirar = 99.0
 	for p in _props.values():
 		p.visible = false
 	for nombre in PROPS.get(anim, []):
 		if _props.has(nombre):
 			_props[nombre].visible = true
+	if estado in ["ir", "dejar"] and _props.has("prop_vaso"):
+		_props["prop_vaso"].visible = true
+		if _props.has("prop_coctelera"):
+			_props["prop_coctelera"].visible = false
 	if _anim and _anim.has_animation(anim):
 		_anim.play(anim, 0.3)
 		_anim.speed_scale = 1.8 if estado == "reir" else 1.0
@@ -105,6 +183,31 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	match _estado:
+		"preparar":
+			# Primero va caminando hasta la punta del mostrador, después prepara.
+			var k := clampf(_t / 1.0, 0.0, 1.0)
+			var obj := Vector3(X_SALIDA - 0.5, 0, _z_casa)
+			position = _desde_prep.lerp(obj, k * k * (3.0 - 2.0 * k))
+			var dx := obj.x - _desde_prep.x
+			var giro := (signf(dx) * PI / 2.0) if k < 1.0 and absf(dx) > 0.05 else 0.0
+			_modelo.rotation.y = lerp_angle(_modelo.rotation.y, giro, 1.0 - exp(-delta * 8.0))
+			if _t >= _dur:
+				_cambiar("ir")
+		"ir", "volver":
+			_seguir_ruta(delta)
+		"dejar":
+			var d := _destino - global_position
+			_modelo.rotation.y = lerp_angle(_modelo.rotation.y, atan2(d.x, d.z) - global_rotation.y, 1.0 - exp(-delta * 8.0))
+			if _t >= _dur * 0.55 and _al_llegar.is_valid():
+				var f := _al_llegar
+				_al_llegar = Callable()
+				if _props.has("prop_vaso"):
+					_props["prop_vaso"].visible = false
+				Sonidos.tocar_en("vaso", _destino, -4.0)
+				f.call()
+			if _t >= _dur:
+				_ruta.reverse()
+				_cambiar("volver")
 		"caminar":
 			var dx := _x_obj - position.x
 			var paso := signf(dx) * VEL_CAMINAR * delta
@@ -121,6 +224,29 @@ func _process(delta: float) -> void:
 				_cambiar(_siguiente())
 	_mirar(delta)
 	_cara(delta)
+
+
+func _seguir_ruta(delta: float) -> void:
+	if _ruta_i >= _ruta.size():
+		if _estado == "ir":
+			_cambiar("dejar")
+		else:
+			position = Vector3(X_SALIDA - 0.5, 0, _z_casa)
+			_ruta = PackedVector3Array()
+			_cambiar("idle")
+			entrega_terminada.emit()
+		return
+	var obj := _ruta[_ruta_i]
+	var d := obj - position
+	d.y = 0.0
+	var paso := VEL_ENTREGA * delta
+	if d.length() <= paso:
+		position = obj
+		_ruta_i += 1
+	else:
+		position += d.normalized() * paso
+	if d.length() > 0.01:
+		_modelo.rotation.y = lerp_angle(_modelo.rotation.y, atan2(d.x, d.z), 1.0 - exp(-delta * 10.0))
 
 
 func _siguiente() -> String:
@@ -188,6 +314,9 @@ func _forma(nombre: String, valor: float) -> void:
 
 ## Alguien explotó: lo mira, se ríe y después sigue con lo suyo.
 func reaccionar_explosion(donde: Vector3) -> void:
+	if sirviendo():
+		get_tree().create_timer(0.5).timeout.connect(func(): Sonidos.tocar("risa", -4.0))
+		return
 	_mirar_a = donde + Vector3(0, 0.9, 0)
 	_t_mirar = 99.0
 	_cambiar("reir")

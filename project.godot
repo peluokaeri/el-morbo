@@ -15,7 +15,7 @@ config/description="Party game de minijuegos en un bodegón."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
-config/version="0.10.4"
+config/version="0.10.5"
 
 [autoload]
 

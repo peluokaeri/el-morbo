@@ -26,6 +26,9 @@ var _cartel_rol: PanelContainer   ## impostor: tu papel, en el medio de la panta
 var _rol_tw: Tween
 var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
 var boton: Node3D = null         ## botón rojo de turno (sobre la mesa)
+var premios: Node = null         ## cerveza y maníes del ganador (scripts/premios.gd)
+var eventos: Node = null         ## eventos random con jackpot (scripts/eventos.gd)
+var _sacudon := 0.0              ## sacudón de cámara (te pegó un maní)
 var _turno_panel: PanelContainer ## "TE TOCA 0:45" arriba al medio
 
 var _camara: Camera3D
@@ -56,6 +59,14 @@ func _ready() -> void:
 	boton = BotonTurno.new()
 	boton.name = "BotonTurno"
 	add_child(boton)
+	premios = preload("res://scripts/premios.gd").new()
+	premios.name = "Premios"
+	premios.mesa = self
+	add_child(premios)
+	eventos = preload("res://scripts/eventos.gd").new()
+	eventos.name = "Eventos"
+	eventos.mesa = self
+	add_child(eventos)
 	_camara = Camera3D.new()
 	_camara.fov = FOV_NORMAL
 	_camara.near = 0.03
@@ -87,6 +98,8 @@ func _aplicar_fase() -> void:
 			add_child(lobby)
 		lobby.activar()
 		limpiar_sangre()
+		premios.limpiar()
+		eventos.limpiar()
 		for p in personajes.values():
 			p.visible = false
 		if mesa_central:
@@ -120,6 +133,8 @@ func _exit_tree() -> void:
 func agregar_minijuego(mj: Minijuego) -> void:
 	sacar_minijuego()
 	limpiar_sangre()
+	premios.limpiar()
+	eventos.limpiar()
 	minijuego = mj
 	mj.mesa = self
 	add_child(mj)
@@ -336,8 +351,22 @@ func _actualizar_jugadores() -> void:
 func _aplicar_camara() -> void:
 	if espectador:
 		return
-	# Yaw y pitch absolutos, sin roll: el horizonte siempre queda derecho.
-	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0)), _ojos)
+	# Yaw y pitch absolutos, sin roll: el horizonte siempre queda derecho (salvo en pedo).
+	var extra := Vector3.ZERO
+	var yo = personaje_de(Red.mi_id())
+	var t := Time.get_ticks_msec() / 1000.0
+	var w: float = yo.nivel_pedo() if yo != null and yo.has_method("nivel_pedo") else 0.0
+	if w > 0.0:
+		extra += Vector3(0.05 * sin(t * 0.8 + 1.0), 0.07 * sin(t * 1.1), 0.09 * sin(t * 0.7)) * w
+	if _sacudon > 0.0:
+		var k := _sacudon * _sacudon
+		extra += Vector3(sin(t * 61.0) * 0.03, sin(t * 47.0) * 0.04, sin(t * 53.0) * 0.03) * k
+	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra), _ojos)
+
+
+## Sacudón corto de cámara (0 a 1).
+func sacudir_camara(fuerza: float) -> void:
+	_sacudon = maxf(_sacudon, clampf(fuerza, 0.0, 1.0))
 
 
 const FOV_NORMAL := 72.0
@@ -353,6 +382,9 @@ func _process(delta: float) -> void:
 		var mi_turno: bool = boton.dueno == Red.mi_id() and minijuego != null and minijuego.boton_habilitado()
 		boton.mostrar_prompt(mi_turno and mirando_boton())
 	var yo = personaje_de(Red.mi_id())
+	if _sacudon > 0.0 or (yo != null and yo.has_method("nivel_pedo") and yo.nivel_pedo() > 0.0):
+		_sacudon = maxf(_sacudon - delta * 2.2, 0.0)
+		_aplicar_camara()
 	if yo != null:
 		yo.set_mirada(_yaw, PITCH_BASE + _pitch)
 		yo.set_boca(Micro.nivel_boca())
@@ -367,7 +399,10 @@ func recibir_estado(id: int, yaw: float, pitch: float, boca: float) -> void:
 	var p = personaje_de(id)
 	if p != null:
 		p.set_mirada(yaw, pitch)
-		p.set_boca(boca)
+	# Teléfono descompuesto: la boca que se mueve es la del que tiene tu voz.
+	var pb = personaje_de(Micro.redireccion.get(id, id))
+	if pb != null:
+		pb.set_boca(boca)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -429,6 +464,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if event.pressed and Red.soy_host() and minijuego == null:
 					_empezar_ronda()
+			KEY_F9:
+				# Para probar: el host larga un evento random ya.
+				if event.pressed and Red.soy_host() and minijuego != null:
+					eventos.forzar()
+			KEY_F8:
+				# Para probar: el host se gana la cerveza y los maníes.
+				if event.pressed and Red.soy_host() and minijuego != null:
+					premios.gano(Red.mi_id())
 
 
 func _puede_gesticular() -> bool:

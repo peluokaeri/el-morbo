@@ -25,6 +25,7 @@ var nivel := 0.0            ## 0..1, suavizado
 var hablando := false
 var ganancia := 1.0         ## volumen de tu micrófono (0 a 2): lo que les llega a los demás
 var _morir_n := 0
+var redireccion: Dictionary = {}   ## evento "Teléfono descompuesto": id -> id del personaje por donde sale su voz
 
 var _captura: AudioEffectCapture = null
 var _player: AudioStreamPlayer = null
@@ -317,7 +318,7 @@ func recibir_voz(id: int, bytes: PackedByteArray) -> void:
 	var mesa = Juego.mesa
 	if mesa == null:
 		return
-	var p = mesa.personaje_de(id)
+	var p = mesa.personaje_de(redireccion.get(id, id))
 	if p == null:
 		return
 	var frames := PackedVector2Array()

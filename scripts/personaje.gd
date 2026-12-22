@@ -103,6 +103,22 @@ var nombre_voz := ""            ## nombre con el que se guardó el volumen de su
 var tono_extra := 1.0           ## para eventos (voces chillonas, graves...)
 var _tono := 1.0                ## tono de su voz (se pone aguda mientras se infla)
 var _apretar_t := -1.0          ## >= 0 mientras aprieta el botón de turno
+# Premio del ganador (cerveza + maníes), en pedo y rebote por maní
+var _premio: Node3D = null
+var _vaso: Node3D = null
+var _liquido: MeshInstance3D = null
+var _espuma: MeshInstance3D = null
+var _plato_mani: Node3D = null
+var _sorbos := 0
+var _tomar_t := -1.0
+var _sorbos_despues := 0
+var en_pedo := 0.0               ## segundos que le quedan en pedo
+var _pedo_total := 1.0
+var _cachetes: Array = []
+var _burbujas: CPUParticles3D = null
+var _rebote_t := -1.0
+var _rebote_dir := Vector3.ZERO
+var _tiro_t := -1.0
 var _apretar_pos := Vector3.ZERO
 var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
@@ -330,6 +346,10 @@ func ver_papel(texto: String, ayuda: String = "E / Esc: dejarla") -> void:
 		a.text = ayuda
 
 
+func inflando() -> bool:
+	return _inflando >= 0.0
+
+
 func sostiene_papel() -> bool:
 	return _estado_papel in ["agarrando", "leyendo"]
 
@@ -421,6 +441,9 @@ func _tono_voz() -> void:
 		var t := clampf(_inflando / INFLADO_SEG, 0.0, 1.0)
 		obj = 1.0 + t * 1.1
 	obj *= tono_extra
+	if en_pedo > 0.0:
+		var w := clampf(en_pedo / 2.0, 0.0, 1.0) * clampf((_pedo_total - en_pedo) / 1.5, 0.0, 1.0)
+		obj *= 1.0 + w * (0.2 * sin(_t * 1.5) + 0.1 * sin(_t * 4.3 + 1.0))
 	if absf(obj - _tono) > 0.02 or (obj == 1.0 and _tono != 1.0):
 		_tono = obj
 		Micro.set_tono(peer_id, _tono)
@@ -524,9 +547,13 @@ func _process(delta: float) -> void:
 	_papel_en_mano(delta)
 	_aplicar_gesto(delta)
 	_apretar(delta)
+	_tomar(delta)
+	_tirar(delta)
 	if _mod:
 		_mod.yaw = 0.0 if explotado else _mirada.x
 		_mod.pitch = 0.0 if explotado else _mirada.y
+		_borracho(delta)
+		_rebotar(delta)
 		_mod.mano_r = _mano_r
 		_mod.mano_l = _mano_l
 		_mod.codo_r = _codo_r
@@ -738,6 +765,312 @@ func _apretar(delta: float) -> void:
 		_mod.dedos_l[i] = _a_v3(_mod.dedos_l[i]).lerp(_a_v3(objetivo[i]), peso)
 	if t >= 1.15:
 		_apretar_t = -1.0
+
+
+# --- Premio: cerveza y maníes -----------------------------------------------------
+
+const POS_CERVEZA := Vector3(0.42, 0.779, 0.0)   ## z se suma a _z_mano - 0.14
+const POS_MANI := Vector3(0.23, 0.779, 0.0)      ## z se suma a _z_mano - 0.27
+const ALTO_VASO := 0.13
+const TOMAR_SEG := 2.6
+
+
+func _pos_cerveza_local() -> Vector3:
+	return POS_CERVEZA + Vector3(0, 0, _z_mano - 0.14)
+
+
+## Dónde apoya el bartender el vaso (base del personaje, para saber de qué lado pararse).
+func transform_premio() -> Transform3D:
+	return Transform3D(global_basis, global_transform * _pos_cerveza_local())
+
+
+func posicion_cerveza() -> Vector3:
+	if _vaso:
+		return _vaso.global_position + global_basis.y * ALTO_VASO * 0.5
+	return global_transform * _pos_cerveza_local()
+
+
+func tiene_cerveza() -> bool:
+	return _vaso != null and _vaso.visible and _sorbos > 0
+
+
+func sorbos_cerveza() -> int:
+	return _sorbos
+
+
+func tomando() -> bool:
+	return _tomar_t >= 0.0
+
+
+func tiene_manies() -> bool:
+	return _plato_mani != null and _plato_mani.visible
+
+
+func _armar_premio() -> void:
+	if _premio:
+		return
+	_premio = Node3D.new()
+	_premio.name = "Premio"
+	add_child(_premio)
+	_vaso = Node3D.new()
+	_premio.add_child(_vaso)
+	_vaso.position = _pos_cerveza_local()
+	var vidrio := Geo.vidrio(Color(0.92, 0.95, 1.0, 0.22))
+	Geo.cilindro(_vaso, 0.04, 0.033, ALTO_VASO, Vector3(0, ALTO_VASO / 2.0, 0), vidrio)
+	Geo.cilindro(_vaso, 0.033, 0.033, 0.008, Vector3(0, 0.004, 0), Geo.vidrio(Color(0.9, 0.95, 1.0, 0.5)))
+	var rubia := Geo.mat(Color(0.92, 0.5, 0.03), 0.2)
+	rubia.emission_enabled = true
+	rubia.emission = Color(0.5, 0.25, 0.0)
+	rubia.emission_energy_multiplier = 0.25
+	_liquido = Geo.cilindro(_vaso, 0.037, 0.031, 1.0, Vector3.ZERO, rubia)
+	_espuma = Geo.cilindro(_vaso, 0.039, 0.037, 0.022, Vector3.ZERO, Geo.mat(Color(1.0, 0.97, 0.88), 0.9))
+	_plato_mani = Node3D.new()
+	_premio.add_child(_plato_mani)
+	_plato_mani.position = POS_MANI + Vector3(0, 0, _z_mano - 0.27)
+	var barro := Geo.mat(Color(0.55, 0.25, 0.12), 0.7)
+	Geo.cilindro(_plato_mani, 0.075, 0.05, 0.035, Vector3(0, 0.0175, 0), barro)
+	var mani := Geo.mat(Color(0.8, 0.57, 0.32), 0.85)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 16:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 0.055
+		var m := Geo.esfera(_plato_mani, 0.012, Vector3(cos(a) * r, 0.036 + rng.randf() * 0.012, sin(a) * r), mani, Vector3(1.0, 0.85, 1.5))
+		m.rotation = Vector3(rng.randf() * 3.0, rng.randf() * 3.0, 0)
+	_vaso.visible = false
+	_plato_mani.visible = false
+
+
+func _nivel_cerveza(sorbos: float) -> void:
+	var k := clampf(sorbos / 3.0, 0.0, 1.0)
+	var alto := (ALTO_VASO - 0.03) * k
+	_liquido.visible = alto > 0.002
+	_liquido.scale = Vector3(1, maxf(alto, 0.001), 1)
+	_liquido.position = Vector3(0, 0.008 + alto / 2.0, 0)
+	_espuma.visible = k > 0.0
+	_espuma.position = Vector3(0, 0.008 + alto + 0.011, 0)
+
+
+## El bartender le deja un vaso lleno.
+func poner_cerveza(sorbos: int) -> void:
+	_armar_premio()
+	_sorbos = sorbos
+	_tomar_t = -1.0
+	_vaso.visible = true
+	_vaso.position = _pos_cerveza_local()
+	_vaso.rotation = Vector3.ZERO
+	_nivel_cerveza(float(sorbos))
+
+
+func poner_manies(si: bool) -> void:
+	_armar_premio()
+	_plato_mani.visible = si
+
+
+func sacar_premio() -> void:
+	if _premio:
+		_vaso.visible = false
+		_plato_mani.visible = false
+	_sorbos = 0
+	_tomar_t = -1.0
+	en_pedo = 0.0
+	_aplicar_pedo_visual(0.0)
+
+
+## Un sorbo: agarra el vaso con la derecha, se lo lleva a la boca y lo vuelve a apoyar.
+func tomar_cerveza(quedan: int) -> void:
+	if _vaso == null or explotado:
+		return
+	_sorbos_despues = quedan
+	_tomar_t = 0.0
+	get_tree().create_timer(1.1).timeout.connect(func():
+		if is_instance_valid(self) and not explotado:
+			Sonidos.tocar_en("sorbo", posicion_ojos(), -6.0))
+
+
+func _tomar(delta: float) -> void:
+	if _tomar_t < 0.0 or _mod == null or _vaso == null:
+		return
+	_tomar_t += delta
+	var t := _tomar_t
+	if _k_mano <= 0.0:
+		_k_mano = _medir_mano()
+	var mesa_pos := _pos_cerveza_local()
+	var boca := _ojos_sin_camara() + Vector3(0.02, -0.15, -0.17)
+	if es_local:
+		boca += Vector3(0.02, -0.1, -0.12)   # en primera persona, un poco más abajo para que se vea el vaso
+	# 0-0.5 va al vaso · 0.5-1.0 lo sube · 1.0-1.7 toma · 1.7-2.2 lo baja · 2.2-2.6 suelta
+	var sube := clampf((t - 0.5) / 0.5, 0.0, 1.0) * clampf((2.2 - t) / 0.5, 0.0, 1.0)
+	sube = sube * sube * (3.0 - 2.0 * sube)
+	var inclina := clampf((t - 0.85) / 0.35, 0.0, 1.0) * clampf((1.85 - t) / 0.3, 0.0, 1.0)
+	var pos_vaso := mesa_pos.lerp(boca - Vector3(0, ALTO_VASO * 0.85, -0.03), sube)
+	_vaso.position = pos_vaso
+	_vaso.rotation = Vector3(inclina * 1.05, 0, 0)
+	var nivel := float(_sorbos)
+	if t > 1.0:
+		nivel = lerpf(float(_sorbos), float(_sorbos_despues), clampf((t - 1.0) / 0.7, 0.0, 1.0))
+	_nivel_cerveza(nivel)
+	var peso := clampf(t / 0.45, 0.0, 1.0) * clampf((TOMAR_SEG - t) / 0.4, 0.0, 1.0)
+	peso = peso * peso * (3.0 - 2.0 * peso)
+	var dir := Vector3(-0.15, 0.3, -1.0).normalized()
+	var palma := Vector3(-1, 0, 0)
+	palma = (palma - dir * palma.dot(dir)).normalized()
+	var agarre := _vaso.transform * Vector3(0.06, ALTO_VASO * 0.45, 0.075 * _k_mano)
+	_mano_r = _mano_r.lerp(agarre, peso)
+	_codo_r = _codo_r.lerp(Vector3(0.55, 0.75, 0.05), peso)
+	_mod.orient_r = Basis(Basis.from_euler(Vector3(inclina * 1.05, 0, 0)) * Basis(dir.cross(palma), dir, palma))
+	_mod.peso_orient_r = maxf(_mod.peso_orient_r, peso)
+	_mod.dedos_abs_r = maxf(_mod.dedos_abs_r, peso)
+	var objetivo := [[0.55, 0.6, 0.45], [0.55, 0.6, 0.45], [0.6, 0.6, 0.45], [0.65, 0.6, 0.45], [0.3, 0.35, 0.25]]
+	for i in 5:
+		_mod.dedos_r[i] = _a_v3(_mod.dedos_r[i]).lerp(_a_v3(objetivo[i]), peso)
+	if t >= TOMAR_SEG:
+		_tomar_t = -1.0
+		_sorbos = _sorbos_despues
+		_vaso.position = mesa_pos
+		_vaso.rotation = Vector3.ZERO
+		_nivel_cerveza(float(_sorbos))
+		if _sorbos <= 0:
+			# vaso vacío: queda la espuma pegada un ratito y desaparece
+			get_tree().create_timer(4.0).timeout.connect(func():
+				if is_instance_valid(self) and _sorbos <= 0 and _vaso:
+					_vaso.visible = false)
+
+
+## Los ojos en espacio del personaje, sin el corrimiento de la cámara en primera persona.
+func _ojos_sin_camara() -> Vector3:
+	var o := _ojos_local
+	if es_local:
+		o -= Vector3(0, 0, -CAMARA_ADELANTE)
+	return o
+
+
+## Cabeza para atrás mientras toma (la pisa en el modifier).
+func _inclinar_tomando() -> float:
+	if _tomar_t < 0.0:
+		return 0.0
+	return clampf((_tomar_t - 0.8) / 0.3, 0.0, 1.0) * clampf((1.9 - _tomar_t) / 0.3, 0.0, 1.0)
+
+
+# --- En pedo ------------------------------------------------------------------------
+
+## Se pone en pedo: se balancea, cachetes colorados, burbujitas y la voz sube y baja.
+func emborrachar(segundos: float) -> void:
+	en_pedo = maxf(en_pedo, segundos)
+	_pedo_total = en_pedo
+	if not es_local:
+		get_tree().create_timer(0.6).timeout.connect(func():
+			if is_instance_valid(self) and en_pedo > 0.0:
+				Sonidos.tocar_en("hipo", posicion_ojos(), -4.0))
+
+
+## 0 a 1: qué tan en pedo está ahora (entra y sale suave).
+func nivel_pedo() -> float:
+	if en_pedo <= 0.0:
+		return 0.0
+	return clampf(en_pedo / 2.5, 0.0, 1.0) * clampf((_pedo_total - en_pedo) / 1.5, 0.0, 1.0)
+
+
+func _borracho(delta: float) -> void:
+	if en_pedo > 0.0:
+		en_pedo = maxf(en_pedo - delta, 0.0)
+		if randf() < delta * 0.12 and not es_local:
+			Sonidos.tocar_en("hipo", posicion_ojos(), -6.0)
+	var w := nivel_pedo()
+	if not explotado:
+		_mod.yaw += w * (0.32 * sin(_t * 1.1) + 0.08 * sin(_t * 2.9))
+		_mod.pitch += w * (0.14 * sin(_t * 0.8 + 1.0) - 0.08) + _inclinar_tomando() * 0.45
+		if _modelo:
+			_modelo.rotation.z = w * 0.06 * sin(_t * 0.9)
+	_aplicar_pedo_visual(w)
+
+
+func _aplicar_pedo_visual(w: float) -> void:
+	if w > 0.0 and _cachetes.is_empty() and _cabeza_att and not es_local:
+		var rojo := Geo.mat(Color(1.0, 0.12, 0.15, 0.55), 0.9)
+		rojo.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		rojo.emission_enabled = true
+		rojo.emission = Color(0.6, 0.0, 0.05)
+		rojo.emission_energy_multiplier = 0.4
+		var z := _papel.position.z * 0.9 if _papel else 0.18
+		for lado in [-1.0, 1.0]:
+			var c := Geo.esfera(_cabeza_att, 0.04, Vector3(0.085 * lado, 0.08, z), rojo, Vector3(1.0, 0.6, 0.35))
+			_cachetes.append(c)
+		_burbujas = CPUParticles3D.new()
+		_burbujas.amount = 10
+		_burbujas.lifetime = 1.6
+		_burbujas.direction = Vector3(0, 1, 0.3)
+		_burbujas.spread = 25.0
+		_burbujas.initial_velocity_min = 0.12
+		_burbujas.initial_velocity_max = 0.25
+		_burbujas.gravity = Vector3(0, 0.05, 0)
+		_burbujas.scale_amount_min = 0.5
+		_burbujas.scale_amount_max = 1.3
+		var bm := SphereMesh.new()
+		bm.radius = 0.012
+		bm.height = 0.024
+		bm.radial_segments = 8
+		bm.rings = 4
+		var bmat := Geo.vidrio(Color(0.85, 0.95, 1.0, 0.45))
+		bmat.emission_enabled = true
+		bmat.emission = Color(0.4, 0.5, 0.6)
+		bm.material = bmat
+		_burbujas.mesh = bm
+		_burbujas.position = Vector3(0.06, 0.32, 0.05)
+		_burbujas.emitting = false
+		_cabeza_att.add_child(_burbujas)
+	for c in _cachetes:
+		c.visible = w > 0.02 and not explotado
+		c.transparency = 1.0 - w
+	if _burbujas:
+		_burbujas.emitting = w > 0.3 and not explotado
+
+
+# --- Maníes ---------------------------------------------------------------------------
+
+func posicion_mano_tiro() -> Vector3:
+	return global_transform * (_ojos_local + Vector3(0.18, -0.2, -0.3))
+
+
+## Movimiento rápido de la mano derecha al tirar un maní.
+func tirar_mani() -> void:
+	_tiro_t = 0.0
+
+
+func _tirar(delta: float) -> void:
+	if _tiro_t < 0.0 or _mod == null:
+		return
+	_tiro_t += delta
+	var t := _tiro_t
+	var peso := sin(clampf(t / 0.45, 0.0, 1.0) * PI)
+	var obj := _ojos_local + Vector3(0.2, -0.3, -0.25 - 0.1 * clampf(t / 0.2, 0.0, 1.0))
+	_mano_r = _mano_r.lerp(obj, peso * 0.8)
+	_codo_r = _codo_r.lerp(Vector3(0.5, 0.8, 0.0), peso * 0.8)
+	if t >= 0.45 and _tomar_t < 0.0:
+		_tiro_t = -1.0
+
+
+## Le pegó un maní: la cabeza rebota como resorte (cómico, cortito).
+func rebote(desde: Vector3) -> void:
+	_rebote_t = 0.0
+	var d := global_transform.affine_inverse().basis * (posicion_ojos() - desde)
+	_rebote_dir = Vector3(d.x, 0, d.z).normalized()
+
+
+func _rebotar(delta: float) -> void:
+	if _rebote_t < 0.0 or explotado:
+		return
+	_rebote_t += delta
+	var t := _rebote_t
+	var resorte := sin(t * 26.0) * exp(-t * 5.5)
+	if _inflando < 0.0:
+		_mod.escala_cabeza = Vector3(1.0 + 0.13 * resorte, 1.0 - 0.16 * resorte, 1.0 + 0.13 * resorte)
+	_mod.yaw += -_rebote_dir.x * 0.35 * resorte
+	_mod.pitch += 0.25 * absf(resorte)
+	if t >= 1.0:
+		_rebote_t = -1.0
+		if _inflando < 0.0:
+			_mod.escala_cabeza = Vector3.ONE
 
 
 ## Largo de la mano (muñeca a punta del índice) relativo al del Tano.

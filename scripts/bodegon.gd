@@ -18,6 +18,7 @@ const SH_PIZARRON := preload("res://shaders/pizarron.gdshader")
 const SH_TELE := preload("res://shaders/tele.gdshader")
 
 var _ventilador: Node3D
+static var atenuar := 1.0   ## evento "La luz se hizo pichí" (1 = normal)
 var _luz_tele: OmniLight3D
 var _luz_neon: OmniLight3D
 var _t := 0.0
@@ -53,10 +54,10 @@ func _process(delta: float) -> void:
 	if _ventilador:
 		_ventilador.rotate_y(delta * 2.2)
 	if _luz_tele:
-		_luz_tele.light_energy = 0.35 + 0.15 * sin(_t * 7.0) * sin(_t * 2.3) + randf() * 0.05
+		_luz_tele.light_energy = (0.35 + 0.15 * sin(_t * 7.0) * sin(_t * 2.3) + randf() * 0.05) * atenuar
 	if _luz_neon:
 		var parpadeo := 1.0 if fmod(_t, 9.0) > 0.25 else (0.2 if fmod(_t * 20.0, 2.0) > 1.0 else 1.0)
-		_luz_neon.light_energy = 1.2 * parpadeo
+		_luz_neon.light_energy = 1.2 * parpadeo * atenuar
 
 
 # --- Ambiente ----------------------------------------------------------------

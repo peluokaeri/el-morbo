@@ -114,6 +114,23 @@ Controles:
 - En la pausa (**ESC**) → "Volumen de cada uno": una barra para tu micrófono y una por cada jugador de la sala. Se guarda (por nombre) para la próxima.
 - Mientras a alguien se le infla la cabeza, su voz se escucha cada vez más aguda hasta que explota. En ¿Quién soy? sale un cartel para todos con quién era.
 
+## Premio del ganador: cerveza y maníes
+
+- Cuando alguien gana (adivina en ¿Quién soy? o en el del número, o gana en el impostor), el bartender prepara el trago, sale de atrás del mostrador, rodea la mesa y le deja **una cerveza y un platito de maníes**. Si ganan varios, los atiende en orden, volviendo a la barra cada vez. Todos lo ven igual.
+- **Cerveza:** mirala + **E** = un sorbo (3 por vaso). Al terminarla quedás en pedo unos segundos. Al ratito (1 minuto) el bartender te trae otra; si hay un ganador nuevo sin atender, va primero.
+- **Maníes:** **clic izquierdo** tira uno hacia donde mirás. Si mirás a alguien, le pega: le rebota la cabeza y se le sacude un poco la cámara. Son infinitos, pero de a 10: después hay que esperar 15 segundos a que se recarguen. Abajo a la derecha ves cuántos te quedan.
+- Los números se cambian arriba de todo en `scripts/premios.gd`. Para probar, el host puede apretar **F8** en partida y se gana el premio.
+
+## Eventos random (jackpot)
+
+- Durante la partida, cada 3 a 5 minutos (como mucho 3 por partida, nunca durante una explosión ni una votación) sale un jackpot en el medio de la pantalla de todos: baja la palanca, giran los rodillos, caen tres iguales y aparece el nombre del evento.
+  - **Alvin y las ardillas** (30 s): todos con voz de ardilla.
+  - **Tres atados por día** (30 s): todos con voz grave de fumador.
+  - **La luz se hizo pichí** (25 s): queda casi a oscuras y no se leen los papeles.
+  - **Teléfono descompuesto** (30 s): la voz de cada uno sale de la boca de otro.
+  - **Se le fue la mano con el tinto** (40 s): a uno al azar se le mueve la cámara, la voz le sube y le baja, y los demás lo ven balanceándose con los cachetes colorados y burbujitas.
+- Tiempos y duraciones: constantes arriba de todo en `scripts/eventos.gd`. Para probar, el host puede apretar **F9** en partida y sale uno ya.
+
 ## El bartender
 
 Crazy Music atiende la barra: lava vasos, sirve tragos, camina, mira a la mesa y cuando a alguien le explota la cabeza se caga de risa.

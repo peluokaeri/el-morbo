@@ -279,6 +279,10 @@ func _terminar(gano_impostor: bool) -> void:
 		else:
 			puntos[id] = 0 if id == _impostor else (3 if vivos.has(id) else 1)
 	_revelar.rpc(_impostor, _famoso, gano_impostor)
+	if mesa.premios:
+		for id in orden:
+			if vivos.has(id) and (id == _impostor) == gano_impostor:
+				mesa.premios.gano(id)
 	await finalizar(puntos, DEMORA_FINAL)
 	Juego.volver_al_lobby()
 
@@ -364,6 +368,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _srv_listo() -> void:
 	if multiplayer.is_server() and fase == "palabras" and quien_llama() == jugador_de_turno():
 		_siguiente_palabra()
+
+
+func bloquea_eventos() -> bool:
+	return finalizado or fase == "votar" or fase == "fin"
 
 
 func boton_habilitado() -> bool:
