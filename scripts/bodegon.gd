@@ -150,7 +150,10 @@ func _mesa_central() -> void:
 		Vector2(0, 0.022), Vector2(r + 0.02, 0.022), Vector2(r + 0.06, 0.0), Vector2(r + 0.09, -0.08),
 		Vector2(r + 0.1, -0.22), Vector2(r + 0.11, -0.26)]), 64),
 		Geo.shader(SH_MANTEL), Vector3(0, ALTO_MESA, 0))
-	_comida(mesa)
+	var comida := Node3D.new()
+	comida.name = "Comida"   # la ruleta rusa la esconde para dejar la mesa limpia
+	mesa.add_child(comida)
+	_comida(comida)
 
 
 func _comida(mesa: Node3D) -> void:

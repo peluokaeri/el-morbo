@@ -115,16 +115,17 @@ Controles:
 - Al cargar el revólver se ve en la mesa y en un cartel cuántas balas son **de verdad** (rojas) y cuántas **de fogueo** (grises). Entran mezcladas: hay que acordarse.
 - En tu turno: mirás a alguien + **E** = le disparás. **F** = te disparás a vos. Si te tirás a vos y era de fogueo, seguís jugando; si no, pasa el turno. Si se te acaba el minuto, te disparás a vos.
 - Tiro de verdad: si le quedan vidas, cae de jeta sobre la mesa con sangre, a los 3 segundos se cura y se levanta mareado. Con la última vida le explota la cabeza en el acto, con medio segundo de cámara lenta.
-- Con cada carga se reparten **2 ítems** a cada uno (máximo 6), que se ven sobre la mesa. En tu turno los usás con **1 a 6**:
-  - Anteojos del abuelo: ves si la próxima es de verdad.
-  - Sifón: sacás la próxima bala y todos ven qué era.
-  - Fernet: +1 vida.
-  - Esposas: el que mirás (o el que sigue) pierde su turno.
-  - Facón: el próximo tiro saca 2 vidas.
-  - Llamada anónima: te dicen qué es una bala de más adelante.
-  - Moneda trucha: da vuelta la próxima bala.
-  - Mano larga: le robás un ítem al que mirás y lo usás en el momento.
-  - Empanada dudosa: 50% +2 vidas, 50% perdés una.
+- Durante la ruleta la mesa queda limpia (sin la comida del medio).
+- Con cada carga se reparten **2 ítems** a cada uno (máximo 6): son objetos 3D en fila delante de cada jugador. En tu turno mirás uno tuyo (se marca con un aro amarillo y un cartel) y apretás **E**, o usás **1 a 6**. Esposas y mano larga: E en el ítem y después E mirando a alguien (E en el ítem otra vez cancela). Cada ítem tiene su animación, que ven todos (la mano izquierda lo agarra; el reloj se frena mientras dura):
+  - Anteojos del abuelo: te los ponés y la próxima bala sale del tambor; vos la ves roja (de verdad) o gris (fogueo), los demás la ven negra.
+  - Sifón: le tirás soda al revólver, la próxima bala sale volando y cae en la mesa con su color (todos la ven).
+  - Fernet: te lo tomás, +1 vida.
+  - Esposas: vuelan a las muñecas del que mirás (o del que sigue) y pierde su turno.
+  - Facón: serruchás el caño, se cae la punta y el próximo tiro saca 2 vidas (el caño queda corto hasta ese tiro).
+  - Llamada anónima: suena el teléfono, te llevás el tubo a la oreja y te dicen qué es una bala de más adelante.
+  - Moneda trucha: la tirás al aire, cae en el revólver, gira el tambor y la próxima bala se da vuelta.
+  - Mano larga: el guante va hasta un ítem del que mirás, te lo trae y lo usás en el momento.
+  - Empanada dudosa: dos mordiscos; 50% +2 vidas (sonrisa), 50% perdés una (cara de asco).
 - Gana el último vivo (y el bartender le lleva la cerveza). Números para ajustar arriba de todo en `minijuegos/ruleta.gd`.
 
 ## Volumen de cada uno

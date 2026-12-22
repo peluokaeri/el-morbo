@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.8"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.9"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MORBO-"
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.

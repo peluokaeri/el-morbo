@@ -131,7 +131,11 @@ var _arma_peso := 0.0
 var _arma_dir := Vector3(0, 0, -1)
 var _retroceso := 0.0
 var _herido_t := -1.0
-const ESCALA_REVOLVER_MANO := 1.6   ## tiene que coincidir con ruleta.gd ESCALA_REVOLVER
+const ESCALA_REVOLVER_MANO := 1.6
+# Mano izquierda llevando un objeto (ítems de la ruleta)
+var _izq_pos := Vector3.ZERO
+var _izq_t := 0.0
+var _izq_peso := 0.0   ## tiene que coincidir con ruleta.gd ESCALA_REVOLVER
 var _apretar_pos := Vector3.ZERO
 var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
@@ -563,6 +567,7 @@ func _process(delta: float) -> void:
 	_tomar(delta)
 	_tirar(delta)
 	_arma(delta)
+	_mano_izq(delta)
 	if _mod:
 		_mod.yaw = 0.0 if explotado else _mirada.x
 		_mod.pitch = 0.0 if explotado else _mirada.y
@@ -1178,6 +1183,60 @@ func reventar_ya() -> void:
 	_inflando = -1.0
 	soltar_papel()
 	_reventar()
+
+
+## Dónde llevarse algo a la boca. En primera persona queda abajo y adelante de la cámara,
+## para que lo veas.
+func posicion_boca() -> Vector3:
+	var o := _ojos_sin_camara()
+	if es_local:
+		return global_transform * (o + Vector3(-0.02, -0.17, -0.36))
+	return global_transform * (o + Vector3(0.0, -0.13, -0.17))
+
+
+## Al lado de la oreja izquierda (para el teléfono).
+func posicion_oreja() -> Vector3:
+	var o := _ojos_sin_camara()
+	if es_local:
+		return global_transform * (o + Vector3(-0.16, -0.05, -0.18))
+	return global_transform * (o + Vector3(-0.1, -0.04, 0.02))
+
+
+## Delante de la cara, a la altura de los ojos (anteojos).
+func posicion_cara() -> Vector3:
+	var o := _ojos_sin_camara()
+	if es_local:
+		return global_transform * (o + Vector3(0.0, 0.0, -0.13))
+	return global_transform * (o + Vector3(0.0, 0.01, -0.14))
+
+
+## Entre las dos manos apoyadas en la mesa (esposas).
+func posicion_munecas() -> Vector3:
+	var a := _anotador.position
+	return global_transform * Vector3(0.0, a.y + 0.04, _z_mano - 0.12)
+
+
+## La mano izquierda va hacia un punto (hay que llamarla cada frame mientras dure).
+func mano_izq_hacia(pos_global: Vector3) -> void:
+	_izq_pos = to_local(pos_global)
+	_izq_t = 0.15
+
+
+func _mano_izq(delta: float) -> void:
+	if _mod == null:
+		return
+	_izq_t -= delta
+	_izq_peso = move_toward(_izq_peso, 1.0 if _izq_t > 0.0 and not explotado and not herido() else 0.0, delta * 5.0)
+	if _izq_peso <= 0.0:
+		return
+	var peso := _izq_peso * _izq_peso * (3.0 - 2.0 * _izq_peso)
+	# en primera persona la mano queda abajo del objeto para no tapar la pantalla
+	_mano_l = _mano_l.lerp(_izq_pos + (Vector3(-0.02, -0.09, 0.02) if es_local else Vector3(0.0, 0.03, 0.08)), peso)
+	_codo_l = _codo_l.lerp(Vector3(-0.5, 0.8, 0.05), peso)
+	_mod.dedos_abs_l = maxf(_mod.dedos_abs_l, peso)
+	var objetivo := [[0.5, 0.5, 0.4], [0.55, 0.55, 0.4], [0.6, 0.55, 0.4], [0.65, 0.55, 0.4], [0.3, 0.3, 0.2]]
+	for i in 5:
+		_mod.dedos_l[i] = _a_v3(_mod.dedos_l[i]).lerp(_a_v3(objetivo[i]), peso)
 
 
 ## Después de posar el esqueleto: el revólver va en el puño de la mano derecha.

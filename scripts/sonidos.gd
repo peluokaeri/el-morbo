@@ -38,6 +38,12 @@ func _ready() -> void:
 	_sonidos["clic_seco"] = _notas([[3800.0, 0.01], [1500.0, 0.03]], 0.6)
 	_sonidos["pitido"] = _pitido(2.2)
 	_sonidos["recarga"] = _notas([[1900.0, 0.02], [1300.0, 0.03], [1900.0, 0.02], [1300.0, 0.03], [1900.0, 0.02], [700.0, 0.12]], 0.4)
+	_sonidos["mordisco"] = _crunch(0.18)
+	_sonidos["serrucho"] = _serrucho(1.4)
+	_sonidos["ring"] = _ring(1.3)
+	_sonidos["moneda"] = _notas([[3200.0, 0.06], [4100.0, 0.06], [3200.0, 0.06], [4100.0, 0.25]], 0.25)
+	_sonidos["chorro"] = _soplido(0.7, 9000.0)
+	_sonidos["esposas"] = _notas([[2100.0, 0.02], [1700.0, 0.03], [2600.0, 0.02], [1400.0, 0.12]], 0.45)
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
 
@@ -93,6 +99,40 @@ func _disparo(dur: float) -> AudioStreamWAV:
 		eco[ie] = v * 0.35 + e * 0.45
 		ie = (ie + 1) % eco.size()
 		_agregar(datos, clampf((v + e) * 0.85, -1.0, 1.0))
+	return _wav(datos)
+
+
+## Mordiscón crocante.
+func _crunch(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var v := (randf() * 2.0 - 1.0) * (0.5 if randf() < 0.3 else 0.15) * exp(-t * 14.0)
+		_agregar(datos, v)
+	return _wav(datos)
+
+
+## Serrucho: pasadas de ruido que suben y bajan.
+func _serrucho(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var f := 0.0
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		f = lerpf(f, randf() * 2.0 - 1.0, 0.5)
+		var pasada := absf(sin(t * TAU * 2.6))
+		_agregar(datos, f * pasada * 0.35)
+	return _wav(datos)
+
+
+## Teléfono viejo: ring ring.
+func _ring(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var on := 1.0 if fmod(t, 0.65) < 0.45 else 0.0
+		var trino := 1.0 if fmod(t * 40.0, 1.0) < 0.5 else 0.3
+		var v := (sin(TAU * 1100.0 * t) + 0.6 * sin(TAU * 1350.0 * t)) * on * trino * 0.18
+		_agregar(datos, v)
 	return _wav(datos)
 
 
