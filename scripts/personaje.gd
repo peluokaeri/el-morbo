@@ -53,6 +53,7 @@ var _mano_l := Vector3.ZERO
 var _codo_r := Vector3.ZERO
 var _codo_l := Vector3.ZERO
 var _ojos_local := Vector3(0, 1.25, -0.05)
+var _ojos_hueso := Vector3(0, 0.14, 0.1)   ## ojos relativos al hueso head (catálogo: "ojos")
 var _z_mano := -0.38
 var _z_pecho := -0.22
 var _t := 0.0
@@ -246,7 +247,7 @@ func posicion_ojos() -> Vector3:
 		var i := _skeleton.find_bone("head")
 		if i >= 0:
 			var rest := _skeleton.get_bone_global_rest(i)
-			var ojos := _skeleton.global_transform * (rest.origin + Vector3(0, 0.14, 0.1))
+			var ojos := _skeleton.global_transform * (rest.origin + _ojos_hueso)
 			if es_local:
 				ojos += global_basis * Vector3(0, 0, -CAMARA_ADELANTE)
 			return ojos
@@ -1194,6 +1195,7 @@ func _cargar_modelo() -> void:
 	_modelo.position.y = float(d["alto"])
 	add_child(_modelo)
 	_z_mano = float(d.get("mano_z", -0.38))
+	_ojos_hueso = d.get("ojos", Vector3(0, 0.14, 0.1))
 	_z_pecho = float(d.get("pecho_z", -0.22))
 	_skeleton = _modelo.find_child("Skeleton3D", true, false)
 	for m in _modelo.find_children("*", "MeshInstance3D", true, false):

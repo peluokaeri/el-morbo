@@ -60,7 +60,7 @@ y con **EMPEZAR** se sientan todos a la mesa. Desde la pausa (ESC) el host puede
 
 ## Personajes
 
-Se eligen solo en el lobby. En el menú principal, **Personajes** los muestra todos: **El Tano**, **Don Mono HDP**, **Beto**, **Trapstar**, **babycacapoop**, **Drowned**, **Gustavo Chupete** y **Marselo**.
+Se eligen solo en el lobby. En el menú principal, **Personajes** los muestra todos: **El Tano**, **Don Mono HDP**, **Beto**, **Trapstar**, **babycacapoop**, **Drowned**, **Gustavo Chupete**, **Marselo** y **Lil Jirafa**.
 Los modelos están en `personajes/` y se configuran en `scripts/catalogo.gd` (tamaño, altura en la silla y dónde va el papelito).
 Las manos quedan quietas sobre la mesa, a los costados del anotador. En primera persona no se dibujan tu cabeza ni tu cuello
 y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas raras; los demás te ven entero.
