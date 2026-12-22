@@ -33,6 +33,14 @@ const MODOS := [
 • Después, votación de 2 minutos: mirás a quien sospechás y apretás E para señalarlo. Al más votado le explota la cabeza (si hay empate, no se va nadie).
 • Si era el impostor, ganan los inocentes. Si no, otra vuelta. Si quedan el impostor y uno más, gana el impostor. Mínimo 3 jugadores.""",
 	},
+	{
+		"nombre": "Ruleta rusa",
+		"resumen": "Un revólver, balas de verdad y de fogueo, 3 vidas. Gana el último que queda.",
+		"texto": """• Al cargar se ve cuántas balas son de verdad y cuántas de fogueo. Entran mezcladas: tenés que acordarte.
+• En tu turno: mirás a alguien y E para dispararle, o F para dispararte a vos. Si te tirás a vos y era de fogueo, seguís jugando.
+• Cada uno tiene 3 vidas (los corazones arriba de la cabeza). Si te quedan, caés sobre la mesa y te levantás. Con la última, te explota la cabeza.
+• Con cada carga se reparten 2 ítems (1-6 para usarlos): anteojos, sifón, fernet, esposas, facón, llamada anónima, moneda trucha, mano larga y empanada dudosa.""",
+	},
 ]
 
 var _nombre: LineEdit

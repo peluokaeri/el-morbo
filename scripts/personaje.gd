@@ -120,6 +120,14 @@ var _burbujas: CPUParticles3D = null
 var _rebote_t := -1.0
 var _rebote_dir := Vector3.ZERO
 var _tiro_t := -1.0
+# Ruleta rusa: revólver en la mano derecha y tiros que recibe
+var arma_modo := ""              ## "" (no la tiene), "baja", "apunta", "sien"
+var arma_blanco := Vector3.ZERO  ## global: a dónde apunta (modo "apunta")
+var arma_transform := Transform3D()   ## global: dónde dibujar el revólver
+var _arma_peso := 0.0
+var _arma_dir := Vector3(0, 0, -1)
+var _retroceso := 0.0
+var _herido_t := -1.0
 var _apretar_pos := Vector3.ZERO
 var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
@@ -550,11 +558,13 @@ func _process(delta: float) -> void:
 	_apretar(delta)
 	_tomar(delta)
 	_tirar(delta)
+	_arma(delta)
 	if _mod:
 		_mod.yaw = 0.0 if explotado else _mirada.x
 		_mod.pitch = 0.0 if explotado else _mirada.y
 		_borracho(delta)
 		_rebotar(delta)
+		_herida(delta)
 		_mod.mano_r = _mano_r
 		_mod.mano_l = _mano_l
 		_mod.codo_r = _codo_r
@@ -1072,6 +1082,122 @@ func _rebotar(delta: float) -> void:
 		_rebote_t = -1.0
 		if _inflando < 0.0:
 			_mod.escala_cabeza = Vector3.ONE
+
+
+# --- Ruleta rusa ---------------------------------------------------------------------
+
+## El tiro le pega y le quedan vidas: cabeza para atrás, cae sobre la mesa ~3 s, se cura y se
+## levanta de golpe, mareado.
+func recibir_tiro() -> void:
+	if explotado:
+		return
+	_herido_t = 0.0
+	_expresion = "eyes_wide"
+	_expresion_t = 0.4
+
+
+func herido() -> bool:
+	return _herido_t >= 0.0
+
+
+func _herida(delta: float) -> void:
+	if _herido_t < 0.0 or explotado:
+		return
+	_herido_t += delta
+	var t := _herido_t
+	var d := 0.0
+	if t < 0.1:
+		d = -0.55 * (t / 0.1)                     # latigazo para atrás
+	elif t < 0.45:
+		var k := (t - 0.1) / 0.35
+		d = lerpf(-0.55, 1.0, k * k)              # se va de jeta a la mesa
+	elif t < 3.0:
+		d = 1.0 + sin(minf(t - 0.45, 0.25) / 0.25 * PI) * 0.06
+		_expresion = "squint"
+		_expresion_t = 0.3
+	elif t < 3.25:
+		var k := (t - 3.0) / 0.25
+		d = lerpf(1.0, -0.12, k)                  # se levanta de golpe
+	elif t < 3.6:
+		d = lerpf(-0.12, 0.0, (t - 3.25) / 0.35)
+	else:
+		_herido_t = -1.0
+		_mod.desplome = 0.0
+		emborrachar(3.5)                          # queda mareado
+		return
+	_mod.desplome = d
+	if d > 0.3:
+		var k := 1.0 - exp(-delta * 8.0)
+		_mano_r = _mano_r.lerp(Vector3(0.26, MESA_Y, _z_mano - 0.14), k)
+		_mano_l = _mano_l.lerp(Vector3(-0.26, MESA_Y, _z_mano - 0.14), k)
+
+
+## La última bala: la cabeza explota en el acto (sin inflarse).
+func reventar_ya() -> void:
+	if explotado or _modelo == null:
+		return
+	_herido_t = -1.0
+	_inflando = -1.0
+	soltar_papel()
+	_reventar()
+
+
+func tiene_arma_en_mano() -> bool:
+	return _arma_peso > 0.35
+
+
+## Patada del revólver al disparar.
+func retroceso() -> void:
+	_retroceso = 1.0
+
+
+## Mano derecha con el revólver: apoyada en la mesa, apuntando a alguien o en la sien.
+func _arma(delta: float) -> void:
+	if _mod == null:
+		return
+	var obj := 0.0 if arma_modo == "" or explotado or herido() else 1.0
+	_arma_peso = move_toward(_arma_peso, obj, delta * 3.0)
+	_retroceso = maxf(_retroceso - delta * 4.0, 0.0)
+	if _arma_peso <= 0.0:
+		return
+	if _k_mano <= 0.0:
+		_k_mano = _medir_mano()
+	var peso := _arma_peso * _arma_peso * (3.0 - 2.0 * _arma_peso)
+	var hombro: Vector3 = _hombros["r"]
+	var dir := Vector3(0, -0.15, -1).normalized()
+	var muneca := Vector3(0.2, MESA_Y + 0.05, _z_mano - 0.05)
+	match arma_modo:
+		"apunta":
+			var b := to_local(arma_blanco)
+			dir = (b - hombro).normalized()
+			muneca = hombro + dir * _alcance * 0.92
+		"sien":
+			var ojos := _ojos_sin_camara()
+			dir = Vector3(-1, 0.05, -0.15).normalized()
+			muneca = ojos + Vector3(0.24 * _k_mano, -0.06, 0.04)
+	var k := 1.0 - exp(-delta * 10.0)
+	_arma_dir = _arma_dir.lerp(dir, k).normalized()
+	var d := _arma_dir
+	# retroceso: la mano salta para arriba y para atrás
+	var patada := sin(clampf(1.0 - _retroceso, 0.0, 1.0) * PI) * _retroceso
+	d = (d + Vector3(0, 0.6 * patada, 0)).normalized()
+	muneca += Vector3(0, 0.05, 0.06) * patada
+	var palma := Vector3.UP.cross(d)
+	if palma.length() < 0.1:
+		palma = Vector3(-1, 0, 0)
+	palma = palma.normalized()
+	_mano_r = _mano_r.lerp(muneca, peso)
+	_codo_r = _codo_r.lerp(Vector3(0.55, 0.85, 0.1), peso)
+	_mod.orient_r = Basis(d.cross(palma), d, palma)
+	_mod.peso_orient_r = maxf(_mod.peso_orient_r, peso)
+	_mod.dedos_abs_r = maxf(_mod.dedos_abs_r, peso)
+	var objetivo := [0.75, PUNIO, PUNIO, PUNIO, [0.5, 0.45, 0.3]]
+	for i in 5:
+		_mod.dedos_r[i] = _a_v3(_mod.dedos_r[i]).lerp(_a_v3(objetivo[i]), peso)
+	# El revólver: culata en la palma, caño hacia d
+	var arriba := d.cross(palma).normalized()
+	var origen := muneca + d * 0.07 * _k_mano + arriba * 0.035 - palma * 0.01
+	arma_transform = global_transform * Transform3D(Basis(-palma, arriba, -d).orthonormalized(), origen)
 
 
 ## Largo de la mano (muñeca a punta del índice) relativo al del Tano.

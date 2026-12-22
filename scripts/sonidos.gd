@@ -33,6 +33,11 @@ func _ready() -> void:
 	_sonidos["vaso"] = _notas([[2900.0, 0.05], [3500.0, 0.25]], 0.18)
 	_sonidos["palanca"] = _bocina(70.0, 0.12)
 	_sonidos["jackpot"] = _notas([[784.0, 0.07], [1046.0, 0.07], [1318.0, 0.07], [1568.0, 0.07], [2093.0, 0.45]], 0.42)
+	_sonidos["disparo"] = _disparo(1.8)
+	_sonidos["martillo"] = _notas([[2400.0, 0.012], [900.0, 0.02], [3100.0, 0.03]], 0.5)
+	_sonidos["clic_seco"] = _notas([[3800.0, 0.01], [1500.0, 0.03]], 0.6)
+	_sonidos["pitido"] = _pitido(2.2)
+	_sonidos["recarga"] = _notas([[1900.0, 0.02], [1300.0, 0.03], [1900.0, 0.02], [1300.0, 0.03], [1900.0, 0.02], [700.0, 0.12]], 0.4)
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
 
@@ -64,6 +69,41 @@ func tocar_en(nombre: String, donde: Vector3, volumen_db: float = 0.0) -> void:
 	p.global_position = donde
 	p.finished.connect(p.queue_free)
 	p.play()
+
+
+## Escopetazo: golpe seco, cola de ruido grave y eco del salón.
+func _disparo(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var bajo := 0.0
+	var medio := 0.0
+	var eco: Array[float] = []
+	eco.resize(int(0.09 * MEZCLA))
+	eco.fill(0.0)
+	var ie := 0
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var r := randf() * 2.0 - 1.0
+		bajo = lerpf(bajo, r, 0.04)
+		medio = lerpf(medio, r, 0.35)
+		var crack := r * exp(-t * 140.0) * 1.0
+		var golpe := sin(TAU * (75.0 - 40.0 * t) * t) * exp(-t * 9.0) * 1.2
+		var cola := bajo * 3.0 * exp(-t * 4.0) + medio * 0.5 * exp(-t * 18.0)
+		var v := crack + golpe + cola
+		var e: float = eco[ie]
+		eco[ie] = v * 0.35 + e * 0.45
+		ie = (ie + 1) % eco.size()
+		_agregar(datos, clampf((v + e) * 0.85, -1.0, 1.0))
+	return _wav(datos)
+
+
+## Pitido en los oídos después del tiro.
+func _pitido(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var env := minf(t * 6.0, 1.0) * exp(-t * 1.6)
+		_agregar(datos, sin(TAU * 3700.0 * t) * env * 0.12)
+	return _wav(datos)
 
 
 ## Soplido corto (ruido filtrado): un maní que sale volando.

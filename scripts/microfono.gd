@@ -126,6 +126,22 @@ func revivir() -> void:
 	estado_cambio.emit()
 
 
+## Baja un rato las voces (antes de un tiro, para que se escuche el martillo).
+func atenuar_voces(db: float, segundos: float) -> void:
+	var i := AudioServer.get_bus_index(BUS_VOCES)
+	if i < 0:
+		return
+	var base := AudioServer.get_bus_volume_db(i)
+	if has_meta("voces_base"):
+		base = get_meta("voces_base")
+	set_meta("voces_base", base)
+	var tw := create_tween()
+	tw.tween_method(func(v: float): AudioServer.set_bus_volume_db(i, v), base, base + db, 0.15)
+	tw.tween_interval(segundos)
+	tw.tween_method(func(v: float): AudioServer.set_bus_volume_db(i, v), base + db, base, 0.6)
+	tw.tween_callback(func(): remove_meta("voces_base"))
+
+
 func set_ganancia(valor: float) -> void:
 	ganancia = clampf(valor, 0.0, 2.0)
 	_guardar()

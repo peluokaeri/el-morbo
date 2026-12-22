@@ -76,7 +76,7 @@ func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or _huesos.get("head", -1) < 0:
 		return
-	if desplome > 0.001:
+	if absf(desplome) > 0.001:
 		_girar(sk, _huesos.get("spine", -1), 0.0, -0.6 * desplome)
 		_girar(sk, _huesos["chest"], 0.0, -0.55 * desplome)
 		_girar(sk, _huesos["neck"], 0.0, -0.4 * desplome)

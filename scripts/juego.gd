@@ -25,6 +25,11 @@ const MINIJUEGOS := {
 		"script": preload("res://minijuegos/impostor.gd"),
 		"minimo": 3,
 	},
+	"ruleta": {
+		"nombre": "Ruleta rusa",
+		"script": preload("res://minijuegos/ruleta.gd"),
+		"minimo": 2,
+	},
 }
 
 var puntajes: Dictionary = {}  ## peer_id -> int (acumulado de la noche)

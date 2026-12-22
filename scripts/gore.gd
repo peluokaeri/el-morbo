@@ -42,6 +42,26 @@ static func explotar(contenedor: Node3D, centro: Vector3, frente: Vector3, color
 			_mancha(contenedor, Vector3(p.x, mesa_y, p.z), Vector3.UP, randf_range(0.5, 1.0), 0.0)
 
 
+## Tiro que no mata: un chorro de gotas para atrás y manchas en la mesa y el piso.
+static func herida(contenedor: Node3D, punto: Vector3, dir: Vector3) -> void:
+	_texturas()
+	var gotas := _particulas(160, 0.026, Color(0.6, 0.0, 0.02), 1.5, 4.0, 900.0)
+	contenedor.add_child(gotas)
+	gotas.global_position = punto
+	var pm := gotas.process_material as ParticleProcessMaterial
+	pm.direction = (dir + Vector3(0, 0.4, 0)).normalized()
+	pm.spread = 35.0
+	gotas.emitting = true
+	var mesa_y := Bodegon.ALTO_MESA + 0.03
+	var frente := Vector3(-punto.x, 0, -punto.z).normalized()
+	for i in 4:
+		var p := punto + frente * randf_range(0.15, 0.6) + Vector3(randf_range(-0.25, 0.25), 0, randf_range(-0.25, 0.25))
+		if Vector2(p.x, p.z).length() < Bodegon.RADIO_MESA:
+			_mancha(contenedor, Vector3(p.x, mesa_y, p.z), Vector3.UP, randf_range(0.35, 0.7), 0.0)
+	var piso := Vector3(punto.x, 0.0, punto.z) + Vector3(dir.x, 0, dir.z).normalized() * 0.5
+	_mancha(contenedor, piso, Vector3.UP, randf_range(0.6, 1.1), 0.0)
+
+
 ## Mancha para un personaje: se proyecta desde "origen" hacia "punto". La posición final
 ## queda en la meta "destino" (hay que ponerla después de agregarla a su hueso).
 static func mancha_personaje(origen: Vector3, punto: Vector3, fuerza: float) -> Decal:

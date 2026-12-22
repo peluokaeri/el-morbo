@@ -215,6 +215,8 @@ func _actualizar_host() -> void:
 		"impostor":
 			var faltan: int = int(Juego.MINIJUEGOS["impostor"]["minimo"]) - Red.jugadores.size()
 			_lbl_detalle.text = "Una palabra cada uno y votación   ·   " + ("mínimo 3 jugadores (faltan %d)" % faltan if faltan > 0 else "1 impostor")
+		"ruleta":
+			_lbl_detalle.text = "3 vidas   ·   balas de verdad y de fogueo   ·   ítems"
 	_spin_max.visible = Red.soy_host() and eleccion == "numero"
 	_spin_max.set_value_no_signal(maximo)
 	_btn_empezar.visible = Red.soy_host()
