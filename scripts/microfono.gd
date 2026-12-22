@@ -23,6 +23,8 @@ var muerto := false         ## en el juego: los muertos no hablan (solo escuchan
 var abierto := true         ## los demás te escuchan (M para mutear)
 var nivel := 0.0            ## 0..1, suavizado
 var hablando := false
+var ganancia := 1.0         ## volumen de tu micrófono (0 a 2): lo que les llega a los demás
+var _morir_n := 0
 
 var _captura: AudioEffectCapture = null
 var _player: AudioStreamPlayer = null
@@ -48,6 +50,7 @@ func _ready() -> void:
 	abierto = cfg.get_value("audio", "micro_abierto", true)
 	push_to_talk = cfg.get_value("audio", "push_to_talk", false)
 	tecla_ptt = int(cfg.get_value("audio", "tecla_ptt", KEY_V))
+	ganancia = float(cfg.get_value("audio", "ganancia", 1.0))
 	_crear_bus_efectos()
 	for bus in ["Master", BUS_VOCES, BUS_EFECTOS]:
 		set_volumen(bus, float(cfg.get_value("volumen", bus, 1.0)), false)
@@ -100,6 +103,81 @@ func volumen(bus: String) -> float:
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)
 	return float(cfg.get_value("volumen", bus, 1.0))
+
+
+## Muerto: deja de hablar recién cuando revienta (mientras se infla se lo sigue escuchando).
+func morir_tras(segundos: float) -> void:
+	_morir_n += 1
+	var n := _morir_n
+	if segundos <= 0.0:
+		muerto = true
+		estado_cambio.emit()
+		return
+	get_tree().create_timer(segundos).timeout.connect(func():
+		if n == _morir_n:
+			muerto = true
+			estado_cambio.emit())
+
+
+func revivir() -> void:
+	_morir_n += 1
+	muerto = false
+	estado_cambio.emit()
+
+
+func set_ganancia(valor: float) -> void:
+	ganancia = clampf(valor, 0.0, 2.0)
+	_guardar()
+
+
+# --- Voz de cada jugador: un bus por jugador (volumen propio y efectos de tono) ---
+
+## Nombre del bus de la voz de un jugador. Lo crea si no existe (manda al bus de Voces).
+func bus_jugador(id: int) -> String:
+	var nombre := "Voz_%d" % id
+	if AudioServer.get_bus_index(nombre) >= 0:
+		return nombre
+	var idx := AudioServer.bus_count
+	AudioServer.add_bus(idx)
+	AudioServer.set_bus_name(idx, nombre)
+	AudioServer.set_bus_send(idx, BUS_VOCES)
+	var tono := AudioEffectPitchShift.new()
+	tono.pitch_scale = 1.0
+	tono.oversampling = 4
+	AudioServer.add_bus_effect(idx, tono)
+	AudioServer.set_bus_effect_enabled(idx, 0, false)
+	return nombre
+
+
+## Tono de la voz de un jugador (1 = normal, 2 = una octava arriba, 0.6 = grave).
+func set_tono(id: int, tono: float) -> void:
+	var idx := AudioServer.get_bus_index(bus_jugador(id))
+	var ef := AudioServer.get_bus_effect(idx, 0) as AudioEffectPitchShift
+	if ef == null:
+		return
+	var activo_ := absf(tono - 1.0) > 0.01
+	if activo_:
+		ef.pitch_scale = clampf(tono, 0.5, 2.5)
+	if AudioServer.is_bus_effect_enabled(idx, 0) != activo_:
+		AudioServer.set_bus_effect_enabled(idx, 0, activo_)
+
+
+## Volumen de la voz de un jugador (0 a 2), guardado por nombre para la próxima.
+func set_volumen_jugador(id: int, nombre_jugador: String, valor: float, guardar: bool = true) -> void:
+	var idx := AudioServer.get_bus_index(bus_jugador(id))
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(valor, 0.0001)))
+	AudioServer.set_bus_mute(idx, valor <= 0.001)
+	if guardar and nombre_jugador != "":
+		var cfg := ConfigFile.new()
+		cfg.load(RUTA_CFG)
+		cfg.set_value("volumen_jugador", nombre_jugador, valor)
+		cfg.save(RUTA_CFG)
+
+
+func volumen_jugador(nombre_jugador: String) -> float:
+	var cfg := ConfigFile.new()
+	cfg.load(RUTA_CFG)
+	return float(cfg.get_value("volumen_jugador", nombre_jugador, 1.0))
 
 
 func set_push_to_talk(valor: bool) -> void:
@@ -155,6 +233,7 @@ func _guardar() -> void:
 	cfg.set_value("audio", "micro_abierto", abierto)
 	cfg.set_value("audio", "push_to_talk", push_to_talk)
 	cfg.set_value("audio", "tecla_ptt", tecla_ptt)
+	cfg.set_value("audio", "ganancia", ganancia)
 	cfg.save(RUTA_CFG)
 
 
@@ -201,7 +280,7 @@ func _process(delta: float) -> void:
 	var suma := 0.0
 	for f in buf:
 		suma += f.x * f.x
-	var rms := sqrt(suma / float(frames))
+	var rms := sqrt(suma / float(frames)) * ganancia
 	var obj := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -48.0, -18.0, 0.0, 1.0), 0.0, 1.0)
 	nivel = lerpf(nivel, obj, 0.6 if obj > nivel else 0.25)
 
@@ -228,7 +307,7 @@ func _process(delta: float) -> void:
 		var bytes := PackedByteArray()
 		bytes.resize(TAM_PAQUETE)
 		for i in TAM_PAQUETE:
-			bytes[i] = _ulaw(_pendiente[i] * 1.4)
+			bytes[i] = _ulaw(_pendiente[i] * 1.4 * ganancia)
 		_pendiente = _pendiente.slice(TAM_PAQUETE)
 		Red.enviar_voz(bytes)
 

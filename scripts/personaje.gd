@@ -99,6 +99,11 @@ const GESTOS := {
 }
 const ORDEN_GESTOS := ["corazon", "fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
+var nombre_voz := ""            ## nombre con el que se guardó el volumen de su voz
+var tono_extra := 1.0           ## para eventos (voces chillonas, graves...)
+var _tono := 1.0                ## tono de su voz (se pone aguda mientras se infla)
+var _apretar_t := -1.0          ## >= 0 mientras aprieta el botón de turno
+var _apretar_pos := Vector3.ZERO
 var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
 var _k_mano := 0.0   ## tamaño de la mano comparado con la del Tano (los gestos se calcularon con la suya)
@@ -138,6 +143,11 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 	_lbl_nombre.visible = not local
 	if _mod:
 		_mod.ocultar_cabeza = local
+	if not local and id != 0:
+		_voz.bus = Micro.bus_jugador(id)
+		if nombre != nombre_voz:
+			nombre_voz = nombre
+			Micro.set_volumen_jugador(id, nombre, Micro.volumen_jugador(nombre), false)
 
 
 # --- Papelito en la frente ---------------------------------------------------
@@ -231,6 +241,27 @@ func posicion_ojos() -> Vector3:
 
 func posicion_anotador() -> Vector3:
 	return _anotador.global_position
+
+
+var _sin_anotador := false   ## modos sin papel en la mesa (impostor)
+
+
+func set_anotador_visible(si: bool) -> void:
+	_sin_anotador = not si
+	_anotador.visible = si
+
+
+## Dónde va el botón rojo de turno: sobre la mesa, a tu izquierda (lejos del anotador).
+func transform_boton() -> Transform3D:
+	return global_transform * Transform3D(Basis(), Vector3(-0.24, _anotador.position.y, _z_mano - 0.13))
+
+
+## La mano izquierda va, aprieta el botón con el índice y vuelve (dura ~1 s).
+func apretar_boton(pos_global: Vector3) -> void:
+	if explotado:
+		return
+	_apretar_pos = global_transform.affine_inverse() * pos_global
+	_apretar_t = 0.0
 
 
 ## Texto del anotador: intentos que quedan (lo ven todos).
@@ -352,7 +383,7 @@ func revivir() -> void:
 		if is_instance_valid(m):
 			m.queue_free()
 	_manchas_propias.clear()
-	_anotador.visible = true
+	_anotador.visible = not _sin_anotador
 
 
 func _inflar(delta: float) -> void:
@@ -379,6 +410,20 @@ func _inflar(delta: float) -> void:
 	_boca_obj = 0.6 + ondula * 0.3
 	if _inflando >= INFLADO_SEG:
 		_reventar()
+
+
+## Mientras se infla la cabeza, la voz se pone cada vez más aguda (hasta que revienta y se corta).
+func _tono_voz() -> void:
+	if es_local or peer_id == 0:
+		return
+	var obj := 1.0
+	if _inflando >= 0.0:
+		var t := clampf(_inflando / INFLADO_SEG, 0.0, 1.0)
+		obj = 1.0 + t * 1.1
+	obj *= tono_extra
+	if absf(obj - _tono) > 0.02 or (obj == 1.0 and _tono != 1.0):
+		_tono = obj
+		Micro.set_tono(peer_id, _tono)
 
 
 func _reventar() -> void:
@@ -474,9 +519,11 @@ func _process(delta: float) -> void:
 	_boca = lerpf(_boca, maxf(_boca_obj, _boca_voz), 1.0 - exp(-delta * 20.0))
 	_cara(delta)
 	_inflar(delta)
+	_tono_voz()
 	_gestos(delta)
 	_papel_en_mano(delta)
 	_aplicar_gesto(delta)
+	_apretar(delta)
 	if _mod:
 		_mod.yaw = 0.0 if explotado else _mirada.x
 		_mod.pitch = 0.0 if explotado else _mirada.y
@@ -663,6 +710,36 @@ func _hombros_actuales() -> void:
 			_hombros[lado] = a_pers * sk.get_bone_global_pose(h).origin
 
 
+## Apretar el botón: la mano izquierda con el índice estirado para abajo.
+func _apretar(delta: float) -> void:
+	if _apretar_t < 0.0 or _mod == null:
+		return
+	_apretar_t += delta
+	var t := _apretar_t
+	var peso := clampf(t / 0.3, 0.0, 1.0) * clampf((1.15 - t) / 0.3, 0.0, 1.0)
+	peso = peso * peso * (3.0 - 2.0 * peso)
+	if _k_mano <= 0.0:
+		_k_mano = _medir_mano()
+	# Bajar: arriba del botón, después hasta la tapa (0.35-0.55 s), y vuelve
+	var baja := clampf((t - 0.25) / 0.17, 0.0, 1.0) * clampf((0.75 - t) / 0.15, 0.0, 1.0)
+	var adelante := Vector3(0, 0, -1)
+	var dir := (adelante * 0.45 + Vector3.DOWN).normalized()
+	var punta := _apretar_pos + Vector3(0, 0.05, 0) + Vector3(0, 0.1 * (1.0 - baja), 0)
+	var largo := 0.31 * _k_mano
+	var muneca := punta - dir * largo
+	var palma := (Vector3(0, 0, 1) - dir * Vector3(0, 0, 1).dot(dir)).normalized()
+	_mano_l = _mano_l.lerp(muneca, peso)
+	_codo_l = _codo_l.lerp(Vector3(-0.5, 0.75, -0.05), peso)
+	_mod.orient_l = Basis(dir.cross(palma), dir, palma)
+	_mod.peso_orient_l = maxf(_mod.peso_orient_l, peso)
+	_mod.dedos_abs_l = maxf(_mod.dedos_abs_l, peso)
+	var objetivo := [0.05, PUNIO, PUNIO, PUNIO, [0.6, 0.6, 0.4]]
+	for i in 5:
+		_mod.dedos_l[i] = _a_v3(_mod.dedos_l[i]).lerp(_a_v3(objetivo[i]), peso)
+	if t >= 1.15:
+		_apretar_t = -1.0
+
+
 ## Largo de la mano (muñeca a punta del índice) relativo al del Tano.
 func _medir_mano() -> float:
 	var sk: Skeleton3D = _mod.get_skeleton() if _mod else null
@@ -752,7 +829,7 @@ func _papel_en_mano(delta: float) -> void:
 		destino = muneca + Vector3(-0.05, -0.02, -0.1)
 	_hoja.position = _hoja.position.lerp(destino, k * 1.5)
 	# La hoja de arriba del anotador es la que agarra: mientras la tiene, no está en la mesa.
-	_anotador.visible = _estado_papel in ["", "agarrando"]
+	_anotador.visible = _estado_papel in ["", "agarrando"] and not _sin_anotador
 
 
 func _set_forma(nombre: String, valor: float) -> void:

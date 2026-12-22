@@ -96,18 +96,23 @@ Controles:
 ## Minijuego 2: ¿Quién soy?
 
 - Cada uno tiene en la frente un famoso (o alguien del Discord) que ven todos menos vos. La lista está en `datos/famosos.txt`: se pueden sumar más renglones.
-- **Con turnos**, en el sentido del reloj, arrancando alguien al azar. En tu turno tenés **1 minuto** para hacer UNA pregunta de sí o no; los demás contestan hablando y apretás **Enter** para pasar.
+- **Con turnos**, en el sentido del reloj, arrancando alguien al azar. En tu turno tenés **1 minuto** para hacer UNA pregunta de sí o no; los demás contestan hablando. Para pasar, mirá el **botón rojo** que está en la mesa a tu izquierda y apretá **E** (tu mano lo aprieta y al segundo pasa el turno), o **Enter**. El botón va pasando de jugador en jugador y muestra el tiempo que queda. E hace lo que estés mirando: botón o anotador.
 - O en vez de preguntar adivinás: mirás tu anotador, **E**, escribís el nombre y **Enter** (no importan tildes ni mayúsculas, y acepta apodos como "Messi" o "el Indio"). Adivinar usa tu turno.
 - **2 intentos**. Si le pegás te quedás en la mesa contestando; si errás los dos, te explota la cabeza.
 - Mano a mano y última chance, igual que en el del número.
 
 ## Minijuego 3: El impostor
 
-- Sin papeles. Al empezar, a cada uno le sale en el medio de su pantalla lo que le tocó: el mismo famoso para todos, menos para el impostor, que ve **SOS EL IMPOSTOR**. 15 segundos para leerlo (después se puede volver a ver con **E** mirando tu anotador). Nadie ve lo de los demás.
-- Arranca alguien al azar (cada ronda uno distinto) y en el sentido del reloj cada uno tiene **1 minuto** para decir UNA palabra que tenga que ver con el famoso. **Enter** pasa el turno. El impostor chamuya.
-- Después, **votación de 2 minutos**: mirás al que sospechás y apretás **E**; tu personaje lo señala con el dedo. Cuando votaron todos (o se acaba el tiempo) al más votado le explota la cabeza. Empate o sin votos: no se va nadie.
-- Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras y otra votación. Si quedan solo el impostor y uno más, gana el impostor.
+- Sin papeles ni anotador en la mesa. Al empezar, a cada uno le sale en el medio de su pantalla lo que le tocó: el mismo famoso para todos, menos para el impostor, que ve **SOS EL IMPOSTOR**. 15 segundos para leerlo; después se vuelve a ver con **Q**. Nadie ve lo de los demás.
+- Arranca alguien al azar (cada ronda uno distinto) y en el sentido del reloj cada uno tiene **1 minuto** para decir UNA palabra que tenga que ver con el famoso. Se pasa con el **botón rojo + E** (o Enter). Es **una sola vuelta** de palabras. El impostor chamuya.
+- Después, **1:30 de debate** hablando, y **1:00 de votación** (se puede seguir hablando): mirás al que sospechás y apretás **E**; tu personaje lo señala. Para cambiar el voto, E sobre otro. Arriba de cada uno se ve cuántos votos tiene, y arriba de tu elegido "TU VOTO". Si votaron todos, termina antes. Al más votado le explota la cabeza. Empate o sin votos: no se va nadie.
+- Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras, debate y votación. Si quedan solo el impostor y uno más, gana el impostor.
 - Mínimo 3 jugadores. 1 impostor.
+
+## Volumen de cada uno
+
+- En la pausa (**ESC**) → "Volumen de cada uno": una barra para tu micrófono y una por cada jugador de la sala. Se guarda (por nombre) para la próxima.
+- Mientras a alguien se le infla la cabeza, su voz se escucha cada vez más aguda hasta que explota. En ¿Quién soy? sale un cartel para todos con quién era.
 
 ## El bartender
 

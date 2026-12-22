@@ -280,7 +280,7 @@ func _resultado(id: int, valor: int, ok: bool, quedan: int) -> void:
 			p.explotar()
 			if id == yo():
 				# Muerto: no habla más y después de reventar mira desde arriba.
-				Micro.muerto = true
+				Micro.morir_tras(p.INFLADO_SEG)
 				mesa.set_aviso("")
 				mesa._actualizar_controles()
 				get_tree().create_timer(p.INFLADO_SEG + DEMORA_ESPECTADOR).timeout.connect(func():

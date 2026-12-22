@@ -6,15 +6,18 @@ extends Minijuego
 ## - Arranca alguien al azar (cada ronda uno distinto) y en sentido del reloj cada uno tiene
 ##   60 segundos para decir UNA palabra relacionada con el famoso. ENTER pasa el turno.
 ##   El impostor no lo sabe: tiene que chamuyar.
-## - Cuando todos dijeron su palabra: votación de 2 minutos. Mirás a quien creés que es el
-##   impostor y apretás E: tu personaje lo señala. Cuando votaron todos (o se acaba el tiempo),
-##   al más votado le explota la cabeza. Empate o sin votos: no muere nadie.
+## - Cuando todos dijeron su palabra (una vuelta): 1:30 de debate y después 1:00 de votación
+##   (se puede seguir hablando). Mirás a quien creés que es el impostor y apretás E: tu personaje
+##   lo señala y le aparece la marca. Podés cambiar el voto con E mirando a otro. Si votaron
+##   todos, se corta antes. Al más votado le explota la cabeza. Empate o sin votos: no muere nadie.
+## - No hay papel en la mesa: lo que te tocó lo volvés a ver con Q.
 ## - Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras y otra votación.
 ##   Si quedan solo el impostor y uno más, gana el impostor.
 
 const TIEMPO_LEER := 15.0
 const TIEMPO_PALABRA := 60.0
-const TIEMPO_VOTO := 120.0
+const TIEMPO_DEBATE := 90.0
+const TIEMPO_VOTO := 60.0
 const DEMORA_FINAL := 7.0
 const DEMORA_ESPECTADOR := 3.2
 const ANGULO_MIRAR := 0.26
@@ -37,10 +40,13 @@ var _t_fase := 0.0
 var _seg_mostrado := -1
 var _mirando_a := 0
 var _ver_hasta := 0.0              ## hasta cuándo se muestra mi papel otra vez (palabras/votación)
+var _marcas: Dictionary = {}       ## id votado -> Label3D con la cantidad de votos (lo ven todos)
+var _mi_marca: Label3D = null      ## "TU VOTO" arriba del que voté (solo en mi PC)
 
 
 func _al_preparar() -> void:
 	tiempo_turno = 0.0
+	usa_boton = true
 	vivos = orden.duplicate()
 	for id in orden:
 		var p = mesa.personaje_de(id)
@@ -48,6 +54,7 @@ func _al_preparar() -> void:
 			p.set_cartel("")
 			p.set_intentos(0, 0)
 			p.set_texto_anotador("")
+			p.set_anotador_visible(false)   # en este modo no hay papel en la mesa
 	Sonidos.tocar("mi_turno")
 
 
@@ -75,7 +82,10 @@ func _exit_tree() -> void:
 		return
 	mesa.set_aviso("")
 	mesa.ocultar_rol()
+	mesa.set_turno_grande("")
+	_borrar_marcas()
 	for p in mesa.personajes.values():
+		p.set_anotador_visible(true)
 		p.mostrar_prompt(false)
 		p.set_texto_anotador("")
 		p.soltar_papel()
@@ -105,12 +115,13 @@ func _set_fase(nueva: String, segundos: float, vivos_: Array, turno: int) -> voi
 				Sonidos.tocar("mi_turno")
 			else:
 				Sonidos.tocar("turno", -8.0)
-		"votar":
-			votos = {}
+		"debate":
 			mesa.ocultar_rol()
 			Sonidos.tocar("mi_turno")
-			for q in mesa.personajes.values():
-				q.set_texto_anotador("")
+		"votar":
+			votos = {}
+			_borrar_marcas()
+			Sonidos.tocar("mi_turno")
 	_actualizar_aviso()
 
 
@@ -123,10 +134,8 @@ func _process(delta: float) -> void:
 	if seg != _seg_mostrado:
 		_seg_mostrado = seg
 		_actualizar_aviso()
-		if fase == "palabras":
-			var pt = mesa.personaje_de(jugador_de_turno())
-			if pt:
-				pt.set_texto_anotador("Palabra %d:%02d" % [seg / 60, seg % 60])
+		if fase == "palabras" and mesa.boton:
+			mesa.boton.set_texto("%d:%02d" % [seg / 60, seg % 60])
 		if seg <= 5 and seg > 0 and (fase != "palabras" or es_mi_turno()):
 			Sonidos.tocar("tic", -6.0)
 	if multiplayer.is_server() and restante <= 0.0 and not _tiempo_vencido:
@@ -140,12 +149,13 @@ func _process(delta: float) -> void:
 	if p == null:
 		return
 	var vivo := vivos.has(yo())
-	if fase == "votar":
-		_mirando_a = _a_quien_miro() if vivo and not votos.has(yo()) else 0
-		p.mostrar_prompt(false)
-	else:
+	p.mostrar_prompt(false)
+	var antes := _mirando_a
+	_mirando_a = _a_quien_miro() if fase == "votar" and vivo else 0
+	if _mirando_a == votos.get(yo(), -1):
 		_mirando_a = 0
-		p.mostrar_prompt(vivo and _mi_texto != "" and fase == "palabras" and p.puede_agarrar() and _mirando_anotador(p))
+	if antes != _mirando_a:
+		_actualizar_aviso()
 
 
 func _actualizar_aviso() -> void:
@@ -159,19 +169,25 @@ func _actualizar_aviso() -> void:
 			mesa.set_reloj_rol("Se cierra en %d s" % seg)
 		"palabras":
 			var id := jugador_de_turno()
-			if id == yo():
-				t = "TE TOCA (%s): decí UNA palabra sobre tu famoso y ENTER para pasar" % reloj
+			if id == yo() and vivo:
+				mesa.set_turno_grande("TE TOCA · %s" % reloj, "Decí UNA palabra sobre tu famoso. Para pasar: mirá el botón rojo + E (o Enter) · Q: ver lo tuyo", seg <= 10)
 			else:
-				t = "Turno de %s (%s): escuchá su palabra" % [Red.nombre_de(id), reloj]
+				mesa.set_turno_grande("Turno de %s · %s" % [Red.nombre_de(id), reloj], "Escuchá su palabra · Q: ver lo tuyo" if vivo else "")
+		"debate":
+			mesa.set_turno_grande("DEBATE · %s" % reloj, "Hablen: ¿quién es el impostor? Después se vota." + ("  ·  Q: ver lo tuyo" if vivo else ""), seg <= 10)
 		"votar":
+			var sub := ""
 			if not vivo:
-				t = "Votación (%s)" % reloj
-			elif votos.has(yo()):
-				t = "Votaste a %s. Esperando a los demás (%s)" % [Red.nombre_de(votos[yo()]), reloj]
+				sub = "Los muertos no votan"
 			elif _mirando_a != 0:
-				t = "VOTACIÓN (%s): E para votar a %s" % [reloj, Red.nombre_de(_mirando_a)]
+				sub = ("E: cambiar tu voto a %s" if votos.has(yo()) else "E: votar a %s") % Red.nombre_de(_mirando_a)
+			elif votos.has(yo()):
+				sub = "Votaste a %s · mirá a otro y E para cambiar" % Red.nombre_de(votos[yo()])
 			else:
-				t = "VOTACIÓN (%s): mirá al que creés que es el impostor y apretá E" % reloj
+				sub = "Mirá al que creés que es el impostor y apretá E"
+			mesa.set_turno_grande("VOTACIÓN · %s  (%d/%d)" % [reloj, votos.size(), vivos.size()], sub, seg <= 10)
+		_:
+			mesa.set_turno_grande("")
 	mesa.set_aviso(t)
 
 
@@ -183,6 +199,8 @@ func _fin_de_tiempo() -> void:
 			_set_fase.rpc("palabras", TIEMPO_PALABRA, vivos, _inicio)
 		"palabras":
 			_siguiente_palabra()
+		"debate":
+			_set_fase.rpc("votar", TIEMPO_VOTO, vivos, 0)
 		"votar":
 			_contar_votos()
 
@@ -191,7 +209,7 @@ func _fin_de_tiempo() -> void:
 func _siguiente_palabra() -> void:
 	_hablaron += 1
 	if _hablaron >= vivos.size():
-		_set_fase.rpc("votar", TIEMPO_VOTO, vivos, 0)
+		_set_fase.rpc("debate", TIEMPO_DEBATE, vivos, 0)
 		return
 	var n := orden.size()
 	var idx := orden.find(jugador_de_turno())
@@ -318,21 +336,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if p == null or not vivos.has(yo()):
 		return
 	var k: int = event.keycode
+	if k == KEY_Q and fase != "leer" and fase != "fin":
+		if mesa.rol_visible():
+			_ver_hasta = 0.0
+			mesa.ocultar_rol()
+		else:
+			_mostrar_mi_rol()   # solo en mi PC: los demás no ven nada
+			_ver_hasta = 4.0
+		get_viewport().set_input_as_handled()
+		return
 	match fase:
-		"leer", "palabras":
-			if mesa.rol_visible() and fase == "palabras" and (k == KEY_E or k == KEY_ESCAPE):
-				_ver_hasta = 0.0
-				mesa.ocultar_rol()
+		"palabras":
+			if k == KEY_E and intentar_boton():
 				get_viewport().set_input_as_handled()
-			elif k == KEY_E and fase == "palabras" and p.puede_agarrar() and _mirando_anotador(p):
-				_mostrar_mi_rol()   # solo en mi PC: los demás no ven nada
-				_ver_hasta = 4.0
-				get_viewport().set_input_as_handled()
-			elif (k == KEY_ENTER or k == KEY_KP_ENTER) and fase == "palabras" and es_mi_turno():
+			elif (k == KEY_ENTER or k == KEY_KP_ENTER) and es_mi_turno():
 				_srv_listo.rpc_id(1)
 				get_viewport().set_input_as_handled()
 		"votar":
-			if k == KEY_E and not votos.has(yo()) and _mirando_a != 0:
+			if k == KEY_E and _mirando_a != 0:
 				_srv_votar.rpc_id(1, _mirando_a)
 				get_viewport().set_input_as_handled()
 
@@ -345,12 +366,21 @@ func _srv_listo() -> void:
 		_siguiente_palabra()
 
 
+func boton_habilitado() -> bool:
+	return super.boton_habilitado() and fase == "palabras" and vivos.has(yo())
+
+
+func _al_apretar_boton(_id: int) -> void:
+	if fase == "palabras":
+		_siguiente_palabra()
+
+
 @rpc("any_peer", "call_local", "reliable")
 func _srv_votar(a: int) -> void:
 	if not multiplayer.is_server() or fase != "votar":
 		return
 	var id := quien_llama()
-	if not vivos.has(id) or not vivos.has(a) or a == id or votos.has(id):
+	if not vivos.has(id) or not vivos.has(a) or a == id or votos.get(id, 0) == a:
 		return
 	_voto.rpc(id, a)
 	if votos.size() >= vivos.size():
@@ -370,7 +400,7 @@ func _tu_hoja(texto: String) -> void:
 func _mostrar_mi_rol() -> void:
 	if _mi_texto == "" or not vivos.has(yo()):
 		return
-	var reloj := "" if fase == "leer" else "E / Esc: cerrar"
+	var reloj := "" if fase == "leer" else "Q: cerrar"
 	if _mi_texto == "IMPOSTOR":
 		mesa.mostrar_rol("Te tocó...", "SOS EL IMPOSTOR", "No sabés quién es el famoso. Escuchá a los demás y chamuyá.", Color(0.9, 0.15, 0.1), reloj)
 	else:
@@ -384,14 +414,73 @@ func _voto(votante: int, votado: int) -> void:
 	if p:
 		# Lo señala con el dedo (las manos siguen a la cabeza, que lo está mirando).
 		p.hacer_gesto("senalar", true)
-		p.set_texto_anotador("Votó a %s" % Red.nombre_de(votado))
-	Sonidos.tocar("pasar", -4.0)
+	_actualizar_marcas()
+	if votante == yo():
+		Sonidos.tocar("acierto", -6.0)
+	else:
+		Sonidos.tocar("pasar", -6.0)
 	_actualizar_aviso()
+
+
+## Arriba de cada votado: cuántos votos tiene (lo ven todos). Arriba del que voté yo: "TU VOTO".
+func _actualizar_marcas() -> void:
+	var cuenta := {}
+	for v in votos.values():
+		cuenta[v] = cuenta.get(v, 0) + 1
+	for id in _marcas.keys():
+		if not cuenta.has(id):
+			_marcas[id].queue_free()
+			_marcas.erase(id)
+	for id in cuenta:
+		var q = mesa.personaje_de(id)
+		if q == null:
+			continue
+		if not _marcas.has(id):
+			_marcas[id] = _crear_marca(Color(1.0, 0.4, 0.3), 64)
+		var m: Label3D = _marcas[id]
+		m.text = "%d voto%s" % [cuenta[id], "" if cuenta[id] == 1 else "s"]
+		m.global_position = q.posicion_ojos() + Vector3(0, 0.42, 0)
+	var mio: int = votos.get(yo(), 0)
+	if mio != 0 and mesa.personaje_de(mio):
+		if _mi_marca == null:
+			_mi_marca = _crear_marca(Color(1.0, 0.85, 0.3), 80)
+			_mi_marca.text = "▼ TU VOTO ▼"
+		_mi_marca.global_position = mesa.personaje_de(mio).posicion_ojos() + Vector3(0, 0.62, 0)
+		_mi_marca.scale = Vector3.ONE * 1.6
+		var tw := _mi_marca.create_tween()
+		tw.tween_property(_mi_marca, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+	elif _mi_marca:
+		_mi_marca.queue_free()
+		_mi_marca = null
+
+
+func _crear_marca(color: Color, tam: int) -> Label3D:
+	var l := Label3D.new()
+	l.font_size = tam
+	l.pixel_size = 0.0022
+	l.outline_size = 18
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.modulate = color
+	mesa.add_child(l)
+	return l
+
+
+func _borrar_marcas() -> void:
+	for m in _marcas.values():
+		if is_instance_valid(m):
+			m.queue_free()
+	_marcas.clear()
+	if _mi_marca:
+		_mi_marca.queue_free()
+		_mi_marca = null
 
 
 @rpc("authority", "call_local", "reliable")
 func _resultado_voto(elegido: int, era: bool, cuenta: Dictionary) -> void:
 	fase = "fin"
+	mesa.set_turno_grande("")
+	_borrar_marcas()
 	for q in mesa.personajes.values():
 		q.terminar_gesto()
 	for id in cuenta:
@@ -399,17 +488,17 @@ func _resultado_voto(elegido: int, era: bool, cuenta: Dictionary) -> void:
 		if q:
 			q.set_texto_anotador("%d voto%s" % [cuenta[id], "" if cuenta[id] == 1 else "s"], COLOR_AFUERA)
 	if elegido == 0:
-		mesa.set_aviso("Empate: no se va nadie. Otra vuelta de palabras.")
+		mesa.cartel_final("Empate: no se va nadie", "Otra vuelta de palabras", 2.6)
 		Sonidos.tocar("error", -6.0)
 		return
 	vivos.erase(elegido)
 	var nombre := Red.nombre_de(elegido)
-	mesa.set_aviso("%s se va... %s" % [nombre, "¡ERA EL IMPOSTOR!" if era else "y era inocente."])
+	mesa.cartel_final("%s se va..." % nombre, "¡ERA EL IMPOSTOR!" if era else "...y era inocente.", 3.0)
 	var p = mesa.personaje_de(elegido)
 	if p:
 		p.explotar()
 	if elegido == yo():
-		Micro.muerto = true
+		Micro.morir_tras(p.INFLADO_SEG if p else 0.0)
 		mesa._actualizar_controles()
 		get_tree().create_timer(p.INFLADO_SEG + DEMORA_ESPECTADOR if p else 3.0).timeout.connect(func():
 			if is_instance_valid(mesa) and Micro.muerto:
@@ -424,7 +513,7 @@ func _revelar(impostor: int, famoso: String, gano_impostor: bool) -> void:
 	for id in orden:
 		var q = mesa.personaje_de(id)
 		if q:
-			q.set_texto_anotador("IMPOSTOR" if id == impostor else famoso, COLOR_AFUERA if id == impostor else COLOR_ACIERTO)
+			q.set_cartel("IMPOSTOR" if id == impostor else famoso, COLOR_AFUERA if id == impostor else COLOR_ACIERTO)
 	var titulo := "¡Ganó el impostor!" if gano_impostor else "¡Ganaron los inocentes!"
 	mesa.cartel_final(titulo, "El impostor era %s · el famoso: %s" % [Red.nombre_de(impostor), famoso], DEMORA_FINAL - 1.2)
 	Sonidos.tocar("fin")

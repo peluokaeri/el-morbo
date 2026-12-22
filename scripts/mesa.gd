@@ -8,6 +8,7 @@ extends Node3D
 const PersonajeScript = preload("res://scripts/personaje.gd")
 const LobbyScript = preload("res://scripts/lobby.gd")
 const RuletaGestos = preload("res://scripts/ruleta_gestos.gd")
+const BotonTurno = preload("res://scripts/boton_turno.gd")
 const RADIO_SILLAS := 1.42
 const PITCH_BASE := -0.22        ## la vista arranca mirando un poco hacia la mesa
 const SENSIBILIDAD := 0.0025
@@ -24,6 +25,8 @@ var _cartel_final: PanelContainer
 var _cartel_rol: PanelContainer   ## impostor: tu papel, en el medio de la pantalla (solo en tu PC)
 var _rol_tw: Tween
 var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
+var boton: Node3D = null         ## botón rojo de turno (sobre la mesa)
+var _turno_panel: PanelContainer ## "TE TOCA 0:45" arriba al medio
 
 var _camara: Camera3D
 var _yaw := 0.0
@@ -50,6 +53,9 @@ func _ready() -> void:
 	barman.name = "Bartender"
 	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
 	add_child(barman)
+	boton = BotonTurno.new()
+	boton.name = "BotonTurno"
+	add_child(boton)
 	_camara = Camera3D.new()
 	_camara.fov = FOV_NORMAL
 	_camara.near = 0.03
@@ -128,6 +134,9 @@ func sacar_minijuego() -> void:
 	for p in personajes.values():
 		p.set_cartel("")
 		p.set_resaltado(false)
+	if boton:
+		boton.ir_a(0, Transform3D())
+	set_turno_grande("")
 
 
 ## Limpia la sangre y vuelve a armar a los que explotaron (al empezar otra ronda o en el lobby).
@@ -135,7 +144,7 @@ func limpiar_sangre() -> void:
 	for p in personajes.values():
 		p.revivir()
 	set_espectador(false)
-	Micro.muerto = false
+	Micro.revivir()
 	if _sangre:
 		for c in _sangre.get_children():
 			c.queue_free()
@@ -149,6 +158,40 @@ func set_cartel(id: int, texto: String, color: Color = Color(0.12, 0.1, 0.35)) -
 func resaltar_turno(id: int) -> void:
 	for pid in personajes:
 		personajes[pid].set_resaltado(pid == id)
+	var usa: bool = minijuego != null and minijuego.usa_boton
+	if boton:
+		if id != 0 and usa and personajes.has(id):
+			boton.ir_a(id, personajes[id].transform_boton())
+		else:
+			boton.ir_a(0, Transform3D())
+
+
+## ¿Estoy mirando el botón rojo (y no mi anotador)? Para que la E no se confunda.
+func mirando_boton() -> bool:
+	if boton == null or not boton.visible or boton.dueno != Red.mi_id() or mouse_libre():
+		return false
+	var cam := _camara
+	var fr := -cam.global_basis.z
+	var a_boton := fr.angle_to((boton.global_position + Vector3(0, 0.03, 0) - cam.global_position).normalized())
+	var yo = personaje_de(Red.mi_id())
+	if yo:
+		var a_anot := fr.angle_to((yo.posicion_anotador() - cam.global_position).normalized())
+		if a_anot < a_boton:
+			return false
+	return a_boton < 0.2
+
+
+## Cartel de turno arriba al medio. titulo vacío = se esconde.
+func set_turno_grande(titulo: String, sub: String = "", urgente: bool = false) -> void:
+	if _turno_panel == null:
+		return
+	_turno_panel.visible = titulo != ""
+	var t: Label = _turno_panel.find_child("Titulo", true, false)
+	var st: Label = _turno_panel.find_child("Sub", true, false)
+	t.text = titulo
+	t.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25) if urgente else Tema.DORADO)
+	st.text = sub
+	st.visible = sub != ""
 
 
 func celebrar(id: int) -> void:
@@ -306,6 +349,9 @@ func _process(delta: float) -> void:
 	var zoom := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
 			and not _ruleta.visible
 	_camara.fov = lerpf(_camara.fov, FOV_ZOOM if zoom else FOV_NORMAL, 1.0 - exp(-delta * 12.0))
+	if boton and boton.visible:
+		var mi_turno: bool = boton.dueno == Red.mi_id() and minijuego != null and minijuego.boton_habilitado()
+		boton.mostrar_prompt(mi_turno and mirando_boton())
 	var yo = personaje_de(Red.mi_id())
 	if yo != null:
 		yo.set_mirada(_yaw, PITCH_BASE + _pitch)
@@ -414,6 +460,9 @@ func _capturar_mouse(capturar: bool) -> void:
 		_pausa.visible = not capturar
 	if _opciones and capturar:
 		_opciones.visible = false
+	if _volumenes and capturar:
+		_volumenes.queue_free()
+		_volumenes = null
 
 
 func _empezar_ronda() -> void:
@@ -466,6 +515,29 @@ func _armar_ui() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
 	cf.add_child(sub)
+
+	# Turno: arriba al medio, grande
+	_turno_panel = PanelContainer.new()
+	_turno_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_turno_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_turno_panel.position.y = 14
+	_turno_panel.visible = false
+	_turno_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_turno_panel)
+	var ctp := VBoxContainer.new()
+	ctp.alignment = BoxContainer.ALIGNMENT_CENTER
+	ctp.add_theme_constant_override("separation", 2)
+	_turno_panel.add_child(ctp)
+	var ttp := Tema.titulo("", 34)
+	ttp.name = "Titulo"
+	ttp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ctp.add_child(ttp)
+	var stp := Tema.label("", 16)
+	stp.name = "Sub"
+	stp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stp.custom_minimum_size.x = 620
+	ctp.add_child(stp)
 
 	# Impostor: "tu famoso es..." / "sos el impostor", en el medio de la pantalla
 	_cartel_rol = PanelContainer.new()
@@ -527,6 +599,10 @@ func _armar_ui() -> void:
 	_chk_abierto.button_pressed = Micro.abierto
 	_chk_abierto.toggled.connect(Micro.set_abierto)
 	cp.add_child(_chk_abierto)
+	var vol := Button.new()
+	vol.text = "Volumen de cada uno (y de tu micrófono)"
+	vol.pressed.connect(_abrir_volumenes)
+	cp.add_child(vol)
 	var opciones := Button.new()
 	opciones.text = "Opciones (volumen, push to talk)"
 	opciones.pressed.connect(_abrir_opciones)
@@ -540,6 +616,68 @@ func _armar_ui() -> void:
 	salir.text = "Salir de la mesa"
 	salir.pressed.connect(Red.salir)
 	cp.add_child(salir)
+
+
+var _volumenes: PanelContainer
+
+
+## Volumen de tu micrófono (lo que les llega a los demás) y de la voz de cada jugador de la sala.
+func _abrir_volumenes() -> void:
+	if _volumenes:
+		_volumenes.queue_free()
+	_volumenes = PanelContainer.new()
+	_volumenes.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_volumenes.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_volumenes.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_ui.add_child(_volumenes)
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 8)
+	c.custom_minimum_size.x = 460
+	_volumenes.add_child(c)
+	c.add_child(Tema.titulo("Volumen de las voces", 24))
+	c.add_child(Tema.label("Se guarda para la próxima (por nombre de jugador).", 14, Color(1, 0.95, 0.85, 0.6)))
+	_fila_volumen(c, "Tu micrófono", Micro.ganancia, func(v: float): Micro.set_ganancia(v))
+	var hay := false
+	for id in personajes:
+		if id == Red.mi_id():
+			continue
+		hay = true
+		var nombre := Red.nombre_de(id)
+		_fila_volumen(c, nombre, Micro.volumen_jugador(nombre), func(v: float): Micro.set_volumen_jugador(id, nombre, v))
+	if not hay:
+		c.add_child(Tema.label("(Todavía no hay nadie más en la mesa)", 16))
+	var listo := Button.new()
+	listo.text = "Listo"
+	listo.pressed.connect(func():
+		_volumenes.queue_free()
+		_volumenes = null
+		_pausa.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
+	c.add_child(listo)
+	_pausa.visible = false
+
+
+func _fila_volumen(c: Control, texto: String, valor: float, al_cambiar: Callable) -> void:
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 12)
+	c.add_child(fila)
+	var l := Tema.label(texto, 18)
+	l.custom_minimum_size.x = 150
+	l.clip_text = true
+	fila.add_child(l)
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 2.0
+	sl.step = 0.05
+	sl.value = valor
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl.custom_minimum_size.x = 200
+	fila.add_child(sl)
+	var pct := Tema.label("%d%%" % int(round(valor * 100)), 16)
+	pct.custom_minimum_size.x = 52
+	fila.add_child(pct)
+	sl.value_changed.connect(func(v: float):
+		pct.text = "%d%%" % int(round(v * 100))
+		al_cambiar.call(v))
 
 
 func _abrir_opciones() -> void:

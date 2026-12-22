@@ -22,6 +22,7 @@ func _ready() -> void:
 	_sonidos["pasar"] = _notas([[440.0, 0.08], [330.0, 0.14]], 0.3)
 	_sonidos["fin"] = _notas([[523.0, 0.15], [523.0, 0.15], [784.0, 0.5]], 0.4)
 	_sonidos["click"] = _notas([[1000.0, 0.015]], 0.2)
+	_sonidos["boton"] = _notas([[1800.0, 0.012], [520.0, 0.05], [1046.0, 0.2]], 0.4)
 	_sonidos["inflar"] = _inflar(2.4)
 	_sonidos["explosion"] = _explosion(1.6)
 	_sonidos["risa"] = _risa(7)

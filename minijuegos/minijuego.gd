@@ -22,6 +22,9 @@ var tiempo_turno := 0.0        ## segundos por turno; 0 = sin límite
 var restante := 0.0
 var finalizado := false
 var _tiempo_vencido := false
+## Botón rojo de turno: el que tiene el turno lo mira y aprieta E para pasar.
+var usa_boton := false
+var _boton_apretado := false   ## ya lo apretaron en este turno (esperando que pase)
 
 
 func preparar(datos: Dictionary) -> void:
@@ -60,6 +63,25 @@ func _sin_jugadores_disponibles() -> void:
 
 
 func puede_jugar(_id: int) -> bool:
+	return true
+
+
+## ¿Ahora se puede pasar el turno con el botón? (por ejemplo, no en la última chance)
+func boton_habilitado() -> bool:
+	return usa_boton and not finalizado and not _boton_apretado and es_mi_turno()
+
+
+## Host: lo que pasa cuando el del turno apretó el botón (después de que la mano llegó).
+func _al_apretar_boton(_id: int) -> void:
+	pasar_turno()
+
+
+## Para llamar desde _unhandled_input con E: si estás mirando el botón y es tu turno, lo aprieta.
+func intentar_boton() -> bool:
+	if not boton_habilitado() or mesa == null or not mesa.mirando_boton():
+		return false
+	_boton_apretado = true
+	_srv_boton.rpc_id(1)
 	return true
 
 
@@ -134,6 +156,7 @@ func jugador_salio(id: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func _set_turno(idx: int) -> void:
 	turno_idx = idx
+	_boton_apretado = false
 	restante = tiempo_turno
 	_tiempo_vencido = false
 	var id := jugador_de_turno()
@@ -141,6 +164,33 @@ func _set_turno(idx: int) -> void:
 		mesa.resaltar_turno(id)
 	turno_cambio.emit(id)
 	_al_cambiar_turno(id)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _srv_boton() -> void:
+	if not multiplayer.is_server() or finalizado:
+		return
+	var id := quien_llama()
+	if id != jugador_de_turno() or not usa_boton:
+		return
+	var turno_antes := turno_idx
+	_apreto_boton.rpc(id)
+	await get_tree().create_timer(1.0).timeout
+	if not finalizado and turno_idx == turno_antes and jugador_de_turno() == id:
+		_al_apretar_boton(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apreto_boton(id: int) -> void:
+	if id == yo():
+		_boton_apretado = true
+	var p = mesa.personaje_de(id) if mesa else null
+	if p and mesa.boton:
+		p.apretar_boton(mesa.boton.global_position)
+		get_tree().create_timer(0.42).timeout.connect(func():
+			if is_instance_valid(mesa) and mesa.boton:
+				mesa.boton.apretar()
+				Sonidos.tocar("boton", -3.0))
 
 
 @rpc("authority", "call_local", "reliable")
