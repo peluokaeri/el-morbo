@@ -481,20 +481,20 @@ func _mesa_extra(pos: Vector3) -> void:
 
 
 ## Silla de bodegón (madera torneada). La usa también cada personaje.
-static func silla(mat_madera: Material) -> Node3D:
+static func silla(mat_madera: Material, asiento_alto: float = 0.46) -> Node3D:
 	var s := Node3D.new()
-	var asiento_alto := 0.46
+	var dy := asiento_alto - 0.46
 	Geo.cilindro(s, 0.22, 0.21, 0.035, Vector3(0, asiento_alto, 0), mat_madera, Vector3.ZERO, 24)
 	var pata := Geo.torneado(PackedVector2Array([Vector2(0, 0), Vector2(0.016, 0), Vector2(0.02, 0.15),
 		Vector2(0.016, 0.3), Vector2(0.022, 0.4), Vector2(0.018, asiento_alto - 0.02), Vector2(0, asiento_alto - 0.02)]), 10)
 	for a in [0.785, 2.356, 3.927, 5.498]:
 		Geo.malla(s, pata, mat_madera, Vector3(cos(a) * 0.16, 0, sin(a) * 0.16), Vector3(0, 0, 0))
-	Geo.toroide(s, 0.14, 0.155, Vector3(0, 0.2, 0), mat_madera)
+	Geo.toroide(s, 0.14, 0.155, Vector3(0, 0.2 + dy * 0.5, 0), mat_madera)
 	# Respaldo curvo (detrás = +Z)
 	for x in [-0.15, 0.15]:
 		Geo.cilindro(s, 0.014, 0.016, 0.5, Vector3(x, asiento_alto + 0.25, 0.17), mat_madera, Vector3(-0.1, 0, 0))
 	for yy in [0.68, 0.88]:
-		Geo.caja(s, Vector3(0.32, 0.07, 0.02), Vector3(0, yy, 0.18 + (yy - 0.68) * 0.1), mat_madera, Vector3(-0.1, 0, 0))
+		Geo.caja(s, Vector3(0.32, 0.07, 0.02), Vector3(0, yy + dy, 0.18 + (yy - 0.68) * 0.1), mat_madera, Vector3(-0.1, 0, 0))
 	return s
 
 

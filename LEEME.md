@@ -109,6 +109,24 @@ Controles:
 - Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras, debate y votación. Si quedan solo el impostor y uno más, gana el impostor.
 - Mínimo 3 jugadores. 1 impostor.
 
+## Minijuego 4: Ruleta rusa
+
+- De 2 a 8 jugadores, **3 vidas** cada uno: los corazones arriba de la cabeza los ven todos.
+- Al cargar el revólver se ve en la mesa y en un cartel cuántas balas son **de verdad** (rojas) y cuántas **de fogueo** (grises). Entran mezcladas: hay que acordarse.
+- En tu turno: mirás a alguien + **E** = le disparás. **F** = te disparás a vos. Si te tirás a vos y era de fogueo, seguís jugando; si no, pasa el turno. Si se te acaba el minuto, te disparás a vos.
+- Tiro de verdad: si le quedan vidas, cae de jeta sobre la mesa con sangre, a los 3 segundos se cura y se levanta mareado. Con la última vida le explota la cabeza en el acto, con medio segundo de cámara lenta.
+- Con cada carga se reparten **2 ítems** a cada uno (máximo 6), que se ven sobre la mesa. En tu turno los usás con **1 a 6**:
+  - Anteojos del abuelo: ves si la próxima es de verdad.
+  - Sifón: sacás la próxima bala y todos ven qué era.
+  - Fernet: +1 vida.
+  - Esposas: el que mirás (o el que sigue) pierde su turno.
+  - Facón: el próximo tiro saca 2 vidas.
+  - Llamada anónima: te dicen qué es una bala de más adelante.
+  - Moneda trucha: da vuelta la próxima bala.
+  - Mano larga: le robás un ítem al que mirás y lo usás en el momento.
+  - Empanada dudosa: 50% +2 vidas, 50% perdés una.
+- Gana el último vivo (y el bartender le lleva la cerveza). Números para ajustar arriba de todo en `minijuegos/ruleta.gd`.
+
 ## Volumen de cada uno
 
 - En la pausa (**ESC**) → "Volumen de cada uno": una barra para tu micrófono y una por cada jugador de la sala. Se guarda (por nombre) para la próxima.
@@ -117,8 +135,8 @@ Controles:
 ## Premio del ganador: cerveza y maníes
 
 - Cuando alguien gana (adivina en ¿Quién soy? o en el del número, o gana en el impostor), el bartender prepara el trago, sale de atrás del mostrador, rodea la mesa y le deja **una cerveza y un platito de maníes**. Si ganan varios, los atiende en orden, volviendo a la barra cada vez. Todos lo ven igual.
-- **Cerveza:** mirala + **E** = un sorbo (3 por vaso). Al terminarla quedás en pedo unos segundos. Al ratito (1 minuto) el bartender te trae otra; si hay un ganador nuevo sin atender, va primero.
-- **Maníes:** **clic izquierdo** tira uno hacia donde mirás. Si mirás a alguien, le pega: le rebota la cabeza y se le sacude un poco la cámara. Son infinitos, pero de a 10: después hay que esperar 15 segundos a que se recarguen. Abajo a la derecha ves cuántos te quedan.
+- **Cerveza:** cuando la mirás se marca con un borde amarillo y aparece "E: tomar". **E** = un sorbo (3 por vaso). Al terminarla quedás en pedo unos segundos. Al ratito (1 minuto) el bartender te trae otra; si hay un ganador nuevo sin atender, va primero.
+- **Maníes:** **clic izquierdo** tira uno hacia donde mirás. Si mirás a alguien, le pega: le rebota la cabeza y se le sacude un poco la cámara. Son infinitos, pero de a 10: después hay que esperar 15 segundos a que se recarguen. Abajo a la derecha ves cuántos te quedan, y cuando se terminan el platito queda vacío hasta que se recargan.
 - Los números se cambian arriba de todo en `scripts/premios.gd`. Para probar, el host puede apretar **F8** en partida y se gana el premio.
 
 ## Eventos random (jackpot)

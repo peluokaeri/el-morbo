@@ -9,6 +9,8 @@ extends RefCounted
 ## escala: tamaño en el juego. alto: cuánto se sube el modelo para que quede bien
 ## sentado en la silla. papel: dónde va el papelito, relativo al hueso "head"
 ## (en metros del modelo, +Y arriba, +Z hacia la cara).
+## silla: cuánto más alta (+) o más baja (-) es su silla, para emparejar la altura de los ojos.
+## ojos: dónde están los ojos relativo al hueso "head" (si no es lo de siempre).
 
 const PERSONAJES := {
 	"tano": {
@@ -94,6 +96,7 @@ const PERSONAJES := {
 		"papel": Vector3(0, 0.21, 0.17),
 		"papel_giro": -0.2,
 		"color": Color(0.45, 0.7, 0.35),
+		"silla": 0.11,
 	},
 	"marselo": {
 		"nombre": "Marselo",
@@ -119,6 +122,7 @@ const PERSONAJES := {
 		"papel_giro": -0.2,
 		"ojos": Vector3(0, 0.17, 0.08),
 		"color": Color(0.9, 0.7, 0.35),
+		"silla": -0.09,
 	},
 }
 

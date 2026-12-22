@@ -253,14 +253,21 @@ func _srv_tirar(objetivo: int, punto: Vector3) -> void:
 	balas -= 1
 	_balas[id] = balas
 	_prox_mani[id] = t + (RECARGA_MANI_SEG - 0.3 if balas <= 0 else PAUSA_MANI_SEG - 0.1)
-	_mani.rpc(id, objetivo, punto)
+	_mani.rpc(id, objetivo, punto, balas)
 
 
 @rpc("authority", "call_local", "reliable")
-func _mani(de: int, a: int, punto: Vector3) -> void:
+func _mani(de: int, a: int, punto: Vector3, quedan: int = 1) -> void:
 	var p = mesa.personaje_de(de)
 	if p == null:
 		return
+	if quedan <= 0:
+		# Se quedó sin maníes: el platito queda vacío hasta que se recargan.
+		p.set_manies_llenos(false)
+		var gen := _gen
+		get_tree().create_timer(RECARGA_MANI_SEG).timeout.connect(func():
+			if gen == _gen and is_instance_valid(p):
+				p.set_manies_llenos(true))
 	var desde: Vector3 = p.posicion_mano_tiro()
 	var hasta := punto
 	var q = mesa.personaje_de(a) if a != 0 else null
@@ -322,6 +329,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if mesa and not mesa.en_lobby():
+		var yo = mesa.personaje_de(Red.mi_id())
+		if yo and yo.has_method("resaltar_cerveza"):
+			yo.resaltar_cerveza(puedo_tomar() and mirando_cerveza() and not mesa.espectador)
 	if _mi_pausa > 0.0:
 		_mi_pausa -= delta
 	if _mi_recarga > 0.0:

@@ -110,6 +110,9 @@ var _vaso: Node3D = null
 var _liquido: MeshInstance3D = null
 var _espuma: MeshInstance3D = null
 var _plato_mani: Node3D = null
+var _manies: Array = []          ## los maníes del platito (se esconden cuando se terminan)
+var _borde_vaso: MeshInstance3D = null
+var _cartel_vaso: Label3D = null
 var _sorbos := 0
 var _tomar_t := -1.0
 var _sorbos_despues := 0
@@ -848,6 +851,26 @@ func _armar_premio() -> void:
 		var r := sqrt(rng.randf()) * 0.055
 		var m := Geo.esfera(_plato_mani, 0.012, Vector3(cos(a) * r, 0.036 + rng.randf() * 0.012, sin(a) * r), mani, Vector3(1.0, 0.85, 1.5))
 		m.rotation = Vector3(rng.randf() * 3.0, rng.randf() * 3.0, 0)
+		_manies.append(m)
+	# Reborde que se prende cuando lo mirás (solo en tu PC) + cartelito "E: tomar"
+	var borde := StandardMaterial3D.new()
+	borde.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	borde.albedo_color = Color(1.0, 0.85, 0.25)
+	borde.cull_mode = BaseMaterial3D.CULL_FRONT
+	_borde_vaso = Geo.cilindro(_vaso, 0.047, 0.04, ALTO_VASO + 0.014, Vector3(0, ALTO_VASO / 2.0, 0), borde)
+	_borde_vaso.visible = false
+	_cartel_vaso = Label3D.new()
+	_cartel_vaso.text = "E: tomar"
+	_cartel_vaso.font_size = 44
+	_cartel_vaso.pixel_size = 0.001
+	_cartel_vaso.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_cartel_vaso.no_depth_test = true
+	_cartel_vaso.modulate = Color(1.0, 0.9, 0.4)
+	_cartel_vaso.outline_size = 10
+	_cartel_vaso.outline_modulate = Color(0, 0, 0)
+	_cartel_vaso.position = Vector3(0, ALTO_VASO + 0.06, 0)
+	_cartel_vaso.visible = false
+	_vaso.add_child(_cartel_vaso)
 	_vaso.visible = false
 	_plato_mani.visible = false
 
@@ -876,6 +899,20 @@ func poner_cerveza(sorbos: int) -> void:
 func poner_manies(si: bool) -> void:
 	_armar_premio()
 	_plato_mani.visible = si
+	set_manies_llenos(true)
+
+
+## Platito con maníes o vacío (mientras se recargan).
+func set_manies_llenos(si: bool) -> void:
+	for m in _manies:
+		m.visible = si
+
+
+## Solo en la PC del dueño: reborde y "E: tomar" cuando mira el vaso.
+func resaltar_cerveza(si: bool) -> void:
+	if _borde_vaso:
+		_borde_vaso.visible = si
+		_cartel_vaso.visible = si
 
 
 func sacar_premio() -> void:
@@ -1318,7 +1355,8 @@ func _cargar_modelo() -> void:
 	_modelo.rotation.y = PI  # el modelo mira a +Z; acá se mira a -Z
 	_escala_base = float(d["escala"])
 	_modelo.scale = Vector3.ONE * _escala_base
-	_modelo.position.y = float(d["alto"])
+	var silla_dy := float(d.get("silla", 0.0))   ## silla más alta (+) o más baja (-) para emparejar alturas
+	_modelo.position.y = float(d["alto"]) + silla_dy
 	add_child(_modelo)
 	_z_mano = float(d.get("mano_z", -0.38))
 	_ojos_hueso = d.get("ojos", Vector3(0, 0.14, 0.1))
@@ -1362,6 +1400,12 @@ func _cargar_modelo() -> void:
 		_manchas_propias.clear()
 		for m in _modelo.find_children("*", "MeshInstance3D", true, false):
 			m.layers = Gore.CAPA_PERSONAJES
+	if absf(silla_dy) > 0.001:
+		var pos_silla := _silla.position
+		_silla.queue_free()
+		_silla = Bodegon.silla(Geo.madera(Color(0.3, 0.15, 0.07), Color(0.13, 0.05, 0.02), 1, 0.4), 0.46 + silla_dy)
+		_silla.position = pos_silla
+		add_child(_silla)
 	_silla.position.y = float(d["alto"]) - 0.2
 	_ojos_local = to_local(posicion_ojos()) if is_inside_tree() else Vector3(0, 1.25, -0.05)
 	_anotador.position = Vector3(0.0, 0.779, _z_mano - 0.07)
