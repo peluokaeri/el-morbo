@@ -131,6 +131,7 @@ var _arma_peso := 0.0
 var _arma_dir := Vector3(0, 0, -1)
 var _retroceso := 0.0
 var _herido_t := -1.0
+const ESCALA_REVOLVER_MANO := 1.6   ## tiene que coincidir con ruleta.gd ESCALA_REVOLVER
 var _apretar_pos := Vector3.ZERO
 var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   ## espacio del personaje
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
@@ -1179,6 +1180,29 @@ func reventar_ya() -> void:
 	_reventar()
 
 
+## Después de posar el esqueleto: el revólver va en el puño de la mano derecha.
+## Hueso de la mano: Y = hacia los dedos, Z = sale de la palma, X = lado del pulgar.
+## La culata queda atravesando el puño, el caño sigue a los nudillos (Y) y el martillo
+## mira al lado del pulgar.
+func _pegar_arma() -> void:
+	if _arma_peso <= 0.0 or _skeleton == null:
+		return
+	var i := _skeleton.find_bone("hand.R")
+	if i < 0:
+		return
+	var g := _skeleton.global_transform * _skeleton.get_bone_global_pose(i)
+	var b := g.basis.orthonormalized()
+	var xh := b.x
+	var yh := b.y
+	var zh := b.z
+	var k := maxf(_k_mano, 0.5)
+	var puno := g.origin + yh * (0.075 * k) + zh * (0.03 * k)
+	var base := Basis(-zh, xh, -yh)
+	# punto de la culata en el modelo del revólver (ver ruleta.gd, ESCALA_REVOLVER)
+	var culata_local := Vector3(0, -0.045, 0.045) * ESCALA_REVOLVER_MANO
+	arma_transform = Transform3D(base, puno - base * culata_local)
+
+
 func tiene_arma_en_mano() -> bool:
 	return _arma_peso > 0.35
 
@@ -1209,9 +1233,12 @@ func _arma(delta: float) -> void:
 			dir = (b - hombro).normalized()
 			muneca = hombro + dir * _alcance * 0.92
 		"sien":
-			var ojos := _ojos_sin_camara()
-			dir = Vector3(-1, 0.05, -0.15).normalized()
-			muneca = ojos + Vector3(0.24 * _k_mano, -0.06, 0.04)
+			# La boca del caño contra la sien: la mano queda al costado, a un caño de distancia.
+			var sien := _ojos_sin_camara() + Vector3(0.08, 0.01, 0.07)
+			var largo := 0.075 * _k_mano + 0.29 * ESCALA_REVOLVER_MANO / 1.6
+			var desde := Vector3(1.0, -0.25, -0.35).normalized()
+			muneca = sien + desde * largo
+			dir = -desde
 	var k := 1.0 - exp(-delta * 10.0)
 	_arma_dir = _arma_dir.lerp(dir, k).normalized()
 	var d := _arma_dir
@@ -1231,10 +1258,7 @@ func _arma(delta: float) -> void:
 	var objetivo := [0.75, PUNIO, PUNIO, PUNIO, [0.5, 0.45, 0.3]]
 	for i in 5:
 		_mod.dedos_r[i] = _a_v3(_mod.dedos_r[i]).lerp(_a_v3(objetivo[i]), peso)
-	# El revólver: culata en la palma, caño hacia d
-	var arriba := d.cross(palma).normalized()
-	var origen := muneca + d * 0.07 * _k_mano + arriba * 0.035 - palma * 0.01
-	arma_transform = global_transform * Transform3D(Basis(-palma, arriba, -d).orthonormalized(), origen)
+	# El revólver se acomoda al hueso de la mano ya posado (ver _pegar_arma).
 
 
 ## Largo de la mano (muñeca a punta del índice) relativo al del Tano.
@@ -1379,6 +1403,7 @@ func _cargar_modelo() -> void:
 		_mod.personaje = self
 		_mod.pose_pinza = _leer_pinza()
 		_skeleton.add_child(_mod)
+		_skeleton.skeleton_updated.connect(_pegar_arma)
 		_mod.ocultar_cabeza = es_local
 		_cabeza_att = BoneAttachment3D.new()
 		_cabeza_att.bone_name = "head"

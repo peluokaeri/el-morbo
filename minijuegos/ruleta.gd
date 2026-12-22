@@ -21,7 +21,7 @@ const DEMORA_FINAL := 7.0
 const ANGULO_APUNTAR := 0.2
 const CAMARA_LENTA := 0.25          ## velocidad del juego en la cámara lenta del tiro final
 const CAMARA_LENTA_SEG := 0.5       ## segundos reales
-const ESCALA_REVOLVER := 2.0
+const ESCALA_REVOLVER := 1.6   ## tiene que coincidir con personaje.gd ESCALA_REVOLVER_MANO
 
 const ITEMS := {
 	"anteojos": {"nombre": "Anteojos del abuelo", "icono": "👓", "ayuda": "Ves si la próxima bala es de verdad"},
