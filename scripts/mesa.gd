@@ -149,6 +149,8 @@ func agregar_minijuego(mj: Minijuego) -> void:
 
 func sacar_minijuego() -> void:
 	_aviso = ""
+	for id in _presos_lbl.keys():
+		marcar_preso(id, false)
 	if minijuego:
 		remove_child(minijuego)
 		minijuego.queue_free()
@@ -170,6 +172,99 @@ func limpiar_sangre() -> void:
 	if _sangre:
 		for c in _sangre.get_children():
 			c.queue_free()
+
+
+## Susurro: a quién le hablás bajito. Es el vecino de asiento (izquierda o derecha)
+## que te queda más para el lado que estás mirando.
+func vecino_mirado() -> int:
+	var yo = personaje_de(Red.mi_id())
+	if yo == null or _camara == null:
+		return 0
+	var centro := Vector3.ZERO
+	var a_yo := atan2(yo.global_position.z - centro.z, yo.global_position.x - centro.x)
+	var izq := 0
+	var der := 0
+	var d_izq := INF
+	var d_der := INF
+	for id in personajes:
+		if id == Red.mi_id() or personajes[id].explotado:
+			continue
+		var q: Vector3 = personajes[id].global_position
+		var d := wrapf(atan2(q.z - centro.z, q.x - centro.x) - a_yo, -PI, PI)
+		if d > 0.0 and d < d_der:
+			d_der = d
+			der = id
+		elif d <= 0.0 and -d < d_izq:
+			d_izq = -d
+			izq = id
+	if izq == 0 or der == 0:
+		return izq if izq != 0 else der
+	var mira := -_camara.global_transform.basis.z
+	mira.y = 0.0
+	var hacia_izq: Vector3 = personajes[izq].global_position - yo.global_position
+	var hacia_der: Vector3 = personajes[der].global_position - yo.global_position
+	hacia_izq.y = 0.0
+	hacia_der.y = 0.0
+	return izq if mira.normalized().dot(hacia_izq.normalized()) >= mira.normalized().dot(hacia_der.normalized()) else der
+
+
+## 🤫 arriba de la cabeza del que está susurrando (lo ven todos, menos él mismo).
+var _susurro_lbl: Dictionary = {}
+func actualizar_susurros() -> void:
+	for id in _susurro_lbl.keys():
+		if not Micro.susurrando.has(id):
+			if is_instance_valid(_susurro_lbl[id]):
+				_susurro_lbl[id].queue_free()
+			_susurro_lbl.erase(id)
+	for id in Micro.susurrando:
+		if id == Red.mi_id() or _susurro_lbl.has(id) or not personajes.has(id):
+			continue
+		var l := Label3D.new()
+		l.text = "🤫"
+		l.font = preload("res://scripts/eventos.gd").fuente_con_emoji()
+		l.font_size = 72
+		l.pixel_size = 0.0022
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		add_child(l)
+		_susurro_lbl[id] = l
+	_actualizar_controles()
+
+
+## Cartelito "PRESO" que titila azul y rojo arriba de la cabeza hasta que pierde el turno.
+var _presos_lbl: Dictionary = {}
+func marcar_preso(id: int, si: bool) -> void:
+	if not si:
+		if _presos_lbl.has(id):
+			if is_instance_valid(_presos_lbl[id]):
+				_presos_lbl[id].queue_free()
+			_presos_lbl.erase(id)
+		return
+	if _presos_lbl.has(id) or not personajes.has(id):
+		return
+	var l := Label3D.new()
+	l.text = "EN CANA"
+	l.font_size = 64
+	l.pixel_size = 0.0022
+	l.outline_size = 14
+	l.outline_modulate = Color(0, 0, 0, 0.9)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = false
+	add_child(l)
+	_presos_lbl[id] = l
+
+
+func _mover_presos() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for id in _presos_lbl:
+		var l: Label3D = _presos_lbl[id]
+		var p = personajes.get(id)
+		if p == null or not is_instance_valid(l):
+			continue
+		l.visible = id != Red.mi_id() or espectador
+		l.global_position = p.posicion_ojos() + Vector3(0, 0.74, 0)
+		l.modulate = Color(0.35, 0.55, 1.0) if fmod(t, 0.5) < 0.25 else Color(1.0, 0.25, 0.25)
 
 
 func set_cartel(id: int, texto: String, color: Color = Color(0.12, 0.1, 0.35)) -> void:
@@ -393,6 +488,12 @@ const FOV_ZOOM := 30.0
 
 
 func _process(delta: float) -> void:
+	if not _presos_lbl.is_empty():
+		_mover_presos()
+	for id in _susurro_lbl:
+		var p = personajes.get(id)
+		if p and is_instance_valid(_susurro_lbl[id]):
+			_susurro_lbl[id].global_position = p.posicion_ojos() + Vector3(0, 0.56, 0)
 	if _intro_t > 0.0:
 		_intro_t -= delta
 		if _intro_t <= 0.0:
@@ -506,9 +607,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if event.pressed and Red.soy_host() and minijuego == null:
 					_empezar_ronda()
 			KEY_F9:
-				# Para probar: el host larga un evento random ya.
+				# Para probar: el host larga un evento random ya (Shift+F9 policía, Ctrl+F9 temblor).
 				if event.pressed and Red.soy_host() and minijuego != null:
-					eventos.forzar()
+					eventos.forzar("policia" if event.shift_pressed else ("temblor" if event.ctrl_pressed else ""))
 			KEY_F8:
 				# Para probar: el host se gana la cerveza y los maníes.
 				if event.pressed and Red.soy_host() and minijuego != null:
@@ -732,7 +833,7 @@ func _armar_ui() -> void:
 		cp.add_child(cod)
 	cp.add_child(HSeparator.new())
 	cp.add_child(Tema.titulo("Controles", 20))
-	cp.add_child(Tema.label("Mouse: mirar   ·   clic derecho: zoom\nE: usar lo que mirás (anotador, botón, vaso, ítem...)\nT (mantener): gestos   ·   clic izquierdo: tirar maní\nM: mutear   ·   TAB: puntos   ·   ESC: pausa\nF11: pantalla completa", 15, Color(1, 0.95, 0.85, 0.8)))
+	cp.add_child(Tema.label("Mouse: mirar   ·   clic derecho: zoom\nE: usar lo que mirás (anotador, botón, vaso, ítem...)\nT (mantener): gestos   ·   clic izquierdo: tirar maní\nB (mantener): susurrarle al de al lado (el que mirás)\nM: mutear   ·   TAB: puntos   ·   ESC: pausa\nF11: pantalla completa", 15, Color(1, 0.95, 0.85, 0.8)))
 
 
 var _volumenes: PanelContainer
@@ -907,6 +1008,12 @@ func _actualizar_controles() -> void:
 		lineas.append("🔇 MUTEADO  (M)")
 	elif Micro.push_to_talk:
 		lineas.append("● hablando" if Micro.hablando else "Hablar: mantené " + OS.get_keycode_string(Micro.tecla_ptt))
+	var yo_id := Red.mi_id()
+	if Micro.susurro_a != 0:
+		lineas.append("🤫 Le susurrás a %s" % Red.nombre_de(Micro.susurro_a))
+	for quien in Micro.susurrando:
+		if Micro.susurrando[quien] == yo_id:
+			lineas.append("🤫 %s te está susurrando" % Red.nombre_de(quien))
 	if _aviso != "":
 		lineas.append(_aviso)
 	if _aviso_temp != "":

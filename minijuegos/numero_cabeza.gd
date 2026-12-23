@@ -79,6 +79,10 @@ func _exit_tree() -> void:
 		p.soltar_papel()
 
 
+func admite_policia() -> bool:
+	return true
+
+
 func puede_jugar(id: int) -> bool:
 	return _puede_adivinar(id)
 

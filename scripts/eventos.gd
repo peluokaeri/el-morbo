@@ -19,7 +19,13 @@ const EVENTOS := {
 	"luz": {"nombre": "La luz se hizo pichí", "icono": "💡", "sub": "Se cortó la luz… a ver quién lee los papeles", "dur": 25.0, "color": Color(1.0, 0.9, 0.3)},
 	"telefono": {"nombre": "Teléfono descompuesto", "icono": "📞", "sub": "Cada voz sale de otra boca", "dur": 30.0, "color": Color(0.4, 0.75, 1.0)},
 	"tinto": {"nombre": "Se le fue la mano con el tinto", "icono": "🍷", "sub": "%s está en pedo", "dur": 40.0, "color": Color(0.85, 0.15, 0.3)},
+	# Sorpresas: no pasan por el jackpot, caen de golpe.
+	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable más de %d segundos va en cana", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
+	"temblor": {"nombre": "¡Temblor!", "icono": "🌋", "sub": "", "dur": 5.0, "color": Color(0.85, 0.6, 0.3), "sorpresa": true},
 }
+const POLICIA_LIMITE := 12.0        ## segundos hablando (en total) durante el allanamiento para ir preso
+const POLICIA_LLEGA := 6.0          ## sirena acercándose + frenada antes del cartel
+const UMBRAL_HABLA := 0.15          ## nivel de boca que cuenta como hablar
 const TONO_ARDILLA := 1.75
 const TONO_FUMADOR := 0.62
 const LUZ_PICHI := 0.06            ## cuánta luz queda (0 a 1)
@@ -38,6 +44,10 @@ var _gen := 0
 var _exposicion_orig := -1.0
 var _tono_orig := 1.0
 var _env: Environment = null
+var _hablado: Dictionary = {}       ## policía: id -> segundos hablados (el host cuenta, todos lo ven)
+var _midiendo := false
+var _envio_t := 0.0
+var _temblo := false                ## el temblor pasa una sola vez por noche (lo caído queda caído)
 
 # UI
 var _capa: CanvasLayer
@@ -72,8 +82,21 @@ func _process(delta: float) -> void:
 	if activo != "" and _resta > 0.0:
 		_resta -= delta
 		_indicador.text = "%s %s  ·  %d s" % [EVENTOS[activo].icono, EVENTOS[activo].nombre, ceili(maxf(_resta, 0.0))]
+		if activo == "policia" and _midiendo:
+			var yo := Red.mi_id()
+			if float(_hablado.get(yo, 0.0)) >= POLICIA_LIMITE:
+				_indicador.text += "\nVas en cana"
+			elif mesa and mesa.personaje_de(yo) and not mesa.personaje_de(yo).explotado:
+				_indicador.text += "\nHablaste %d de %d s" % [int(_hablado.get(yo, 0.0)), int(POLICIA_LIMITE)]
+	if _temblo and mesa and mesa.en_lobby():
+		_temblo = false
+		var b := _bodegon()
+		if b:
+			b.reacomodar()
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server():
 		return
+	if _midiendo:
+		_medir_charla(delta)
 	if mesa == null or mesa.en_lobby() or mesa.minijuego == null:
 		return
 	if _cuantos >= MAX_POR_PARTIDA:
@@ -105,7 +128,13 @@ func _lanzar(clave: String = "") -> void:
 	var claves := EVENTOS.keys()
 	if clave == "":
 		claves.erase(_ultimo)
+		if not mesa.minijuego.admite_policia():
+			claves.erase("policia")
+		if _temblo:
+			claves.erase("temblor")
 		clave = claves[randi() % claves.size()]
+	elif clave == "policia" and not mesa.minijuego.admite_policia():
+		return
 	_ultimo = clave
 	_cuantos += 1
 	_prox = -1.0
@@ -156,6 +185,9 @@ func _evento(clave: String, objetivo: int, mapa: Dictionary, semilla: int) -> vo
 		if Red.jugadores.has(objetivo):
 			nom = str(Red.jugadores[objetivo].get("nombre", nom))
 		sub = ("¡Vos estás en pedo!" if objetivo == Red.mi_id() else sub % nom)
+	if ev.get("sorpresa", false):
+		await _sorpresa(clave, semilla, gen)
+		return
 	await _jackpot(clave, semilla, sub)
 	if gen != _gen:
 		return
@@ -230,6 +262,12 @@ func limpiar() -> void:
 		Micro.redireccion = {}
 		if activo == "luz":
 			_luz(false)
+		if activo == "policia":
+			var b := _bodegon()
+			if b:
+				b.policia(false)
+	_midiendo = false
+	_hablado.clear()
 	_gen += 1
 	activo = ""
 	_cuantos = 0
@@ -242,6 +280,128 @@ func limpiar() -> void:
 		_indicador.visible = false
 
 
+# --- Sorpresas: policía y temblor ------------------------------------------------
+
+func _bodegon() -> Bodegon:
+	if get_tree().current_scene == null:
+		return null
+	for n in get_tree().current_scene.find_children("*", "Node3D", true, false):
+		if n is Bodegon:
+			return n
+	return null
+
+
+func _sorpresa(clave: String, semilla: int, gen: int) -> void:
+	var b := _bodegon()
+	var ev: Dictionary = EVENTOS[clave]
+	if clave == "temblor":
+		_temblo = true
+		Sonidos.tocar("temblor", 0.0)
+		if b:
+			b.temblor(semilla, float(ev.dur))
+		_mostrar_cartel(ev.nombre, "¡Agárrense!", ev.color, 2.0)
+		var t := 0.0
+		while t < float(ev.dur):
+			await get_tree().process_frame
+			if gen != _gen:
+				return
+			t += get_process_delta_time()
+			var fuerza := smoothstep(0.0, 0.8, t) * (1.0 - smoothstep(float(ev.dur) - 1.2, float(ev.dur), t))
+			if mesa:
+				mesa.sacudir_camara(0.12 + 0.3 * fuerza * (0.6 + 0.4 * sin(t * 13.0)))
+		activo = ""
+		return
+	# Policía: primero se escucha venir, después frena en la puerta y entran las luces.
+	var ventana: Vector3 = b.ventana.global_position + Vector3(0, 1.8, 0) if b and b.ventana else Vector3(4.5, 1.8, -0.6)
+	Sonidos.tocar_en("sirena", ventana + Vector3(0, 0, -2.0), 4.0)
+	await get_tree().create_timer(POLICIA_LLEGA - 2.4).timeout
+	if gen != _gen:
+		return
+	if b:
+		b.policia(true)
+	await get_tree().create_timer(1.0).timeout
+	if gen != _gen:
+		return
+	Sonidos.tocar_en("frenada", ventana, 4.0)
+	await get_tree().create_timer(1.4).timeout
+	if gen != _gen:
+		return
+	_hablado.clear()
+	_midiendo = true
+	_mostrar_cartel(ev.nombre, ev.sub % int(POLICIA_LIMITE), ev.color, 3.0)
+	_resta = float(ev.dur)
+	_indicador.visible = true
+	await get_tree().create_timer(float(ev.dur)).timeout
+	if gen != _gen:
+		return
+	_midiendo = false
+	Sonidos.tocar_en("sirena_corta", ventana, 2.0)
+	if b:
+		b.policia(false)
+	activo = ""
+	_indicador.visible = false
+	var presos: Array = []
+	if mesa and mesa.minijuego:
+		for id in mesa.minijuego.presos:
+			presos.append(Red.nombre_de(id))
+	if presos.is_empty():
+		_mostrar_cartel("Se fue la policía", "Nadie fue en cana", ev.color, 2.5)
+	else:
+		_mostrar_cartel("Se fue la policía", "En cana: " + ", ".join(presos) + " (pierden el próximo turno)", ev.color, 3.0)
+
+
+## Host: cuenta los segundos que habla cada uno durante el allanamiento.
+func _medir_charla(delta: float) -> void:
+	if mesa == null or mesa.minijuego == null:
+		return
+	for id in mesa.personajes:
+		var p = mesa.personajes[id]
+		if p.explotado or float(_hablado.get(id, 0.0)) >= POLICIA_LIMITE or Micro.susurrando.has(id):
+			continue   # susurrar no cuenta: la policía no lo escucha   # un solo preso por persona en cada allanamiento
+		if p._boca_voz > UMBRAL_HABLA:
+			_hablado[id] = float(_hablado.get(id, 0.0)) + delta
+			if _hablado[id] >= POLICIA_LIMITE:
+				mesa.minijuego.meter_preso(id)
+				_cae_preso.rpc(id)
+	_envio_t -= delta
+	if _envio_t <= 0.0:
+		_envio_t = 0.5
+		_charla.rpc(_hablado)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _charla(hablado: Dictionary) -> void:
+	_hablado = hablado
+
+
+@rpc("authority", "call_local", "reliable")
+func _cae_preso(id: int) -> void:
+	Sonidos.tocar("sirena_corta", -4.0)
+	if mesa:
+		if id == Red.mi_id():
+			mesa.aviso_temporal("🚔 Hablaste de más: vas en cana (perdés tu próximo turno)")
+		else:
+			mesa.aviso_temporal("🚔 %s habló de más: va en cana" % Red.nombre_de(id))
+
+
+## Cartel grande sin la máquina (para las sorpresas).
+func _mostrar_cartel(titulo: String, sub: String, color: Color, seg: float) -> void:
+	_maquina.visible = false
+	_cartel.text = titulo.to_upper()
+	_cartel.add_theme_color_override("font_color", color)
+	_sub.text = sub
+	_cartel.visible = true
+	_sub.visible = sub != ""
+	_cartel.pivot_offset = _cartel.size / 2.0
+	_cartel.scale = Vector2(0.3, 0.3)
+	create_tween().tween_property(_cartel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var gen := _gen
+	await get_tree().create_timer(seg).timeout
+	if gen == _gen and _maquina.visible == false:
+		_cartel.visible = false
+		_sub.visible = false
+
+
 # --- Jackpot -----------------------------------------------------------------------
 
 func _jackpot(clave: String, semilla: int, sub: String) -> void:
@@ -250,7 +410,8 @@ func _jackpot(clave: String, semilla: int, sub: String) -> void:
 	rng.seed = semilla
 	var iconos: Array = []
 	for k in EVENTOS:
-		iconos.append(EVENTOS[k].icono)
+		if not EVENTOS[k].get("sorpresa", false):
+			iconos.append(EVENTOS[k].icono)
 	var final: String = EVENTOS[clave].icono
 	_maquina.visible = true
 	_maquina.modulate = Color(1, 1, 1, 0)

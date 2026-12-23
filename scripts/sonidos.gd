@@ -44,6 +44,11 @@ func _ready() -> void:
 	_sonidos["moneda"] = _notas([[3200.0, 0.06], [4100.0, 0.06], [3200.0, 0.06], [4100.0, 0.25]], 0.25)
 	_sonidos["chorro"] = _soplido(0.7, 9000.0)
 	_sonidos["latido"] = _latido()
+	_sonidos["sirena"] = _sirena(6.0)
+	_sonidos["sirena_corta"] = _sirena_corta()
+	_sonidos["frenada"] = _frenada(1.4)
+	_sonidos["temblor"] = _temblor(5.5)
+	_sonidos["vidrios"] = _vidrios(0.9)
 	_sonidos["esposas"] = _notas([[2100.0, 0.02], [1700.0, 0.03], [2600.0, 0.02], [1400.0, 0.12]], 0.45)
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
@@ -174,6 +179,101 @@ func _latido() -> AudioStreamWAV:
 				var f := 55.0 + 30.0 * exp(-tt * 30.0)
 				v += sin(TAU * f * tt) * exp(-tt * 16.0) * minf(tt * 300.0, 1.0) * float(golpe[1])
 		_agregar(datos, v * 0.9)
+	return _wav(datos)
+
+
+## Sirena de patrullero que se acerca (sube el volumen y al final baja un poco el tono).
+func _sirena(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var u := t / dur
+		var f := 760.0 + 520.0 * (0.5 - 0.5 * cos(TAU * t / 1.5))
+		f *= lerpf(1.0, 0.93, smoothstep(0.75, 1.0, u))   # Doppler cuando frena
+		fase += f / MEZCLA
+		var v := tanh(2.5 * sin(TAU * fase)) * 0.6 + sin(TAU * fase * 2.0) * 0.15
+		var vol := lerpf(0.08, 0.75, smoothstep(0.0, 0.8, u)) * minf((dur - t) * 3.0, 1.0)
+		_agregar(datos, v * vol)
+	return _wav(datos)
+
+
+## "Wiu-wiu" corto del patrullero.
+func _sirena_corta() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	var dur := 0.9
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var c := fmod(t, 0.45) / 0.45
+		var f := 900.0 + 700.0 * sin(PI * c)
+		fase += f / MEZCLA
+		var v := tanh(2.5 * sin(TAU * fase)) * 0.55 * minf(t * 40.0, 1.0) * minf((dur - t) * 20.0, 1.0)
+		_agregar(datos, v)
+	return _wav(datos)
+
+
+## Frenada: chirrido de gomas que se apaga y un golpe de suspensión al final.
+func _frenada(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	var ruido := 0.0
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var u := t / dur
+		var f := 2600.0 - 500.0 * u + 120.0 * sin(t * 90.0) + randf_range(-60.0, 60.0)
+		fase += f / MEZCLA
+		ruido = lerpf(ruido, randf() * 2.0 - 1.0, 0.35)
+		var chirrido := (sin(TAU * fase) * 0.5 + ruido * 0.35) * minf(t * 15.0, 1.0) * (1.0 - smoothstep(0.7, 0.92, u))
+		var golpe := 0.0
+		var tg := t - dur * 0.9
+		if tg >= 0.0:
+			golpe = sin(TAU * 70.0 * tg) * exp(-tg * 25.0) * 0.8
+		_agregar(datos, chirrido * 0.6 + golpe)
+	return _wav(datos)
+
+
+## Temblor: retumbe grave con golpes y cosas que tintinean.
+func _temblor(dur: float) -> AudioStreamWAV:
+	var n := int(dur * MEZCLA)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in n:
+		var t := float(i) / MEZCLA
+		var env := smoothstep(0.0, 0.8, t) * (1.0 - smoothstep(dur - 1.4, dur, t))
+		lp = lerpf(lp, randf() * 2.0 - 1.0, 0.012)
+		lp2 = lerpf(lp2, lp, 0.05)
+		buf[i] = lp2 * 14.0 * env * (0.75 + 0.25 * sin(t * 9.0) * sin(t * 2.7))
+	# Cosas que tintinean (solo se suman en su pedacito)
+	for k in 26:
+		var desde := int(randf_range(0.2, dur - 0.6) * MEZCLA)
+		var f := randf_range(1800.0, 4200.0)
+		var a := randf_range(0.05, 0.2)
+		for j in int(0.2 * MEZCLA):
+			var tt := float(j) / MEZCLA
+			buf[desde + j] += sin(TAU * f * tt) * exp(-tt * 30.0) * a
+	var datos := PackedByteArray()
+	for v in buf:
+		_agregar(datos, v)
+	return _wav(datos)
+
+
+## Vidrios que se rompen contra el piso.
+func _vidrios(dur: float) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var trozos: Array = []
+	for k in 18:
+		trozos.append([randf_range(0.0, 0.35) * randf(), randf_range(2500.0, 7000.0), randf_range(0.08, 0.25)])
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var v := (randf() * 2.0 - 1.0) * exp(-t * 14.0) * 0.5
+		for tr in trozos:
+			var tt: float = t - tr[0]
+			if tt >= 0.0:
+				v += sin(TAU * float(tr[1]) * tt) * exp(-tt * 18.0) * float(tr[2])
+		_agregar(datos, v * 0.8)
 	return _wav(datos)
 
 

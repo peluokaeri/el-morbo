@@ -26,6 +26,10 @@ var hablando := false
 var ganancia := 1.0         ## volumen de tu micrófono (0 a 2): lo que les llega a los demás
 var _morir_n := 0
 var redireccion: Dictionary = {}   ## evento "Teléfono descompuesto": id -> id del personaje por donde sale su voz
+## Susurro: mantenés la tecla y tu voz le llega solo al de al lado (al que estás mirando).
+var tecla_susurro: int = KEY_B
+var susurro_a := 0                 ## a quién le estás susurrando ahora (0 = a nadie)
+var susurrando: Dictionary = {}    ## todos: id que susurra -> id que escucha (para el cartelito)
 
 var _captura: AudioEffectCapture = null
 var _player: AudioStreamPlayer = null
@@ -307,9 +311,12 @@ func _process(delta: float) -> void:
 	var obj := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -48.0, -18.0, 0.0, 1.0), 0.0, 1.0)
 	nivel = lerpf(nivel, obj, 0.6 if obj > nivel else 0.25)
 
+	# ¿Susurro? (mientras mantenés la tecla, nadie más te escucha)
+	_actualizar_susurro()
 	# ¿Mando voz?
 	_sosten = SOSTEN_HABLA if nivel > UMBRAL_HABLA else maxf(_sosten - delta, 0.0)
-	var mandar := puede_hablar() and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
+	var puede := puede_hablar() or (susurro_a != 0 and activo and abierto and not muerto)
+	var mandar := puede and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
 	if mandar != hablando:
 		hablando = mandar
 		estado_cambio.emit()
@@ -334,7 +341,10 @@ func _process(delta: float) -> void:
 			bytes[i] = _ulaw(_pendiente[i] * 1.4 * ganancia)
 		_pendiente = _pendiente.slice(TAM_PAQUETE)
 		if mandar:
-			Red.enviar_voz(bytes)
+			if susurro_a != 0:
+				Red.enviar_susurro(susurro_a, bytes)
+			else:
+				Red.enviar_voz(bytes)
 		if probar:
 			_eco_empujar(bytes)
 
@@ -370,8 +380,45 @@ func _eco_empujar(bytes: PackedByteArray) -> void:
 	_eco_pb.push_buffer(frames)
 
 
+func _actualizar_susurro() -> void:
+	var quiere := Input.is_key_pressed(tecla_susurro) and Red.en_partida() and not muerto \
+		and DisplayServer.window_is_focused() and not _escribiendo()
+	var mesa = Juego.mesa
+	if quiere and susurro_a == 0 and mesa and mesa.has_method("vecino_mirado"):
+		var a: int = mesa.vecino_mirado()
+		if a != 0:
+			susurro_a = a
+			Red.avisar_susurro(a)
+	elif not quiere and susurro_a != 0:
+		susurro_a = 0
+		Red.avisar_susurro(0)
+
+
+## ¿Estás escribiendo un número o un nombre? (así la B de "Bardo" no te hace susurrar)
+func _escribiendo() -> bool:
+	var mesa = Juego.mesa
+	if mesa == null or mesa.minijuego == null:
+		return false
+	return bool(mesa.minijuego.get("_escribiendo")) if "_escribiendo" in mesa.minijuego else false
+
+
+## Todos: alguien empezó o dejó de susurrar.
+func set_susurro(id: int, a: int) -> void:
+	if a == 0:
+		susurrando.erase(id)
+	else:
+		susurrando[id] = a
+	if Juego.mesa and Juego.mesa.has_method("actualizar_susurros"):
+		Juego.mesa.actualizar_susurros()
+
+
+## Llega un susurro: suena desde la cabeza del que te habla, la boca apenas se mueve.
+func recibir_susurro(id: int, bytes: PackedByteArray) -> void:
+	recibir_voz(id, bytes, 0.35)
+
+
 ## Llega un paquete de voz de otro jugador.
-func recibir_voz(id: int, bytes: PackedByteArray) -> void:
+func recibir_voz(id: int, bytes: PackedByteArray, boca_k: float = 1.0) -> void:
 	var mesa = Juego.mesa
 	if mesa == null:
 		return
@@ -387,7 +434,7 @@ func recibir_voz(id: int, bytes: PackedByteArray) -> void:
 		suma += v * v
 	var rms := sqrt(suma / maxf(float(bytes.size()), 1.0))
 	var boca := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -40.0, -12.0, 0.0, 1.0), 0.0, 1.0)
-	p.empujar_voz(frames, boca)
+	p.empujar_voz(frames, boca * boca_k)
 
 
 func _ulaw(x: float) -> int:

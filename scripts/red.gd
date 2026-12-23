@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.19"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.20"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MORBO-"
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -314,6 +314,31 @@ func _voz(bytes: PackedByteArray) -> void:
 	Micro.recibir_voz(multiplayer.get_remote_sender_id(), bytes)
 
 
+## Susurro: la voz va a un solo jugador (el de al lado).
+func enviar_susurro(a: int, bytes: PackedByteArray) -> void:
+	if en_partida() and jugadores.has(a) and a != mi_id():
+		_susurro.rpc_id(a, bytes)
+
+
+@rpc("any_peer", "call_remote", "unreliable", 1)
+func _susurro(bytes: PackedByteArray) -> void:
+	Micro.recibir_susurro(multiplayer.get_remote_sender_id(), bytes)
+
+
+## Avisa a todos que empezaste (a = id) o dejaste (a = 0) de susurrar: se ve el 🤫.
+func avisar_susurro(a: int) -> void:
+	if en_partida():
+		_estado_susurro.rpc(a)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _estado_susurro(a: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if id == 0:
+		id = mi_id()
+	Micro.set_susurro(id, a)
+
+
 func nombre_de(id: int) -> String:
 	if jugadores.has(id):
 		return jugadores[id]["nombre"]
@@ -468,6 +493,9 @@ func _fallar(motivo: String) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	Micro.set_susurro(id, 0)
+	if Micro.susurro_a == id:
+		Micro.susurro_a = 0
 	if not multiplayer.is_server():
 		return
 	_espera.erase(id)

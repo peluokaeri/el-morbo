@@ -25,6 +25,8 @@ var _tiempo_vencido := false
 ## Botón rojo de turno: el que tiene el turno lo mira y aprieta E para pasar.
 var usa_boton := false
 var _boton_apretado := false   ## ya lo apretaron en este turno (esperando que pase)
+## Allanamiento policial: los que hablaron de más pierden su próximo turno (host).
+var presos: Dictionary = {}
 
 
 func preparar(datos: Dictionary) -> void:
@@ -82,6 +84,42 @@ func bloquea_eventos() -> bool:
 	return finalizado
 
 
+## ¿Puede caer la policía en este minijuego? (en el Impostor no tiene sentido perder turno)
+func admite_policia() -> bool:
+	return false
+
+
+## Host: el evento de la policía se lleva preso a alguien.
+func meter_preso(id: int) -> void:
+	if not multiplayer.is_server() or finalizado or not orden.has(id):
+		return
+	presos[id] = true
+	_marcar_preso.rpc(id, true)
+
+
+## Host: el preso cumplió (perdió su turno o ya no juega).
+func soltar_preso(id: int) -> void:
+	if presos.has(id):
+		presos.erase(id)
+		_marcar_preso.rpc(id, false)
+
+
+@rpc("authority", "call_local", "reliable")
+func _noticia_preso(id: int) -> void:
+	if mesa:
+		if id == yo():
+			mesa.aviso_temporal("🚔 Estás en cana: perdés este turno")
+		else:
+			mesa.aviso_temporal("🚔 %s está en cana: pierde el turno" % Red.nombre_de(id))
+	Sonidos.tocar("sirena_corta", -6.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func _marcar_preso(id: int, si: bool) -> void:
+	if mesa and mesa.has_method("marcar_preso"):
+		mesa.marcar_preso(id, si)
+
+
 func boton_habilitado() -> bool:
 	return usa_boton and not finalizado and not _boton_apretado and es_mi_turno()
 
@@ -133,11 +171,24 @@ func pasar_turno() -> void:
 	if not multiplayer.is_server() or finalizado:
 		return
 	var n := orden.size()
+	var libres := 0
+	for id in orden:
+		if puede_jugar(id) and not presos.has(id):
+			libres += 1
 	for paso in range(1, n + 1):
 		var idx := (turno_idx + paso) % n
-		if puede_jugar(orden[idx]):
-			_set_turno.rpc(idx)
-			return
+		var id: int = orden[idx]
+		if not puede_jugar(id):
+			soltar_preso(id)
+			continue
+		# El preso pierde este turno (salvo que sea el único que puede jugar).
+		if presos.has(id) and libres > 0:
+			soltar_preso(id)
+			_noticia_preso.rpc(id)
+			continue
+		soltar_preso(id)
+		_set_turno.rpc(idx)
+		return
 	_sin_jugadores_disponibles()
 
 

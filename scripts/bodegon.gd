@@ -21,6 +21,12 @@ var _ventilador: Node3D
 static var atenuar := 1.0   ## evento "La luz se hizo pichí" (1 = normal)
 var _luz_tele: OmniLight3D
 var _luz_neon: OmniLight3D
+var ventana: Node3D                ## la vidriera de la calle (de ahí vienen la sirena y las luces)
+var _policia := 0.0                ## 0 = nada, 1 = patrullero en la puerta (sube y baja suave)
+var _policia_meta := 0.0
+var _luz_roja: OmniLight3D
+var _luz_azul: OmniLight3D
+var _vidrio_policia: MeshInstance3D
 var _t := 0.0
 
 # Materiales compartidos
@@ -59,6 +65,98 @@ func _process(delta: float) -> void:
 	if _luz_neon:
 		var parpadeo := 1.0 if fmod(_t, 9.0) > 0.25 else (0.2 if fmod(_t * 20.0, 2.0) > 1.0 else 1.0)
 		_luz_neon.light_energy = 1.2 * parpadeo * atenuar
+	if _policia > 0.0 or _policia_meta > 0.0:
+		_policia = move_toward(_policia, _policia_meta, delta * 0.8)
+		# Destellos alternados rojo y azul, de a dos golpes cada uno
+		var c := fmod(_t, 0.8)
+		var roja := 1.0 if (c < 0.08 or (c > 0.16 and c < 0.24)) else 0.0
+		var azul := 1.0 if (c > 0.4 and c < 0.48) or (c > 0.56 and c < 0.64) else 0.0
+		_luz_roja.light_energy = roja * 4.0 * _policia
+		_luz_azul.light_energy = azul * 7.0 * _policia
+		var m: StandardMaterial3D = _vidrio_policia.material_override
+		var flash := Color(1.6, 0.15, 0.1) * roja + Color(0.2, 0.45, 1.8) * azul
+		m.albedo_color = Color(0.05, 0.08, 0.18).lerp(flash, _policia * maxf(roja, azul))
+		_vidrio_policia.visible = _policia > 0.01
+
+
+## Temblor: la lámpara se hamaca, se caen botellas de los estantes y se tuercen los cuadros.
+## Lo que se cae queda en el piso hasta volver al lobby (reacomodar).
+var _caidos: Array = []      ## [nodo, transform original]
+var _hamaca := 0.0
+func temblor(semilla: int, dur: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = semilla
+	var piv := get_node_or_null("LamparaPivote") as Node3D
+	if piv:
+		var tl := create_tween()
+		var amp := 0.22
+		var paso := 0.0
+		while paso < dur + 3.0:
+			var lado := 1.0 if int(paso / 0.6) % 2 == 0 else -1.0
+			var a := amp * (1.0 if paso < dur else exp(-(paso - dur) * 1.2))
+			tl.tween_property(piv, "rotation", Vector3(a * lado * 0.6, 0, a * lado), 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			paso += 0.6
+		tl.tween_property(piv, "rotation", Vector3.ZERO, 0.8).set_trans(Tween.TRANS_SINE)
+	# Botellas: cada una tiene su momento para caerse
+	var botellas := get_tree().get_nodes_in_group("temblor_cae")
+	for b in botellas:
+		if not is_instance_valid(b) or b.has_meta("caida") or rng.randf() > 0.45:
+			continue
+		b.set_meta("caida", true)
+		_caidos.append([b, b.transform])
+		var cuando := rng.randf_range(0.4, dur - 0.5)
+		var adelante := rng.randf_range(0.25, 0.75)
+		var giro := rng.randf_range(-PI, PI)
+		var rompe := rng.randf() < 0.5
+		get_tree().create_timer(cuando).timeout.connect(_caer_botella.bind(b, adelante, giro, rompe))
+	# Cuadros, reloj y pizarrón: se tuercen (alguno queda bien torcido)
+	for c in get_tree().get_nodes_in_group("temblor_tuerce"):
+		if not is_instance_valid(c):
+			continue
+		if not c.has_meta("caida"):
+			c.set_meta("caida", true)
+			_caidos.append([c, c.transform])
+		var final: float = c.rotation.z + rng.randf_range(-0.45, 0.45)
+		var tc := create_tween()
+		for k in int(dur / 0.25):
+			tc.tween_property(c, "rotation:z", c.rotation.z + rng.randf_range(-0.12, 0.12), 0.25)
+		tc.tween_property(c, "rotation:z", final, 0.3).set_trans(Tween.TRANS_BACK)
+
+
+func _caer_botella(b: Node3D, adelante: float, giro: float, rompe: bool) -> void:
+	if not is_instance_valid(b):
+		return
+	var desde := b.position
+	var hasta := Vector3(desde.x + randf_range(-0.1, 0.1), 0.04, desde.z + adelante)
+	var t := create_tween()
+	t.set_parallel(true)
+	t.tween_property(b, "position:x", hasta.x, 0.55)
+	t.tween_property(b, "position:z", hasta.z, 0.55)
+	t.tween_property(b, "position:y", hasta.y, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_property(b, "rotation", Vector3(PI / 2, giro, 0), 0.55)
+	t.chain().tween_callback(func():
+		if rompe:
+			Sonidos.tocar_en("vidrios", b.global_position, -6.0)
+			b.scale *= Vector3(1.0, 0.55, 1.0)   # aplastada: queda rota en el piso
+		else:
+			Sonidos.tocar_en("mani_cae", b.global_position, -2.0))
+
+
+## Vuelve todo a su lugar (al volver al lobby).
+func reacomodar() -> void:
+	for par in _caidos:
+		var n = par[0]
+		if is_instance_valid(n):
+			n.transform = par[1]
+			n.remove_meta("caida")
+	_caidos.clear()
+
+
+## Patrullero en la puerta: luces azul y roja que entran por la vidriera.
+func policia(activa: bool) -> void:
+	_policia_meta = 1.0 if activa else 0.0
+	if activa:
+		_policia = maxf(_policia, 0.01)
 
 
 # --- Ambiente ----------------------------------------------------------------
@@ -330,8 +428,9 @@ func _mostrador() -> void:
 				Color(0.7, 0.75, 0.7), Color(0.3, 0.04, 0.05), Color(0.6, 0.45, 0.1)]
 			var etiquetas := ["", "GIN", "AMARGO", "VERMÚ", "ANÍS", "CAÑA", ""]
 			var esc := randf_range(0.75, 1.15)
-			_botella(self, Vector3(x, yy + 0.02, pared_z + randf_range(-0.04, 0.04)), colores[randi() % colores.size()],
+			var bot := _botella(self, Vector3(x, yy + 0.02, pared_z + randf_range(-0.04, 0.04)), colores[randi() % colores.size()],
 				etiquetas[randi() % etiquetas.size()], esc)
+			bot.add_to_group("temblor_cae")   # en el temblor se pueden caer
 			x += randf_range(0.11, 0.2)
 	# Salames y jamón colgando de un barral
 	Geo.cilindro(self, 0.015, 0.015, 2.0, Vector3(-2.0, ALTO - 0.35, pared_z + 0.6), m_metal, Vector3(0, 0, PI / 2))
@@ -357,6 +456,7 @@ func _paredes_decoradas() -> void:
 	var piz := Node3D.new()
 	piz.position = Vector3(2.4, 1.9, -LARGO / 2 + 0.07)
 	add_child(piz)
+	piz.add_to_group("temblor_tuerce")
 	Geo.caja(piz, Vector3(1.4, 1.0, 0.04), Vector3.ZERO, m_madera_clara)
 	var plano := QuadMesh.new()
 	plano.size = Vector2(1.3, 0.9)
@@ -371,6 +471,7 @@ func _paredes_decoradas() -> void:
 	var reloj := Node3D.new()
 	reloj.position = Vector3(0.9, 2.75, -LARGO / 2 + 0.07)
 	add_child(reloj)
+	reloj.add_to_group("temblor_tuerce")
 	Geo.cilindro(reloj, 0.2, 0.2, 0.04, Vector3.ZERO, Geo.mat(Color(0.15, 0.1, 0.05), 0.4), Vector3(PI / 2, 0, 0), 32)
 	Geo.cilindro(reloj, 0.18, 0.18, 0.045, Vector3.ZERO, Geo.mat(Color(0.92, 0.88, 0.78), 0.6), Vector3(PI / 2, 0, 0), 32)
 	Geo.caja(reloj, Vector3(0.012, 0.13, 0.01), Vector3(0.03, 0.05, 0.03), Geo.mat(Color.BLACK, 0.5), Vector3(0, 0, -0.6))
@@ -387,6 +488,7 @@ func _paredes_decoradas() -> void:
 		cuadro.position = pos
 		cuadro.rotation = Vector3(0, PI / 2, randf_range(-0.04, 0.04))
 		add_child(cuadro)
+		cuadro.add_to_group("temblor_tuerce")
 		Geo.caja(cuadro, Vector3(tam.x + 0.08, tam.y + 0.08, 0.03), Vector3.ZERO, Geo.madera(Color(0.35, 0.22, 0.1), Color(0.2, 0.1, 0.04)))
 		var foto := QuadMesh.new()
 		foto.size = tam
@@ -446,6 +548,31 @@ func _paredes_decoradas() -> void:
 	_luz_neon.omni_range = 3.5
 	_luz_neon.position = Vector3(0, 2.2, 0.6)
 	vid.add_child(_luz_neon)
+	ventana = vid
+	_luz_roja = OmniLight3D.new()
+	_luz_roja.light_color = Color(1.0, 0.12, 0.1)
+	_luz_roja.omni_range = 7.0
+	_luz_roja.light_energy = 0.0
+	_luz_roja.position = Vector3(-0.6, 1.7, 0.4)
+	vid.add_child(_luz_roja)
+	_luz_azul = OmniLight3D.new()
+	_luz_azul.light_color = Color(0.2, 0.35, 1.0)
+	_luz_azul.omni_range = 7.0
+	_luz_azul.light_energy = 0.0
+	_luz_azul.position = Vector3(0.6, 1.7, 0.4)
+	vid.add_child(_luz_azul)
+	var vq := QuadMesh.new()
+	vq.size = Vector2(2.6, 1.6)
+	var vm := StandardMaterial3D.new()
+	vm.albedo_color = Color(0.05, 0.08, 0.18)
+	vm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	vm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+	_vidrio_policia = MeshInstance3D.new()
+	_vidrio_policia.mesh = vq
+	_vidrio_policia.material_override = vm
+	_vidrio_policia.position = Vector3(0, 1.95, 0.025)
+	_vidrio_policia.visible = false
+	vid.add_child(_vidrio_policia)
 	# Puerta al lado
 	Geo.caja(vid, Vector3(1.0, 2.2, 0.05), Vector3(2.3, 1.1, 0.04), marco)
 	Geo.caja(vid, Vector3(0.06, 0.06, 0.06), Vector3(1.9, 1.05, 0.1), Geo.mat(Color(0.7, 0.55, 0.25), 0.3, 0.9))
@@ -507,9 +634,14 @@ static func silla(mat_madera: Material, asiento_alto: float = 0.46) -> Node3D:
 
 func _luces() -> void:
 	# Lámpara colgante sobre la mesa: pantalla esmaltada
+	# Cuelga de un pivote en el techo (así se hamaca en el temblor)
+	var pivote := Node3D.new()
+	pivote.name = "LamparaPivote"
+	pivote.position = Vector3(0, ALTO, 0)
+	add_child(pivote)
 	var lampara := Node3D.new()
-	lampara.position = Vector3(0, 2.05, 0)
-	add_child(lampara)
+	lampara.position = Vector3(0, 2.05 - ALTO, 0)
+	pivote.add_child(lampara)
 	Geo.cilindro(lampara, 0.006, 0.006, ALTO - 2.25, Vector3(0, (ALTO - 2.05) / 2.0 + 0.1, 0), Geo.mat(Color(0.05, 0.05, 0.05), 0.8))
 	var esmalte := Geo.mat(Color(0.85, 0.8, 0.68), 0.25)
 	esmalte.cull_mode = BaseMaterial3D.CULL_DISABLED

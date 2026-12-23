@@ -87,6 +87,7 @@ Controles:
 - **ESC**: pausa (seguir, que me escuchen, opciones, salir).
 - **V** (si activaste push to talk): mantener para hablar.
 - **TAB** (mantener): ver la tabla de puntos.
+- **B** (mantener): susurrarle al de al lado (el que estás mirando). Solo te escucha él.
 - **M**: mutear/desmutear el micrófono. La boca de cada personaje se mueve con su voz, y la voz suena desde su cabeza (si mirás a la izquierda, el que tenés a la derecha se escucha a la derecha).
 - **R** (host, entre rondas): nueva ronda (del último minijuego que jugaron).
 - **T** (mantener): ruleta de gestos. Mové el mouse hacia el gesto y soltá T: corazón, fuck you, ñaca ñaca,
@@ -136,6 +137,13 @@ Controles:
 - Primera persona: ya no se ve el agujero del cuello al mirar para abajo. Se achica la cabeza en vez del cuello, el cuerpo propio no dibuja caras traseras y lo que queda a menos de 31 cm de los ojos se desvanece (menos las manos).
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
+
+## Alfa 0.1.20
+
+- **Cayó la policía** (evento sorpresa, sin jackpot): primero se escucha la sirena que se acerca, frena en la puerta y entran luces azul y roja por la vidriera. Durante 30 segundos, el que hable más de 12 segundos en total va **en cana** (cartel arriba de la cabeza) y **pierde su próximo turno**. En la ruleta dispara igual pero ese turno no puede usar objetos. En el Impostor no cae nunca. Arriba a la derecha ves cuánto hablaste.
+- **Temblor** (evento sorpresa, una vez por noche): 5 segundos de sacudón, la lámpara se hamaca, se caen botellas de los estantes y se tuercen los cuadros, el reloj y el pizarrón. Todo queda así hasta volver al lobby.
+- **Susurro**: mantené **B** y tu voz le llega solo al vecino de asiento para el lado que estás mirando (su personaje te escucha bajito y tu boca apenas se mueve). Los demás no te escuchan, pero ven un 🤫 arriba de tu cabeza. Susurrar no cuenta para la policía.
+- Para probar en el host: **Shift+F9** larga la policía y **Ctrl+F9** el temblor.
 
 ## Alfa 0.1.19
 

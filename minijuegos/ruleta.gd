@@ -136,6 +136,15 @@ func puede_jugar(id: int) -> bool:
 	return vivos.has(id)
 
 
+## En la ruleta perder el turno sería un premio (no te arriesgás), así que el preso
+## dispara igual pero ese turno no puede usar objetos (pelu, 2026-12-23).
+func admite_policia() -> bool:
+	return true
+
+
+var _sin_items := 0   ## host: el preso que en este turno no puede usar objetos
+
+
 func bloquea_eventos() -> bool:
 	return finalizado or fase == "disparo" or fase == "cargando"
 
@@ -179,6 +188,11 @@ func _siguiente_turno(repite: bool) -> void:
 			esposados.erase(id)
 			_esposas_sueltas.rpc(id)
 			continue
+		_sin_items = 0
+		if presos.has(id):
+			soltar_preso(id)
+			_sin_items = id
+			_preso_sin_items.rpc(id)
 		_set_fase.rpc("turno", vidas, vivos)
 		_set_turno.rpc(idx)
 		return
@@ -282,6 +296,12 @@ func _srv_item(indice: int, mirando: int) -> void:
 		return
 	var id := quien_llama()
 	if id != jugador_de_turno():
+		return
+	if id == _sin_items:
+		if id == 1:
+			_preso_sin_items(id)
+		else:
+			_preso_sin_items.rpc_id(id, id)
 		return
 	var lista: Array = items[id]
 	if indice < 0 or indice >= lista.size():
@@ -973,6 +993,14 @@ func _armar_hud() -> void:
 	_aviso_item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_aviso_item.modulate.a = 0.0
 	_capa.add_child(_aviso_item)
+
+
+@rpc("authority", "call_local", "reliable")
+func _preso_sin_items(id: int) -> void:
+	if id == yo():
+		_aviso_ruleta("🚔 Estás en cana: este turno no podés usar objetos", 3.5)
+	else:
+		_aviso_ruleta("🚔 %s está en cana: este turno sin objetos" % Red.nombre_de(id), 3.0)
 
 
 func _aviso_ruleta(texto: String, seg: float = 2.6) -> void:
