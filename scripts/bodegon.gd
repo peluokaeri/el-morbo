@@ -87,6 +87,7 @@ func _ambiente() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	Ajustes.aplicar_entorno(env)
 
 
 # --- Piso, paredes y techo -------------------------------------------------

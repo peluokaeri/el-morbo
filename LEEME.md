@@ -116,6 +116,13 @@ Controles:
 - Con Epic todo pasa por los servidores de Epic (relay forzado, `HP2P.set_relay_control(ForceRelays)` en `red.gd`): nadie ve la IP de otro jugador.
 - No hay lista de teclas en pantalla: están en la pausa (ESC). Cada tecla aparece cuando sirve ("E: tomar", "[E] Pasar turno"...). Arriba a la derecha solo queda el estado del micrófono cuando importa.
 
+## Alfa 0.1.12
+
+- Si alguien se cae, la ronda sigue sin él y la mesa avisa. Si vuelve a entrar con el mismo nombre, recupera su silla, su personaje y sus puntos. Si entra alguien con una ronda en curso, espera en el menú y se sienta apenas termina (antes lo rebotaba).
+- Opciones > Pantalla > Calidad gráfica: Baja (sin niebla ni sombreado de rincones, 3D al 75 % con FSR), Media, Alta (como antes).
+- Lobby, abajo a la izquierda: prueba de micrófono (barra que se pone verde cuando te escuchan, tu volumen, y "Escucharme" para oírte como te oyen los demás, con auriculares).
+- Ícono nuevo (el Tano sobre el mantel) en el .exe y la ventana, y el menú tiene de fondo el bodegón en vivo con personajes sentados.
+
 ## Minijuego 4: Ruleta rusa
 
 - De 2 a 8 jugadores, **3 vidas** cada uno: los corazones arriba de la cabeza los ven todos.

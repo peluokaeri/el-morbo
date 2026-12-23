@@ -36,6 +36,9 @@ var _cuenta := 0
 var _pendiente := PackedFloat32Array()
 var _sosten := 0.0
 var _ulaw_dec := PackedFloat32Array()
+var eco := false            ## prueba del lobby: te escuchás como te escuchan los demás
+var _eco_player: AudioStreamPlayer = null
+var _eco_pb: AudioStreamGeneratorPlayback = null
 
 
 func _ready() -> void:
@@ -307,7 +310,8 @@ func _process(delta: float) -> void:
 	if mandar != hablando:
 		hablando = mandar
 		estado_cambio.emit()
-	if not mandar:
+	var probar := eco and _sosten > 0.0
+	if not mandar and not probar:
 		_pendiente.clear()
 		return
 	# Bajar a 16 kHz (promediando) y juntar en paquetes de 20 ms
@@ -326,7 +330,41 @@ func _process(delta: float) -> void:
 		for i in TAM_PAQUETE:
 			bytes[i] = _ulaw(_pendiente[i] * 1.4 * ganancia)
 		_pendiente = _pendiente.slice(TAM_PAQUETE)
-		Red.enviar_voz(bytes)
+		if mandar:
+			Red.enviar_voz(bytes)
+		if probar:
+			_eco_empujar(bytes)
+
+
+## Prueba de micrófono: te devuelve tu voz tal cual les llega a los demás
+## (con la misma compresión y el mismo corte cuando no hablás). Con auriculares.
+func set_eco(valor: bool) -> void:
+	eco = valor
+	if eco and _eco_player == null:
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = FRECUENCIA_VOZ
+		gen.buffer_length = 0.5
+		_eco_player = AudioStreamPlayer.new()
+		_eco_player.stream = gen
+		_eco_player.bus = BUS_VOCES
+		add_child(_eco_player)
+		_eco_player.play()
+		_eco_pb = _eco_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	elif not eco and _eco_player != null:
+		_eco_player.queue_free()
+		_eco_player = null
+		_eco_pb = null
+
+
+func _eco_empujar(bytes: PackedByteArray) -> void:
+	if _eco_pb == null or _eco_pb.get_frames_available() < bytes.size():
+		return
+	var frames := PackedVector2Array()
+	frames.resize(bytes.size())
+	for i in bytes.size():
+		var v := _ulaw_dec[bytes[i]]
+		frames[i] = Vector2(v, v)
+	_eco_pb.push_buffer(frames)
 
 
 ## Llega un paquete de voz de otro jugador.

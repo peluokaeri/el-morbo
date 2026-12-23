@@ -104,6 +104,8 @@ func _terminar(total: Dictionary, puntos: Dictionary) -> void:
 		mesa.sacar_minijuego()
 	puntajes_cambiaron.emit()
 	minijuego_termino.emit(puntos)
+	if Red.soy_host():
+		Red.admitir_espera.call_deferred()
 
 
 ## Solo el host: todos se levantan de la mesa y vuelven al lobby (corta la ronda si hay una).
@@ -120,12 +122,20 @@ func _ir_lobby() -> void:
 			mesa.sacar_minijuego()
 	en_lobby = true
 	fase_cambio.emit()
+	if Red.soy_host():
+		Red.admitir_espera.call_deferred()
 
 
 func jugador_salio(id: int) -> void:
 	puntajes.erase(id)
 	if en_minijuego and mesa and mesa.minijuego:
 		mesa.minijuego.jugador_salio(id)
+
+
+## Solo host: manda los puntajes a todos (por ejemplo, cuando alguien vuelve y recupera los suyos).
+func mandar_puntajes() -> void:
+	if Red.soy_host():
+		_set_puntajes.rpc(puntajes, ronda, en_lobby)
 
 
 func sincronizar_a(id: int) -> void:

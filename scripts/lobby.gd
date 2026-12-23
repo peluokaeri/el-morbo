@@ -18,6 +18,9 @@ var _camara: Camera3D
 var _ui: Control
 var _carteles: Dictionary = {} ## peer_id -> Control debajo de cada figura
 var _tabs: HBoxContainer
+var _barra_mic: ProgressBar
+var _lbl_mic: Label
+var _btn_eco: Button
 var _lbl_detalle: Label
 var _spin_max: SpinBox
 var _btn_empezar: Button
@@ -51,6 +54,8 @@ func activar() -> void:
 func desactivar() -> void:
 	visible = false
 	_ui.visible = false
+	if _btn_eco and _btn_eco.button_pressed:
+		_btn_eco.button_pressed = false
 
 
 func figura_de(id: int) -> Node3D:
@@ -94,6 +99,16 @@ func actualizar() -> void:
 func _process(_delta: float) -> void:
 	if not visible:
 		return
+	if _barra_mic:
+		_barra_mic.value = Micro.nivel
+		var supera := Micro.nivel > Micro.UMBRAL_HABLA
+		_barra_mic.modulate = Color(0.55, 1.0, 0.5) if supera else Color(1, 1, 1, 0.8)
+		if not Micro.activo:
+			_lbl_mic.text = "Micrófono apagado (Opciones > Micrófono)"
+		elif not Micro.abierto:
+			_lbl_mic.text = "Estás muteado (M). Igual podés probar acá."
+		else:
+			_lbl_mic.text = "Así te escuchan" if supera else "Hablá: la barra se pone verde cuando te escuchan"
 	for id in _carteles:
 		var f = figuras.get(id)
 		if f == null:
@@ -335,6 +350,46 @@ func _armar_ui() -> void:
 	_lbl_info.add_theme_constant_override("outline_size", 4)
 	_lbl_info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_ui.add_child(_lbl_info)
+
+	# Abajo a la izquierda: prueba de micrófono
+	var prueba := PanelContainer.new()
+	prueba.add_theme_stylebox_override("panel", Tema._caja(Color(0.08, 0.05, 0.03, 0.75), Color(0.75, 0.6, 0.35, 0.6), 1, 8, 10))
+	prueba.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	prueba.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	prueba.position += Vector2(16, -16)
+	_ui.add_child(prueba)
+	var caja_mic := VBoxContainer.new()
+	caja_mic.custom_minimum_size.x = 330
+	caja_mic.add_theme_constant_override("separation", 6)
+	prueba.add_child(caja_mic)
+	caja_mic.add_child(Tema.label("Probá tu micrófono", 17, Tema.DORADO))
+	_barra_mic = ProgressBar.new()
+	_barra_mic.max_value = 1.0
+	_barra_mic.show_percentage = false
+	_barra_mic.custom_minimum_size = Vector2(300, 14)
+	_barra_mic.add_theme_stylebox_override("background", Tema._caja(Color(0, 0, 0, 0.55), Color(1, 0.9, 0.7, 0.35), 1, 4))
+	_barra_mic.add_theme_stylebox_override("fill", Tema._caja(Color(1.0, 0.85, 0.5), Color(0, 0, 0, 0), 0, 4))
+	caja_mic.add_child(_barra_mic)
+	_lbl_mic = Tema.label("", 13, Color(1, 0.95, 0.85, 0.8))
+	caja_mic.add_child(_lbl_mic)
+	var fila_vol := HBoxContainer.new()
+	fila_vol.add_child(Tema.label("Tu volumen", 13, Color(1, 0.95, 0.85, 0.8)))
+	var vol := HSlider.new()
+	vol.min_value = 0.0
+	vol.max_value = 2.0
+	vol.step = 0.05
+	vol.value = Micro.ganancia
+	vol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vol.value_changed.connect(func(v): Micro.set_ganancia(v))
+	fila_vol.add_child(vol)
+	caja_mic.add_child(fila_vol)
+	_btn_eco = Button.new()
+	_btn_eco.toggle_mode = true
+	_btn_eco.text = "Escucharme (con auriculares)"
+	_btn_eco.toggled.connect(func(on):
+		Micro.set_eco(on)
+		_btn_eco.text = "Dejar de escucharme" if on else "Escucharme (con auriculares)")
+	caja_mic.add_child(_btn_eco)
 
 	# Abajo a la derecha: empezar (host) o esperando (los demás)
 	var abajo := VBoxContainer.new()

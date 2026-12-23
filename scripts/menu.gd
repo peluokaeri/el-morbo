@@ -61,13 +61,16 @@ func _ready() -> void:
 	fondo.color = Color(0.09, 0.045, 0.022)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
+	# El bodegón de fondo (en vivo), oscurecido a la izquierda para que se lean los botones
+	if DisplayServer.get_name() != "headless":
+		add_child(preload("res://scripts/fondo_menu.gd").new())
 	var degrade := TextureRect.new()
 	var g := GradientTexture2D.new()
 	g.gradient = Gradient.new()
-	g.gradient.colors = PackedColorArray([Color(0.45, 0.18, 0.06, 0.55), Color(0, 0, 0, 0)])
-	g.fill = GradientTexture2D.FILL_RADIAL
-	g.fill_from = Vector2(0.22, 0.4)
-	g.fill_to = Vector2(0.9, 1.0)
+	g.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	g.gradient.colors = PackedColorArray([Color(0.06, 0.03, 0.015, 0.92), Color(0.06, 0.03, 0.015, 0.55), Color(0, 0, 0, 0.15)])
+	g.fill_from = Vector2(0.0, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
 	degrade.texture = g
 	degrade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	degrade.stretch_mode = TextureRect.STRETCH_SCALE
@@ -91,7 +94,7 @@ func _ready() -> void:
 	fila.add_child(izq)
 	var logo := Tema.titulo("EL MORBO", 76)
 	izq.add_child(logo)
-	var sub := Tema.label("bodegón de minijuegos  ·  alfa 0.1  (v" + Red.VERSION + ")", 18, Color(1, 0.9, 0.75, 0.7))
+	var sub := Tema.label("bodegón de minijuegos  ·  alfa 0.1." + Red.VERSION.get_slice(".", 2), 18, Color(1, 0.9, 0.75, 0.7))
 	izq.add_child(sub)
 	var esp := Control.new()
 	esp.custom_minimum_size.y = 26

@@ -18,6 +18,8 @@ var personajes: Dictionary = {}  ## peer_id -> Personaje
 var minijuego: Minijuego = null
 var _sangre: Node3D = null
 var _aviso := ""
+var _aviso_temp := ""
+var _aviso_temp_t := 0.0
 var espectador := false          ## muerto: mira desde arriba con 3 tomas
 var _toma := 0
 var _manchas_cam: Control
@@ -375,6 +377,11 @@ const FOV_ZOOM := 30.0
 
 
 func _process(delta: float) -> void:
+	if _aviso_temp_t > 0.0:
+		_aviso_temp_t -= delta
+		if _aviso_temp_t <= 0.0:
+			_aviso_temp = ""
+			_actualizar_controles()
 	if _ayuda_inicio > 0.0:
 		_ayuda_inicio -= delta
 		if _ayuda_inicio <= 0.0:
@@ -805,6 +812,13 @@ func rol_visible() -> bool:
 	return _cartel_rol != null and _cartel_rol.visible
 
 
+## Aviso corto (alguien se desconectó o volvió): se ve 6 segundos arriba a la derecha.
+func aviso_temporal(texto: String) -> void:
+	_aviso_temp = texto
+	_aviso_temp_t = 6.0
+	_actualizar_controles()
+
+
 ## Una línea extra arriba a la izquierda (por ejemplo, el reloj de la última chance).
 func set_aviso(texto: String) -> void:
 	_aviso = texto
@@ -831,6 +845,8 @@ func _actualizar_controles() -> void:
 		lineas.append("● hablando" if Micro.hablando else "Hablar: mantené " + OS.get_keycode_string(Micro.tecla_ptt))
 	if _aviso != "":
 		lineas.append(_aviso)
+	if _aviso_temp != "":
+		lineas.append(_aviso_temp)
 	if _ayuda_inicio > 0.0:
 		lineas.append("ESC: pausa y controles")
 	_controles.text = "\n".join(PackedStringArray(lineas))

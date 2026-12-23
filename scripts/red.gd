@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.11"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.12"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MORBO-"
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -28,6 +28,8 @@ var _conectando := false
 
 ## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
 var jugadores: Dictionary = {}
+var _espera: Dictionary = {}    ## Solo host. id -> {nombre, personaje}: entraron con una ronda en curso.
+var _ausentes: Dictionary = {}  ## Solo host. nombre en minúscula -> {asiento, personaje, puntos}: se cayeron.
 var mi_nombre := ""
 
 
@@ -242,6 +244,8 @@ func cerrar() -> void:
 	codigo_sala = ""
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	jugadores = {}
+	_espera = {}
+	_ausentes = {}
 	Juego.reiniciar()
 
 
@@ -369,15 +373,35 @@ func _pedir_entrar(nombre: String, version: String, personaje: String) -> void:
 		_version_rechazada.rpc_id(id, VERSION, url_descarga())
 		return
 	if Juego.en_minijuego:
-		_rechazar.rpc_id(id, "Hay un minijuego en curso. Probá de nuevo cuando termine.")
+		# No lo echamos: espera afuera y entra apenas termine la ronda.
+		if jugadores.size() + _espera.size() >= MAX_JUGADORES:
+			_rechazar.rpc_id(id, "La mesa está llena.")
+			return
+		_espera[id] = {"nombre": nombre, "personaje": personaje}
+		_esperar.rpc_id(id)
 		return
-	var asiento := _asiento_libre()
+	_admitir(id, nombre, personaje)
+
+
+## Solo host: lo sienta en la mesa. Si es alguien que se había caído (mismo nombre),
+## vuelve a su silla, con su personaje y sus puntos.
+func _admitir(id: int, nombre: String, personaje: String) -> void:
+	nombre = nombre.strip_edges().substr(0, 20)
+	var vuelve: Dictionary = _ausentes.get(nombre.to_lower(), {}) if nombre != "" else {}
+	var asiento := -1
+	if not vuelve.is_empty() and _asiento_libre_es(int(vuelve["asiento"])):
+		asiento = int(vuelve["asiento"])
+	else:
+		asiento = _asiento_libre()
 	if asiento < 0:
 		_rechazar.rpc_id(id, "La mesa está llena.")
 		return
-	nombre = nombre.strip_edges().substr(0, 20)
 	if nombre == "":
 		nombre = "Jugador %d" % (asiento + 1)
+	if not vuelve.is_empty():
+		personaje = String(vuelve["personaje"])
+		Juego.puntajes[id] = int(vuelve["puntos"])
+		_ausentes.erase(nombre.to_lower())
 	if not Catalogo.existe(personaje):
 		personaje = Catalogo.por_defecto(asiento)
 	jugadores[id] = {"nombre": nombre, "asiento": asiento, "personaje": personaje}
@@ -385,6 +409,32 @@ func _pedir_entrar(nombre: String, version: String, personaje: String) -> void:
 	_sync_jugadores.rpc(jugadores)
 	jugadores_cambiaron.emit()
 	Juego.sincronizar_a(id)
+	if not vuelve.is_empty():
+		Juego.puntajes_cambiaron.emit()
+		Juego.mandar_puntajes()
+	_aviso_mesa.rpc(("%s volvió a la mesa" if not vuelve.is_empty() else "%s se sentó a la mesa") % nombre)
+
+
+## Solo host: cuando termina una ronda, entran los que esperaban.
+func admitir_espera() -> void:
+	if not multiplayer.is_server():
+		return
+	var lista := _espera.duplicate()
+	_espera.clear()
+	for id in lista:
+		if id in multiplayer.get_peers():
+			_admitir(id, String(lista[id]["nombre"]), String(lista[id]["personaje"]))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _esperar() -> void:
+	progreso.emit("Hay una ronda en curso. Entrás a la mesa apenas termine...")
+
+
+@rpc("authority", "call_local", "reliable")
+func _aviso_mesa(texto: String) -> void:
+	if Juego.mesa and Juego.mesa.has_method("aviso_temporal"):
+		Juego.mesa.aviso_temporal(texto)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -418,9 +468,16 @@ func _fallar(motivo: String) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
-	if not multiplayer.is_server() or not jugadores.has(id):
+	if not multiplayer.is_server():
 		return
+	_espera.erase(id)
+	if not jugadores.has(id):
+		return
+	var d: Dictionary = jugadores[id]
+	_ausentes[String(d["nombre"]).to_lower()] = {
+		"asiento": d["asiento"], "personaje": d["personaje"], "puntos": Juego.puntajes.get(id, 0)}
 	jugadores.erase(id)
+	_aviso_mesa.rpc("%s se desconectó. Si entra de nuevo con el mismo nombre, vuelve a su silla" % d["nombre"])
 	_sync_jugadores.rpc(jugadores)
 	jugadores_cambiaron.emit()
 	Juego.jugador_salio(id)
@@ -437,13 +494,26 @@ func _on_server_disconnected() -> void:
 	if not en_partida():
 		return
 	cerrar()
-	desconectado.emit("Se cortó la conexión con el host.")
+	desconectado.emit("Se cortó la conexión con el host (cerró la sala o se le cayó internet).")
+
+
+func _asiento_libre_es(asiento: int) -> bool:
+	for d in jugadores.values():
+		if int(d["asiento"]) == asiento:
+			return false
+	return asiento >= 0 and asiento < MAX_JUGADORES
 
 
 func _asiento_libre() -> int:
 	var usados: Array = []
 	for d in jugadores.values():
 		usados.append(d["asiento"])
+	var reservados: Array = []  # sillas de los que se cayeron: se las guardamos mientras haya otras
+	for d in _ausentes.values():
+		reservados.append(int(d["asiento"]))
+	for i in MAX_JUGADORES:
+		if not usados.has(i) and not reservados.has(i):
+			return i
 	for i in MAX_JUGADORES:
 		if not usados.has(i):
 			return i

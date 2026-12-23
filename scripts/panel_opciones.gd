@@ -67,6 +67,8 @@ func _ready() -> void:
 		if r == Ajustes.resolucion:
 			sel_res = i
 	var res := _opcion("Resolución", nombres_res, sel_res)
+	var cal := _opcion("Calidad gráfica", Ajustes.CALIDADES, Ajustes.calidad)
+	cal.item_selected.connect(func(i): Ajustes.set_calidad(i))
 	var vs := CheckBox.new()
 	vs.text = "Sincronía vertical (VSync)"
 	vs.button_pressed = Ajustes.vsync
