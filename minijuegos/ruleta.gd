@@ -21,7 +21,7 @@ const DEMORA_FINAL := 7.0
 const ANGULO_APUNTAR := 0.2
 const CAMARA_LENTA := 0.25          ## velocidad del juego en la cámara lenta del tiro final
 const CAMARA_LENTA_SEG := 0.5       ## segundos reales
-const ESCALA_REVOLVER := 1.6   ## tiene que coincidir con personaje.gd ESCALA_REVOLVER_MANO
+const ESCALA_REVOLVER := 1.9   ## tiene que coincidir con personaje.gd ESCALA_REVOLVER_MANO
 
 const DURACION_ANIM := {           ## cuánto espera el host a que termine cada animación
 	"anteojos": 3.2, "sifon": 3.0, "fernet": 2.6, "esposas": 1.8, "facon": 3.0,

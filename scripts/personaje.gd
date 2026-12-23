@@ -92,11 +92,14 @@ const GESTOS := {
 		"r": {"pos": Vector3(0.02, -0.12, 0.85), "estira": true, "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
 			"dedos": [[0.2, 1.22, 1.2], [0.59, 1.22, 1.2], [0.2, 1.22, 1.2], [0.2, 1.22, 1.2], [0.3, 0.07, 0.09]], "abre": [0.6, 0.22, -0.18, -0.6, 1.18], "sacude": 0.03}},
 	"senalar": {"nombre": "Señalar",
-		# Índice estirado para adelante, los otros cerrados y el pulgar cruzado encima del mayor.
+		# Foto de pelu: índice estirado para adelante, los otros tres doblados para abajo
+		# y el pulgar recogido por debajo, apoyado contra el mayor.
 		"r": {"pos": Vector3(-0.03, 0.04, 0.9), "estira": true, "dir": Vector3(-0.05, 0.05, 1.0), "palma": Vector3(-0.55, -0.85, 0.0),
-			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.35, 0.92, -0.27]], "abre": [0.0, 0.0, 0.0, 0.0, 1.2]}},
+			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.55, 0.75, 0.35]], "abre": [0.0, 0.0, 0.0, 0.0, 0.35]}},
 	"cuernos": {"nombre": "Rock",
-		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.8, 0.6, 0.4]], "abre": [-0.1, 0.0, 0.0, 0.15, 0.0], "sube": 0.02}},
+		# Foto de pelu: índice y meñique estirados y algo abiertos, mayor y anular doblados del todo,
+		# pulgar estirado para afuera. Los demás ven el dorso.
+		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.0, 0.05, 0.05]], "abre": [-0.22, 0.0, 0.0, 0.3, 1.0], "sube": 0.02}},
 }
 const ORDEN_GESTOS := ["corazon", "fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
@@ -131,7 +134,7 @@ var _arma_peso := 0.0
 var _arma_dir := Vector3(0, 0, -1)
 var _retroceso := 0.0
 var _herido_t := -1.0
-const ESCALA_REVOLVER_MANO := 1.6
+const ESCALA_REVOLVER_MANO := 1.9
 # Mano izquierda llevando un objeto (ítems de la ruleta)
 var _izq_pos := Vector3.ZERO
 var _izq_t := 0.0
@@ -178,11 +181,43 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 	_lbl_nombre.visible = not local
 	if _mod:
 		_mod.ocultar_cabeza = local
+	if local:
+		_cuerpo_primera_persona()
 	if not local and id != 0:
 		_voz.bus = Micro.bus_jugador(id)
 		if nombre != nombre_voz:
 			nombre_voz = nombre
 			Micro.set_volumen_jugador(id, nombre, Micro.volumen_jugador(nombre), false)
+
+
+## Mi propio cuerpo visto desde adentro: sin caras traseras y con lo que está a menos de
+## DIST_CORTE_1P de los ojos invisible, así al mirar para abajo no se ve el cuello ni la capucha.
+const DIST_CORTE_1P := 0.31
+
+
+func _cuerpo_primera_persona() -> void:
+	if _modelo == null or _modelo.has_meta("primera_persona"):
+		return
+	_modelo.set_meta("primera_persona", true)
+	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i)
+			if mat is BaseMaterial3D:
+				var copia := mat.duplicate() as BaseMaterial3D
+				copia.cull_mode = BaseMaterial3D.CULL_BACK
+				# Lo que queda pegado a los ojos (cuello, capucha, mentón) se desvanece con tramado.
+				# Las manos no: tienen que verse aunque acerques el vaso a la boca.
+				var nombre_mat := mat.resource_name.to_lower()
+				if nombre_mat.begins_with("mano") or nombre_mat.begins_with("unia"):
+					mi.set_surface_override_material(i, copia)
+					continue
+				copia.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+				copia.distance_fade_min_distance = DIST_CORTE_1P
+				copia.distance_fade_max_distance = DIST_CORTE_1P + 0.06
+				mi.set_surface_override_material(i, copia)
 
 
 # --- Papelito en la frente ---------------------------------------------------

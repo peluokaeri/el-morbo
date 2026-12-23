@@ -109,10 +109,17 @@ func _process_modification() -> void:
 			var a_pers := personaje.global_transform.affine_inverse() * sk.global_transform
 			pinza_final_r = a_pers * ((punta_i + punta_p) * 0.5)
 	if ocultar_cabeza:
-		# Primera persona: se achica el cuello (y con él la cabeza) hasta desaparecer.
-		var hueso: int = _huesos["neck"] if _huesos.get("neck", -1) >= 0 else _huesos["head"]
-		var gp := sk.get_bone_global_pose(hueso)
-		sk.set_bone_global_pose(hueso, Transform3D(gp.basis * Basis.from_scale(Vector3.ONE * 0.001), gp.origin))
+		# Primera persona: desaparece la cabeza (no el cuello). Antes se achicaba el cuello y la franja
+		# del cuello de la ropa (mitad pecho, mitad cuello) se estiraba hasta un punto: quedaba un embudo.
+		# Ahora la cabeza se achica a nada y se mete en la base del cuello, adentro del cuerpo.
+		var cabeza: int = _huesos.get("head", -1)
+		if cabeza >= 0:
+			var base := sk.get_bone_global_pose(cabeza).origin
+			var cuello: int = _huesos.get("neck", -1)
+			if cuello >= 0:
+				base = sk.get_bone_global_pose(cuello).origin
+			var gp := sk.get_bone_global_pose(cabeza)
+			sk.set_bone_global_pose(cabeza, Transform3D(gp.basis * Basis.from_scale(Vector3.ONE * 0.001), base))
 
 
 func _girar(sk: Skeleton3D, hueso: int, y: float, p: float) -> void:
