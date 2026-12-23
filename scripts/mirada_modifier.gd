@@ -59,6 +59,11 @@ var pinza_final_r := Vector3.ZERO
 var _huesos := {}
 
 
+## Primera persona: cuánto se pueden estirar los brazos propios (solo los ve el que juega) para que
+## un gesto quede adelante de la cámara aunque el personaje tenga brazos cortos. 1 = nada.
+var estira_brazos := 1.0
+
+
 func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
@@ -146,7 +151,10 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> V
 	var al := objetivo - s
 	if al.length() < 0.001:
 		return objetivo
-	var d := clampf(al.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.002)
+	var d := clampf(al.length(), absf(l1 - l2) + 0.001, (l1 + l2 - 0.002) * maxf(estira_brazos, 1.0))
+	var sf := maxf(d / (l1 + l2 - 0.002), 1.0)
+	l1 *= sf
+	l2 *= sf
 	var dir := al.normalized()
 	var a := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
 	var h := sqrt(maxf(l1 * l1 - a * a, 0.0))
@@ -157,9 +165,15 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> V
 	var q1 := Quaternion((g2.origin - s).normalized(), (codo - s).normalized())
 	sk.set_bone_global_pose(b1, Transform3D(Basis(q1) * g1.basis, s))
 	g2 = sk.get_bone_global_pose(b2)
+	if sf > 1.0001:
+		sk.set_bone_global_pose(b2, Transform3D(g2.basis, codo))   # brazo estirado: el codo se corre
+		g2 = sk.get_bone_global_pose(b2)
 	g3 = sk.get_bone_global_pose(b3)
 	var q2 := Quaternion((g3.origin - g2.origin).normalized(), (mano - g2.origin).normalized())
 	sk.set_bone_global_pose(b2, Transform3D(Basis(q2) * g2.basis, g2.origin))
+	if sf > 1.0001:
+		g3 = sk.get_bone_global_pose(b3)
+		sk.set_bone_global_pose(b3, Transform3D(g3.basis, mano))
 	return mano
 
 

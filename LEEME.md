@@ -137,6 +137,13 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.18
+
+- Gestos (T) con dos vistas: el que hace el gesto lo ve entero adelante de la cámara mirando al frente. Si hace falta, sus brazos se estiran, y eso solo lo ve él (`MiradaModifier.estira_brazos`). Los demás lo ven en una pose natural, a la altura del pecho, que no baja a la mesa aunque mires para abajo.
+- Ñaca ñaca: el índice derecho apunta al centro del agujerito de la mano izquierda y entra y sale por el medio. Para eso se miden los dedos de cada personaje (`_medir_contacto` / `_ajustar_contacto`).
+- Se sacó el Corazón de la rueda: con estos modelos los pulgares no llegan a bajar para cerrar la punta.
+- Mientras hacés un gesto, tu cuerpo propio se desvanece solo muy cerca de la cámara, para que se vean las manos y los guantes.
+
 ## Alfa 0.1.17
 
 - Las cejas de Don Mono, Drowned, Marselo y Lil Jirafa estaban al revés en los modelos: cuando se enojaban parecían tristes. Ya están corregidas en los .glb. El código usaba bien `angry`, `sad` y `frown`, así que no hubo que cambiarlo.

@@ -68,28 +68,22 @@ var _mirada_obj := Vector2.ZERO
 const GESTO_SEG := 2.8
 const PUNIO := [1.45, 1.55, 1.1]
 const GESTOS := {
-	"corazon": {"nombre": "Corazón",
-		# Cada mano hace media "C" (dorso hacia los demás): dedos curvos que se tocan arriba, pulgares abajo.
-		"r": {"pos": Vector3(0.08, -0.42, 0.58), "dir": Vector3(0.03, 1.0, 0.0), "palma": Vector3(-0.88, -0.03, -0.48),
-			"dedos": [[1.17, 1.44, 0.21], [1.22, 1.44, 0.21], [1.27, 1.44, 0.21], [1.32, 1.44, 0.21], [1.5, 0.55, 0.37]], "abre": [0.05, 0.0, -0.05, -0.1, 0.69]},
-		"l": {"pos": Vector3(-0.08, -0.42, 0.58), "dir": Vector3(-0.03, 1.0, 0.0), "palma": Vector3(0.88, -0.03, -0.48),
-			"dedos": [[1.17, 1.44, 0.21], [1.22, 1.44, 0.21], [1.27, 1.44, 0.21], [1.32, 1.44, 0.21], [1.5, 0.55, 0.37]], "abre": [0.05, 0.0, -0.05, -0.1, 0.69]}},
 	"fuck": {"nombre": "Fuck you",
 		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
-	"coger": {"nombre": "Ñaca ñaca",
-		# Izquierda: el "OK" (índice y pulgar hacen el agujerito, los otros tres arriba), palma hacia adelante.
-		"l": {"pos": Vector3(-0.05, -0.38, 0.54), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.2, 0.0, 1.0),
+	"coger": {"nombre": "Ñaca ñaca", "contacto": "anillo",
+		# Izquierda: el "OK" (índice y pulgar hacen el agujerito, los otros tres arriba), de costado a los demás.
+		"l": {"pos": Vector3(-0.05, -0.06, 0.0), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.6, 0.0, 0.8),
 			"dedos": [[1.05, 1.6, 0.7], [0.1, 0.1, 0.05], [0.12, 0.1, 0.05], [0.15, 0.1, 0.05], [-0.1, 1.04, 0.42]], "abre": [0.12, 0.0, 0.12, 0.25, 0.91]},
-		# Derecha: puño con el índice estirado que entra y sale del agujerito.
-		"r": {"pos": Vector3(0.38, -0.30, 0.63), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -0.45, -1.0),
-			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.5, 0.6, 0.4]], "mete": 0.08}},
+		# Derecha: puño con el índice estirado. El índice apunta al centro del agujerito y entra y sale.
+		"r": {"pos": Vector3(0.16, -0.04, -0.02), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -1.0, 0.0),
+			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.5, 0.6, 0.4]]}},
 	"like": {"nombre": "Joya",
-		"r": {"pos": Vector3(0.04, -0.12, 0.9), "estira": true, "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [PUNIO, PUNIO, PUNIO, PUNIO, 0.0], "sube": 0.015}},
+		"r": {"pos": Vector3(0.04, 0.0, 0.9), "estira": true, "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [PUNIO, PUNIO, PUNIO, PUNIO, 0.0], "sube": 0.015}},
 	"saludo": {"nombre": "Saludar",
 		"r": {"pos": Vector3(0.12, 0.14, 0.8), "estira": true, "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "abre": [-0.05, 0.0, 0.08, 0.16, 0.0], "agita": 0.45}},
 	"manito": {"nombre": "¿Qué querés?",
 		# El montoncito: las puntas de los dedos juntas con la del pulgar, mano para arriba, y se sacude.
-		"r": {"pos": Vector3(0.02, -0.12, 0.85), "estira": true, "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
+		"r": {"pos": Vector3(0.05, -0.07, 0.85), "estira": true, "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
 			"dedos": [[0.2, 1.22, 1.2], [0.59, 1.22, 1.2], [0.2, 1.22, 1.2], [0.2, 1.22, 1.2], [0.3, 0.07, 0.09]], "abre": [0.6, 0.22, -0.18, -0.6, 1.18], "sacude": 0.03}},
 	"senalar": {"nombre": "Señalar",
 		# Foto de pelu: índice estirado para adelante, los otros tres doblados para abajo
@@ -101,7 +95,7 @@ const GESTOS := {
 		# pulgar estirado para afuera. Los demás ven el dorso.
 		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.0, 0.05, 0.05]], "abre": [-0.22, 0.0, 0.0, 0.3, 1.0], "sube": 0.02}},
 }
-const ORDEN_GESTOS := ["corazon", "fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
+const ORDEN_GESTOS := ["fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
 var nombre_voz := ""            ## nombre con el que se guardó el volumen de su voz
 var tono_extra := 1.0           ## para eventos (voces chillonas, graves...)
@@ -146,7 +140,14 @@ var _hombros := {"r": Vector3(0.2, 1.1, -0.1), "l": Vector3(-0.2, 1.1, -0.1)}   
 var _alcance := 0.6   ## largo del brazo (hombro a muñeca)
 var _k_mano := 0.0   ## tamaño de la mano comparado con la del Tano (los gestos se calcularon con la suya)
 var _t_gesto := 0.0
+var _contacto := {}           ## puntas de los dedos medidas (espacio del personaje), para gestos de dos manos
+var _corr := {"r": Vector3.ZERO, "l": Vector3.ZERO}   ## corrección de las muñecas para que los dedos se toquen
 var _gesto_fijo := false     ## true: se mantiene hasta que lo suelten (señalar para votar)
+## Primera persona: mientras hacés un gesto, tus brazos (que solo ves vos) se pueden estirar para que
+## las manos lleguen adelante de la cámara. Los demás ven tu copia con los brazos normales.
+const ESTIRA_1P := 1.7
+var _mats_1p: Array[BaseMaterial3D] = []   ## materiales del cuerpo propio que se desvanecen cerca de la cámara
+var _corte_1p := -1.0
 var _mirada := Vector2.ZERO
 var _boca_obj := 0.0
 var _boca_voz := 0.0
@@ -217,13 +218,14 @@ func _cuerpo_primera_persona() -> void:
 				# Lo que queda pegado a los ojos (cuello, capucha, mentón) se desvanece con tramado.
 				# Las manos no: tienen que verse aunque acerques el vaso a la boca.
 				var nombre_mat := mat.resource_name.to_lower()
-				if nombre_mat.begins_with("mano") or nombre_mat.begins_with("unia"):
+				if nombre_mat.begins_with("mano") or nombre_mat.begins_with("unia") or nombre_mat.ends_with("_manos"):
 					mi.set_surface_override_material(i, copia)
 					continue
 				copia.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 				copia.distance_fade_min_distance = DIST_CORTE_1P
 				copia.distance_fade_max_distance = DIST_CORTE_1P + 0.06
 				mi.set_surface_override_material(i, copia)
+				_mats_1p.append(copia)
 
 
 # --- Papelito en la frente ---------------------------------------------------
@@ -724,6 +726,9 @@ func _gestos(delta: float) -> void:
 func hacer_gesto(nombre: String, fijo: bool = false) -> void:
 	if not GESTOS.has(nombre) or explotado:
 		return
+	if _gesto != nombre:
+		_corr = {"r": Vector3.ZERO, "l": Vector3.ZERO}
+		_contacto = {}
 	_gesto = nombre
 	_gesto_fijo = fijo
 	_t_gesto = 0.0
@@ -743,6 +748,16 @@ func gesto_actual() -> String:
 func _aplicar_gesto(delta: float) -> void:
 	if _mod == null:
 		return
+	_mod.estira_brazos = ESTIRA_1P if es_local and _gesto != "" else 1.0
+	# Mientras hacés un gesto, el cuerpo propio se desvanece solo muy cerca de la cámara: así se ven
+	# enteras las manos y los guantes (en algunos personajes son del mismo material que la ropa)
+	if es_local and not _mats_1p.is_empty():
+		var corte := 0.12 if _gesto != "" else DIST_CORTE_1P
+		if not is_equal_approx(corte, _corte_1p):
+			_corte_1p = corte
+			for mt in _mats_1p:
+				mt.distance_fade_min_distance = corte
+				mt.distance_fade_max_distance = corte + 0.06
 	if _gesto == "" or explotado or _estado_papel != "":
 		_mod.giro_torso = move_toward(_mod.giro_torso, 0.0, delta * 4.0)
 		_mod.peso_orient_r = move_toward(_mod.peso_orient_r, 0.0, delta * 5.0)
@@ -774,45 +789,79 @@ func _aplicar_gesto(delta: float) -> void:
 	var giro_pecho := Basis(Vector3.UP, clampf(_mirada.x, -1.6, 1.6) * (0.22 + 0.5 * peso))
 	var centro_h: Vector3 = (_hombros["r"] + _hombros["l"]) * 0.5
 	var hombros := {"r": centro_h + giro_pecho * (_hombros["r"] - centro_h), "l": centro_h + giro_pecho * (_hombros["l"] - centro_h)}
-	# Brazos cortos: todo el gesto se acerca al cuerpo hasta que las dos manos lleguen (así se siguen tocando)
-	var atras := 0.0
-	while atras < 0.35:
-		var llega := true
+	# Dónde se hace el gesto. El que lo hace (primera persona) lo ve entero adelante de la cámara, mirando al
+	# frente. Los demás lo ven en una pose natural: a la altura del pecho, adelante del cuerpo.
+	var camara := _ojos_local + Vector3(0, 0, -CAMARA_ADELANTE)
+	var centro: Vector3
+	var a_vista: Callable = a_pers
+	if not es_local:
+		var vista := Basis(Vector3.UP, _mirada.x) * Basis(Vector3.RIGHT, clampf(_mirada.y, -0.4, 0.4) * 0.35)
+		var vd := vista * Vector3.RIGHT
+		var vu := vista * Vector3.UP
+		var vf := vista * Vector3.FORWARD
+		a_vista = func(v: Vector3) -> Vector3: return vd * v.x + vu * v.y + vf * v.z
+	var llega_a := func(c: Vector3) -> bool:
 		for lado in ["r", "l"]:
 			if g.has(lado) and not g[lado].has("estira"):
-				var p0: Vector3 = g[lado]["pos"]
-				var o: Vector3 = base + a_pers.call(Vector3(p0.x * _k_mano, p0.y + 0.04, p0.z - atras))
-				if o.distance_to(hombros[lado]) > _alcance * 0.95:
-					llega = false
-		if llega:
-			break
-		atras += 0.01
+				var o: Vector3 = c + a_vista.call(g[lado]["pos"] * _k_mano) + _corr[lado]
+				if o.distance_to(hombros[lado]) > _alcance * (ESTIRA_1P * 0.95 if es_local else 0.97):
+					return false
+		return true
+	if es_local:
+		# Sobre la línea de la mirada, un poco abajo y lo más lejos que lleguen los brazos. Los de brazos
+		# cortos lo hacen más abajo en la pantalla y más cerca, pero siempre adentro de lo que se ve.
+		var hallado := false
+		for baja in [0.27, 0.36, 0.46, 0.56]:
+			var rayo: Vector3 = (a_pers.call(Vector3(0.0, -baja, 1.0)) as Vector3).normalized()
+			var dist := 0.31
+			while dist > 0.15 and not llega_a.call(camara + rayo * dist):
+				dist -= 0.01
+			centro = camara + rayo * dist
+			if llega_a.call(centro):
+				hallado = true
+				break
+		if not hallado:
+			centro = camara + (a_pers.call(Vector3(0.0, -0.56, 1.0)) as Vector3).normalized() * 0.2
+	else:
+		centro = _ojos_local + a_vista.call(Vector3(0.0, -0.3, 0.34))
+		# Brazos cortos: el centro se acerca al pecho hasta que las dos manos lleguen
+		for i in 30:
+			if llega_a.call(centro):
+				break
+			centro = centro.lerp(centro_h, 0.04)
+	var contacto: String = g.get("contacto", "")
+	if contacto != "":
+		_ajustar_contacto(contacto, delta)
 	for lado in ["r", "l"]:
 		var orient_peso := 0.0
 		if g.has(lado):
 			var m: Dictionary = g[lado]
-			var pos: Vector3 = m["pos"]
-			pos.x *= _k_mano   # manos más chicas: más juntas, así igual se tocan
-			pos.y += 0.04      # un poco más arriba, que se vea bien en primera persona
-			pos.z -= atras
 			var dir: Vector3 = m["dir"]
 			var t := _t_gesto
+			var oscila := Vector3.ZERO
 			if m.has("sube"):
-				pos.y += sin(t * 6.0) * float(m["sube"])
+				oscila.y += sin(t * 6.0) * float(m["sube"])
 			if m.has("sacude"):
-				pos.y += sin(t * 14.0) * float(m["sacude"])
-			if m.has("mete"):
-				pos.x -= (0.5 + 0.5 * sin(t * 9.0)) * float(m["mete"])
+				oscila.y += sin(t * 14.0) * float(m["sacude"])
 			if m.has("agita"):
 				dir.x += sin(t * 9.0) * float(m["agita"])
-			var obj: Vector3 = base + a_pers.call(pos)
+			var obj: Vector3
 			if m.has("estira"):
-				var p1: Vector3 = m["pos"]
-				pos.x -= p1.x * (_k_mano - 1.0)   # acá x no se escala con la mano
-				pos.y -= 0.04
-				obj = hombros[lado] + a_pers.call(Vector3(pos.x, pos.y, 0.0)) + ade * (_alcance * p1.z)
-			var y_dir: Vector3 = (a_pers.call(dir) as Vector3).normalized()
-			var z_palma: Vector3 = a_pers.call(m["palma"])
+				if es_local:
+					# Primera persona: la mano adelante de la cámara, un poco a la derecha y abajo del centro
+					obj = camara + a_pers.call(Vector3(0.05, -0.15, 0.34) + oscila)
+				else:
+					# Los demás: brazo casi estirado hacia adelante, a la altura del pecho (sin seguir del todo
+					# la inclinación de la cabeza, así no queda sobre la mesa cuando mirás para abajo)
+					var p1: Vector3 = m["pos"]
+					obj = hombros[lado] + a_vista.call(Vector3(p1.x, p1.y + 0.1, 0.0) + oscila) + (a_vista.call(Vector3(0, 0, 1)) as Vector3) * (_alcance * p1.z)
+			else:
+				obj = centro + a_vista.call(m["pos"] * _k_mano + oscila) + _corr[lado]
+			var palma_v: Vector3 = m["palma_1p"] if es_local and m.has("palma_1p") else m["palma"]
+			var y_dir: Vector3 = (a_vista.call(dir) as Vector3).normalized()
+			var z_palma: Vector3 = a_vista.call(palma_v)
+			if contacto == "anillo" and lado == "r" and _contacto.has("eje"):
+				y_dir = -_contacto["eje"]   # el índice apunta al centro del agujerito
 			z_palma = (z_palma - y_dir * z_palma.dot(y_dir)).normalized()
 			var orient := Basis(y_dir.cross(z_palma), y_dir, z_palma)
 			var signo := 1.0 if lado == "r" else -1.0
@@ -845,6 +894,58 @@ func _aplicar_gesto(delta: float) -> void:
 				_mod.abre_l = [0.0, 0.0, 0.0, 0.0, 0.0]
 	if _t_gesto >= GESTO_SEG:
 		_gesto = ""
+
+
+## Mide (con la pose ya modificada) las puntas del índice y el pulgar de las dos manos, para los gestos
+## en que las manos se tocan. Cada personaje tiene manos y brazos distintos: así el contacto sale en todos.
+func _medir_contacto() -> void:
+	if _gesto == "" or not GESTOS[_gesto].has("contacto") or _skeleton == null:
+		return
+	var ap := global_transform.affine_inverse() * _skeleton.global_transform
+	var pos := func(n: String) -> Vector3:
+		var i := _skeleton.find_bone(n)
+		return ap * _skeleton.get_bone_global_pose(i).origin if i >= 0 else Vector3.ZERO
+	var punta := func(dedo: String, l: String) -> Vector3:
+		var b: Vector3 = pos.call(dedo + "_02." + l)
+		var c: Vector3 = pos.call(dedo + "_03." + l)
+		return c + (c - b) * 0.85
+	for l in ["R", "L"]:
+		var s: String = l.to_lower()
+		_contacto["i" + s] = punta.call("indice", l)
+		_contacto["p" + s] = punta.call("pulgar", l)
+		_contacto["m" + s] = pos.call("hand." + l)
+	if GESTOS[_gesto]["contacto"] == "anillo":
+		# El agujerito de la izquierda: índice y pulgar forman un aro. Centro = promedio, eje = normal (Newell).
+		var aro: Array = [pos.call("indice_01.L"), pos.call("indice_02.L"), pos.call("indice_03.L"), _contacto["il"],
+			_contacto["pl"], pos.call("pulgar_03.L"), pos.call("pulgar_02.L")]
+		var c := Vector3.ZERO
+		var n := Vector3.ZERO
+		for i in aro.size():
+			var a: Vector3 = aro[i]
+			var b: Vector3 = aro[(i + 1) % aro.size()]
+			c += a / aro.size()
+			n += Vector3((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
+		if n.length() < 0.0001:
+			return
+		n = n.normalized()
+		if n.dot(_contacto["mr"] - c) < 0.0:
+			n = -n
+		_contacto["centro"] = c
+		_contacto["eje"] = n
+
+
+## Corrige las muñecas (y la inclinación) para que los dedos se toquen donde tienen que tocarse.
+func _ajustar_contacto(tipo: String, delta: float) -> void:
+	if not _contacto.has("ir"):
+		return
+	var k := clampf(delta * 6.0, 0.0, 0.2)
+	if tipo == "anillo" and _contacto.has("centro"):
+		# El índice derecho entra y sale del agujerito, siempre por el medio
+		var hondo := lerpf(-0.025, 0.045, 0.5 + 0.5 * sin(_t_gesto * 9.0)) * _k_mano
+		var deseado: Vector3 = _contacto["centro"] - _contacto["eje"] * hondo
+		_corr["r"] += (deseado - _contacto["ir"]) * k
+	for l in ["r", "l"]:
+		_corr[l] = (_corr[l] as Vector3).limit_length(0.25)
 
 
 ## Dónde están los hombros ahora (pose sentado de la animación, antes de girar el pecho).
@@ -1612,6 +1713,7 @@ func _cargar_modelo() -> void:
 		_mod.pose_pinza = _leer_pinza()
 		_skeleton.add_child(_mod)
 		_skeleton.skeleton_updated.connect(_pegar_arma)
+		_skeleton.skeleton_updated.connect(_medir_contacto)
 		_mod.ocultar_cabeza = es_local
 		_cabeza_att = BoneAttachment3D.new()
 		_cabeza_att.bone_name = "head"
