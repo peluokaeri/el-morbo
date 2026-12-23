@@ -109,6 +109,13 @@ Controles:
 - Si era el impostor, ganan los inocentes. Si no, otra vuelta de palabras, debate y votación. Si quedan solo el impostor y uno más, gana el impostor.
 - Mínimo 3 jugadores. 1 impostor.
 
+## Para jugar en stream (alfa 0.1.11)
+
+- La IP no aparece nunca en pantalla. Por IP, el host la copia con un botón en el lobby y se la pasa por privado; el campo para escribirla sale tapado.
+- El código de sala sale tapado (MORBO-••••): click lo copia, el ojito lo muestra 3 segundos. También se copia desde la pausa. El campo para escribirlo sale tapado.
+- Con Epic todo pasa por los servidores de Epic (relay forzado, `HP2P.set_relay_control(ForceRelays)` en `red.gd`): nadie ve la IP de otro jugador.
+- No hay lista de teclas en pantalla: están en la pausa (ESC). Cada tecla aparece cuando sirve ("E: tomar", "[E] Pasar turno"...). Arriba a la derecha solo queda el estado del micrófono cuando importa.
+
 ## Minijuego 4: Ruleta rusa
 
 - De 2 a 8 jugadores, **3 vidas** cada uno: los corazones arriba de la cabeza los ven todos.

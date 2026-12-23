@@ -229,10 +229,7 @@ func _actualizar_info() -> void:
 		return
 	var lineas: Array = []
 	if Red.codigo_sala != "":
-		lineas.append("Pasales el código de la sala (click para copiarlo)")
-	elif Red.soy_host():
-		var ips := Red.mis_ips()
-		lineas.append("Pasales tu IP: " + (ips[0] if not ips.is_empty() else "?"))
+		lineas.append("Pasales el código por privado (no lo muestres en el stream)")
 	var mic := "Micrófono apagado"
 	if Micro.activo:
 		mic = "MUTEADO (M)" if not Micro.abierto else ("● hablando" if Micro.hablando else "Micrófono abierto  ·  M: mutear")
@@ -268,8 +265,8 @@ func _armar_ui() -> void:
 		b.toggle_mode = true
 		b.set_meta("clave", clave)
 		b.add_theme_font_override("font", Tema.fuente_titulo())
-		b.add_theme_font_size_override("font_size", 22)
-		b.custom_minimum_size = Vector2(300, 48)
+		b.add_theme_font_size_override("font_size", 19)
+		b.custom_minimum_size = Vector2(225, 44)
 		b.pressed.connect(_elegir.bind(clave))
 		_tabs.add_child(b)
 	_lbl_detalle = Tema.label("", 16, Tema.CREMA)
@@ -281,26 +278,58 @@ func _armar_ui() -> void:
 	# Arriba a la izquierda: salir
 	var salir := Button.new()
 	salir.text = "⟵  Salir"
-	salir.position = Vector2(16, 16)
+	salir.position = Vector2(16, 76)
 	salir.pressed.connect(Red.salir)
 	_ui.add_child(salir)
-	var y_info := 64.0
+	var y_info := 124.0
 	if Red.codigo_sala != "":
-		# Código de la sala bien grande, para dictarlo o copiarlo
+		# Código de la sala: tapado (si alguien transmite, la gente del stream podría entrar).
+		# Click lo copia sin mostrarlo; el ojito lo muestra un momento.
 		var cod := Button.new()
-		cod.text = "SALA  " + Red.codigo_sala
-		cod.tooltip_text = "Click para copiar el código"
+		var tapado := func() -> String: return "SALA  " + Red.PREFIJO_CODIGO + "••••   (click: copiar)"
+		cod.text = tapado.call()
+		cod.tooltip_text = "Copia el código sin mostrarlo en pantalla"
 		cod.add_theme_font_override("font", Tema.fuente_titulo())
-		cod.add_theme_font_size_override("font_size", 30)
-		cod.position = Vector2(16, 62)
+		cod.add_theme_font_size_override("font_size", 26)
+		cod.position = Vector2(16, 122)
 		cod.pressed.connect(func():
 			DisplayServer.clipboard_set(Red.codigo_sala)
-			cod.text = "¡Copiado!  " + Red.codigo_sala
-			get_tree().create_timer(1.5).timeout.connect(func():
+			cod.text = "¡Copiado! Pegáselo a tus amigos por privado"
+			get_tree().create_timer(1.8).timeout.connect(func():
 				if is_instance_valid(cod):
-					cod.text = "SALA  " + Red.codigo_sala))
+					cod.text = tapado.call()))
 		_ui.add_child(cod)
-		y_info = 126.0
+		var ver := Button.new()
+		ver.text = "👁"
+		ver.tooltip_text = "Mostrar el código 3 segundos (ojo si estás transmitiendo)"
+		ver.add_theme_font_override("font", preload("res://scripts/eventos.gd").fuente_con_emoji())
+		ver.add_theme_font_size_override("font_size", 22)
+		ver.position = Vector2(16, 172)
+		ver.pressed.connect(func():
+			cod.text = "SALA  " + Red.codigo_sala
+			get_tree().create_timer(3.0).timeout.connect(func():
+				if is_instance_valid(cod):
+					cod.text = tapado.call()))
+		_ui.add_child(ver)
+		y_info = 220.0
+	elif Red.soy_host():
+		# Por IP: tu IP no se muestra nunca, solo se copia
+		var cip := Button.new()
+		cip.text = "Copiar mi IP para pasársela a mis amigos"
+		cip.tooltip_text = "Se copia sin mostrarse en pantalla"
+		cip.position = Vector2(16, 122)
+		cip.pressed.connect(func():
+			var ips := Red.mis_ips()
+			if not ips.is_empty():
+				DisplayServer.clipboard_set(ips[0])
+				cip.text = "¡Copiada! Pegásela por privado"
+			else:
+				cip.text = "No encontré tu IP"
+			get_tree().create_timer(1.8).timeout.connect(func():
+				if is_instance_valid(cip):
+					cip.text = "Copiar mi IP para pasársela a mis amigos"))
+		_ui.add_child(cip)
+		y_info = 170.0
 	_lbl_info = Tema.label("", 14, Color(1, 0.95, 0.85, 0.75))
 	_lbl_info.position = Vector2(18, y_info)
 	_lbl_info.add_theme_constant_override("outline_size", 4)

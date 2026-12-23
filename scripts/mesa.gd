@@ -42,6 +42,7 @@ var _envio := 0.0
 var _ui: Control
 var _ruleta: Control
 var _controles: Label
+var _ayuda_inicio := 20.0   ## segundos que se ve "ESC: pausa y controles" al sentarte
 var _tabla: PanelContainer
 var _lbl_tabla: Label
 var _pausa: PanelContainer
@@ -374,6 +375,10 @@ const FOV_ZOOM := 30.0
 
 
 func _process(delta: float) -> void:
+	if _ayuda_inicio > 0.0:
+		_ayuda_inicio -= delta
+		if _ayuda_inicio <= 0.0:
+			_actualizar_controles()
 	# Zoom: mantener clic derecho
 	var zoom := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
 			and not _ruleta.visible
@@ -603,9 +608,16 @@ func _armar_ui() -> void:
 		l.custom_minimum_size.x = 560
 		cr.add_child(l)
 
-	_controles = Tema.label("", 13, Color(1, 0.95, 0.85, 0.6))
-	_controles.add_theme_constant_override("outline_size", 3)
-	_controles.position = Vector2(10, 8)
+	_controles = Tema.label("", 15, Color(1, 0.95, 0.85, 0.8))
+	_controles.add_theme_font_override("font", preload("res://scripts/eventos.gd").fuente_con_emoji())
+	_controles.add_theme_constant_override("outline_size", 5)
+	_controles.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_controles.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_controles.anchor_left = 1.0
+	_controles.anchor_right = 1.0
+	_controles.offset_left = -560
+	_controles.offset_right = -14
+	_controles.offset_top = 10
 	_ui.add_child(_controles)
 
 	# Puntos (solo mientras mantenés TAB)
@@ -659,6 +671,19 @@ func _armar_ui() -> void:
 	salir.text = "Salir de la mesa"
 	salir.pressed.connect(Red.salir)
 	cp.add_child(salir)
+	if Red.codigo_sala != "":
+		var cod := Button.new()
+		cod.text = "Copiar el código de la sala (no se muestra)"
+		cod.pressed.connect(func():
+			DisplayServer.clipboard_set(Red.codigo_sala)
+			cod.text = "¡Copiado!"
+			get_tree().create_timer(1.5).timeout.connect(func():
+				if is_instance_valid(cod):
+					cod.text = "Copiar el código de la sala (no se muestra)"))
+		cp.add_child(cod)
+	cp.add_child(HSeparator.new())
+	cp.add_child(Tema.titulo("Controles", 20))
+	cp.add_child(Tema.label("Mouse: mirar   ·   clic derecho: zoom\nE: usar lo que mirás (anotador, botón, vaso, ítem...)\nT (mantener): gestos   ·   clic izquierdo: tirar maní\nM: mutear   ·   TAB: puntos   ·   ESC: pausa\nF11: pantalla completa", 15, Color(1, 0.95, 0.85, 0.8)))
 
 
 var _volumenes: PanelContainer
@@ -786,25 +811,28 @@ func set_aviso(texto: String) -> void:
 	_actualizar_controles()
 
 
+## Arriba a la derecha solo lo que importa en el momento (nada de IP ni lista de teclas:
+## las teclas están en la pausa y cada una aparece cuando sirve, como "E: tomar").
 func _actualizar_controles() -> void:
 	if _controles == null:
 		return
-	var lineas: Array = ["Mouse: mirar (clic der: zoom)   ·   E: adivinar (mirando tu anotador)   ·   T: gestos   ·   M: mutear   ·   TAB: puntos   ·   ESC: pausa"]
+	var lineas: Array = []
 	if espectador:
-		lineas = ["ESPECTADOR (estás muerto: escuchás pero no hablás)   ·   Click / 1 2 3: cambiar toma   ·   TAB: puntos"]
-	if Red.soy_host():
-		var ips := Red.mis_ips()
-		var ip: String = ips[0] if not ips.is_empty() else "?"
-		lineas.append(("R: nueva ronda" if minijuego == null else "Ronda en juego") + "   ·   Tu IP: " + ip)
-	var mic := "Micrófono apagado"
+		lineas.append("ESPECTADOR: escuchás pero no hablás   ·   Click / 1 2 3: cambiar toma")
+	if Red.soy_host() and minijuego == null and not Juego.en_lobby:
+		lineas.append("R: nueva ronda")
 	if Micro.muerto:
-		mic = "Los muertos no hablan"
-	elif Micro.activo:
-		var ptt := ("  ·  hablar: mantené " + OS.get_keycode_string(Micro.tecla_ptt)) if Micro.push_to_talk else ""
-		mic = "MUTEADO" if not Micro.abierto else ("● hablando" if Micro.hablando else "micrófono abierto" + ptt)
-	lineas.append(mic)
+		lineas.append("Los muertos no hablan")
+	elif not Micro.activo:
+		lineas.append("Micrófono apagado")
+	elif not Micro.abierto:
+		lineas.append("🔇 MUTEADO  (M)")
+	elif Micro.push_to_talk:
+		lineas.append("● hablando" if Micro.hablando else "Hablar: mantené " + OS.get_keycode_string(Micro.tecla_ptt))
 	if _aviso != "":
 		lineas.append(_aviso)
+	if _ayuda_inicio > 0.0:
+		lineas.append("ESC: pausa y controles")
 	_controles.text = "\n".join(PackedStringArray(lineas))
 	if _chk_abierto:
 		_chk_abierto.set_pressed_no_signal(Micro.abierto)

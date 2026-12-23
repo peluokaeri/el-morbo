@@ -696,7 +696,7 @@ func _actualizar_banner() -> void:
 	var id := jugador_de_turno()
 	var reloj := "%d:%02d" % [int(restante) / 60, int(restante) % 60]
 	if id == yo():
-		var sub := "E mirando a alguien: le disparás  ·  F: te disparás a vos  ·  mirá un ítem tuyo + E (o 1-6)"
+		var sub := "E: dispararle al que mirás  ·  F: a vos  ·  E en un ítem tuyo: usarlo"
 		if _pendiente >= 0:
 			sub = "Mirá a alguien y apretá E para usarle el ítem"
 			if _mirando_a != 0:

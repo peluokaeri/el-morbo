@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.10"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.11"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MORBO-"
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -95,7 +95,7 @@ func crear_sala(nombre: String) -> void:
 		_conectando = false
 		return
 	codigo_sala = _codigo_nuevo()
-	progreso.emit("Creando la sala %s..." % codigo_sala)
+	progreso.emit("Creando la sala...")
 	HMultiplayer.transport = HMultiplayer.Transport.EOS
 	var ok: bool = await HMultiplayer.host_async({
 		"max_players": MAX_JUGADORES,
@@ -184,6 +184,10 @@ func _preparar_epic(nombre: String) -> bool:
 			error_conexion.emit("No pude iniciar sesión en Epic (%s). ¿Hay internet?" % EOS.result_str(HAuth.last_result))
 			return false
 	HMultiplayer.display_name = nombre
+	# Siempre por los servidores de Epic (relay): así nadie ve la IP de los demás.
+	# Cuesta un poco más de demora, pero para un grupo de amigos en stream vale la pena.
+	if not HP2P.set_relay_control(EOS.P2P.RelayControl.ForceRelays):
+		push_warning("No pude forzar el relay de Epic: %s" % EOS.result_str(HP2P.last_result))
 	return true
 
 

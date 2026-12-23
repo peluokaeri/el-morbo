@@ -166,7 +166,8 @@ func _panel_jugar() -> Control:
 	fila.add_theme_constant_override("separation", 8)
 	caja.add_child(fila)
 	_codigo = LineEdit.new()
-	_codigo.placeholder_text = "MORBO-1234"
+	_codigo.placeholder_text = "Código de la sala (MORBO-1234)"
+	_codigo.secret = true   # no se ve en pantalla (por si estás transmitiendo)
 	_codigo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_codigo.text_submitted.connect(func(_t): _on_unirse_codigo())
 	fila.add_child(_codigo)
@@ -201,6 +202,7 @@ func _panel_jugar() -> Control:
 	caja_ip.add_child(fila_ip)
 	_ip = LineEdit.new()
 	_ip.placeholder_text = "IP del host (o 127.0.0.1)"
+	_ip.secret = true   # la IP nunca en pantalla
 	_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip.text_submitted.connect(func(_t): _on_unirse())
 	fila_ip.add_child(_ip)
