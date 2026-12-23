@@ -23,6 +23,7 @@ var _lbl_mic: Label
 var _btn_eco: Button
 var _lbl_detalle: Label
 var _spin_max: SpinBox
+var _caja_cats: Control = null    ## impostor: categorías de famosos que el host prende o apaga
 var _btn_empezar: Button
 var _lbl_espera: Label
 var _lbl_info: Label
@@ -197,6 +198,22 @@ func _cambiar_maximo(v: float) -> void:
 	_enviar_eleccion()
 
 
+func _cambiar_categoria(prendida: bool, cat: String, chk: CheckBox) -> void:
+	var apagadas: Array = Famosos.apagadas()
+	if prendida:
+		apagadas.erase(cat)
+	elif not apagadas.has(cat):
+		if apagadas.size() + 1 >= Famosos.categorias().size():
+			chk.set_pressed_no_signal(true)   # tiene que quedar al menos una
+			return
+		apagadas.append(cat)
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	cfg.set_value("partida", "categorias_apagadas", apagadas)
+	cfg.save("user://config.cfg")
+	Sonidos.tocar("click", -6.0)
+
+
 func _enviar_eleccion() -> void:
 	if Red.soy_host():
 		_eleccion.rpc(eleccion, maximo)
@@ -224,7 +241,7 @@ func _actualizar_host() -> void:
 		b.disabled = not Red.soy_host() and not activo
 	match eleccion:
 		"numero":
-			_lbl_detalle.text = "Números del 1 al %d   ·   2 intentos cada uno" % maximo
+			_lbl_detalle.text = "Números del 1 al %d   ·   turnos de 1 minuto   ·   2 intentos" % maximo
 		"quien":
 			_lbl_detalle.text = "Famosos en la frente   ·   turnos de 1 minuto   ·   2 intentos"
 		"impostor":
@@ -233,6 +250,8 @@ func _actualizar_host() -> void:
 		"ruleta":
 			_lbl_detalle.text = "3 vidas   ·   balas de verdad y de fogueo   ·   ítems"
 	_spin_max.visible = Red.soy_host() and eleccion == "numero"
+	if _caja_cats:
+		_caja_cats.visible = Red.soy_host() and eleccion == "impostor"
 	_spin_max.set_value_no_signal(maximo)
 	_btn_empezar.visible = Red.soy_host()
 	_btn_empezar.disabled = Red.jugadores.size() < int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
@@ -412,6 +431,26 @@ func _armar_ui() -> void:
 	_spin_max.custom_minimum_size.x = 170
 	_spin_max.value_changed.connect(_cambiar_maximo)
 	fila_max.add_child(_spin_max)
+	# Impostor: qué categorías de famosos entran (lo elige el host, se guarda en su config)
+	var cats := VBoxContainer.new()
+	cats.add_theme_constant_override("separation", 0)
+	var tit := Tema.label("Categorías del Impostor", 16, Tema.CREMA)
+	tit.add_theme_constant_override("outline_size", 5)
+	tit.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	cats.add_child(tit)
+	var apagadas: Array = Famosos.apagadas()
+	for c in Famosos.categorias():
+		var chk := CheckBox.new()
+		chk.text = c.split(" (")[0]
+		chk.button_pressed = not apagadas.has(c)
+		chk.toggled.connect(_cambiar_categoria.bind(c, chk))
+		cats.add_child(chk)
+	var panel_cats := PanelContainer.new()
+	panel_cats.add_theme_stylebox_override("panel", Tema._caja(Color(0.06, 0.03, 0.015, 0.78), Color(1, 0.9, 0.7, 0.3), 1, 8))
+	panel_cats.add_child(cats)
+	_caja_cats = panel_cats
+	panel_cats.visible = false
+	abajo.add_child(panel_cats)
 	_btn_empezar = Button.new()
 	_btn_empezar.text = "EMPEZAR  ▶"
 	_btn_empezar.add_theme_font_override("font", Tema.fuente_titulo())

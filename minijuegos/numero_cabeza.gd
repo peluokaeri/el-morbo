@@ -1,49 +1,48 @@
 extends Minijuego
-## Minijuego 1: "El número en la frente". Sin turnos y sin UI.
+## Minijuego 1: "El número en la frente". CON turnos y el botón rojo (como ¿Quién soy?).
 ## - Cada uno tiene un papelito en la frente con un número. Ves el de los demás solo si
 ##   te están mirando; el tuyo nunca.
-## - Se organizan hablando ("che, ahora me toca a mí").
-## - Para adivinar: mirás tu anotador sobre la mesa y tocás E. Tu personaje agarra la hoja
-##   y se la pone adelante de la cara (todos ven que vas a adivinar). Escribís el número
-##   con el teclado y Enter. Esc la suelta sin gastar intento.
-## - Tenés 2 intentos. Si le pegás, ganaste (seguís en la mesa, hablando y mirando).
-##   Si errás los dos, te explota la cabeza: pasás a espectador (3 tomas desde arriba)
-##   y ya no hablás, solo escuchás.
-## - Mano a mano: si quedan dos sin adivinar y uno le pega, el otro tiene 1 minuto para
+## - Turnos en sentido del reloj. En tu turno tenés 60 segundos para hacer UNA pregunta
+##   ("¿es más de 50?"); los demás contestan hablando y vos pasás el turno con el botón rojo
+##   (mirarlo + E) o Enter.
+## - O en vez de preguntar, adivinás: mirás tu anotador, E, escribís el número y Enter.
+##   Adivinar usa tu turno. Tenés 2 intentos. Si le pegás, ganaste (seguís en la mesa,
+##   contestando). Si errás los dos, te explota la cabeza: pasás a espectador y no hablás más.
+## - Mano a mano: si quedan dos sin adivinar y uno le pega, el otro tiene 1 minuto seguido para
 ##   preguntar y jugarse con los intentos que le queden. Si no adivina, explota.
-## - Si queda uno solo sin adivinar y todos los demás están muertos (nadie le puede decir
-##   nada), tiene una última chance: un solo intento (y 1 minuto).
+## - Si queda uno solo sin adivinar y todos los demás están muertos: última chance, un intento y 1 minuto.
 ## - Termina cuando ya nadie puede adivinar: cartel con los ganadores y vuelta al lobby.
-## - Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1...
-##   Los muertos, 0.
+## - Puntos: el primero en adivinar se lleva N (cantidad de jugadores), el segundo N-1... Los muertos, 0.
 
 const INTENTOS := 2
+const TIEMPO_TURNO := 60.0
+const TIEMPO_ULTIMA := 60.0
 const DEMORA_FINAL := 7.0
-const TIEMPO_ULTIMA := 60.0      ## segundos de última chance (mano a mano o solo)
-const DEMORA_ESPECTADOR := 3.2   ## después de reventar, el muerto pasa a ver desde arriba
-const ANGULO_MIRAR := 0.26       ## radianes: qué tan derecho tenés que mirar el anotador
+const DEMORA_ESPECTADOR := 3.2
+const ANGULO_MIRAR := 0.26
 const COLOR_MARCADOR := Color(0.1, 0.12, 0.45)
 const COLOR_ACIERTO := Color(0.05, 0.45, 0.1)
 const COLOR_AFUERA := Color(0.6, 0.08, 0.05)
 
+var acertaron: Array = []
+var restantes: Dictionary = {}
 var minimo := 1
 var maximo := 100
-var acertaron: Array = []      ## ids en orden de acierto
-var restantes: Dictionary = {} ## id -> intentos que le quedan
-var _numeros: Dictionary = {}  ## solo host
+var _numeros: Dictionary = {}      ## solo host: id -> número
 var _escribiendo := false
 var _entrada := ""
+var _limite_id := 0                ## a quién le corre la última chance (0 = turnos normales)
 var _ultima_chance := false
 var _mano_a_mano := false
-var _limite: Dictionary = {}   ## id -> segundos que le quedan de última chance
+var _ultimo_murio := false
 var _seg_mostrado := -1
-var _ultimo_murio := false     ## solo host: la última jugada fue una muerte (esperar la explosión)
 
 
 func _al_preparar() -> void:
 	minimo = int(opciones.get("minimo", 1))
 	maximo = int(opciones.get("maximo", 100))
-	tiempo_turno = 0.0
+	tiempo_turno = TIEMPO_TURNO
+	usa_boton = true
 	for id in orden:
 		restantes[id] = INTENTOS
 		var p = mesa.personaje_de(id)
@@ -64,11 +63,15 @@ func _al_iniciar_servidor() -> void:
 			_recibir_numeros(visibles)
 		else:
 			_recibir_numeros.rpc_id(id, visibles)
+	# Arranca alguien al azar
+	turno_idx = randi() % orden.size() - 1
+	pasar_turno()
 
 
 func _exit_tree() -> void:
 	if mesa == null:
 		return
+	mesa.set_aviso("")
 	for p in mesa.personajes.values():
 		p.mostrar_prompt(false)
 		p.set_intentos(0, 0)
@@ -76,19 +79,87 @@ func _exit_tree() -> void:
 		p.soltar_papel()
 
 
+func puede_jugar(id: int) -> bool:
+	return _puede_adivinar(id)
+
+
+func boton_habilitado() -> bool:
+	return super.boton_habilitado() and not _escribiendo and _limite_id != yo()
+
+
+func _al_apretar_boton(_id: int) -> void:
+	if _limite_id == 0:
+		pasar_turno()
+
+
 func _puede_adivinar(id: int) -> bool:
 	return not finalizado and orden.has(id) and not acertaron.has(id) and restantes.get(id, 0) > 0
 
 
-# --- Entrada local -------------------------------------------------------------
+# --- Turnos -----------------------------------------------------------------------
+
+func _al_cambiar_turno(id: int) -> void:
+	_limite_id = 0
+	_seg_mostrado = -1
+	if id == yo():
+		Sonidos.tocar("mi_turno")
+	else:
+		Sonidos.tocar("turno", -8.0)
+	_actualizar_aviso()
+
+
+func _actualizar_aviso() -> void:
+	var id := jugador_de_turno()
+	if id == 0 or finalizado:
+		mesa.set_aviso("")
+		mesa.set_turno_grande("")
+		return
+	var seg := int(ceil(restante))
+	var reloj := "%d:%02d" % [seg / 60, seg % 60]
+	mesa.set_aviso("")
+	if Micro.muerto:
+		mesa.set_turno_grande("Turno de %s · %s" % [Red.nombre_de(id), reloj])
+	elif id == yo():
+		if _limite_id == id:
+			mesa.set_turno_grande("ÚLTIMA CHANCE · %s" % reloj, "Preguntá lo que quieras y adiviná: mirá tu anotador + E", true)
+		else:
+			mesa.set_turno_grande("TE TOCA · %s" % reloj, "Hacé una pregunta (¿es más de 50?). Para pasar: mirá el botón rojo + E (o Enter). Para adivinar: tu anotador + E", seg <= 10)
+	else:
+		mesa.set_turno_grande("Turno de %s · %s" % [Red.nombre_de(id), reloj], "Contestale mirando su número")
+
 
 func _process(delta: float) -> void:
-	if mesa and not _limite.is_empty():
-		_correr_limites(delta)
-	var p = mesa.personaje_de(yo()) if mesa else null
-	if p == null:
+	super._process(delta)
+	if mesa == null or finalizado:
 		return
-	p.mostrar_prompt(not _escribiendo and _puede_adivinar(yo()) and p.puede_agarrar() and _mirando_anotador(p))
+	var id := jugador_de_turno()
+	var seg := int(ceil(restante))
+	if id != 0 and seg != _seg_mostrado:
+		_seg_mostrado = seg
+		var pt = mesa.personaje_de(id)
+		if pt:
+			pt.set_texto_anotador(("Última chance %d:%02d" if _limite_id == id else "Pregunta %d:%02d") % [seg / 60, seg % 60], COLOR_AFUERA if _limite_id == id else COLOR_MARCADOR)
+		_actualizar_aviso()
+		if mesa.boton:
+			mesa.boton.set_texto("%d:%02d" % [seg / 60, seg % 60])
+		if id == yo() and seg <= 10 and seg > 0:
+			Sonidos.tocar("tic", -4.0)
+	var p = mesa.personaje_de(yo())
+	if p:
+		p.mostrar_prompt(not _escribiendo and es_mi_turno() and _puede_adivinar(yo()) and p.puede_agarrar() and _mirando_anotador(p))
+
+
+func _al_terminar_tiempo() -> void:
+	var id := jugador_de_turno()
+	if _limite_id != 0 and id == _limite_id:
+		# Se le acabó la última chance: explota.
+		_limite_id = 0
+		_ultimo_murio = true
+		_resultado.rpc(id, -1, false, 0)
+		_quien_era.rpc(id, _numeros.get(id, 0))
+		_chequear_fin()
+		return
+	pasar_turno()
 
 
 func _mirando_anotador(p) -> bool:
@@ -103,17 +174,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var p = mesa.personaje_de(yo())
-	if p == null:
+	if p == null or finalizado:
 		return
 	var k: int = event.keycode
 	if not _escribiendo:
-		if k == KEY_E and _puede_adivinar(yo()) and p.puede_agarrar() and _mirando_anotador(p):
+		if not es_mi_turno() or not _puede_adivinar(yo()):
+			return
+		if k == KEY_E and intentar_boton():
+			get_viewport().set_input_as_handled()
+		elif k == KEY_E and p.puede_agarrar() and _mirando_anotador(p):
 			_escribiendo = true
 			_entrada = ""
 			_srv_agarrar.rpc_id(1)
 			get_viewport().set_input_as_handled()
+		elif (k == KEY_ENTER or k == KEY_KP_ENTER) and _limite_id != yo():
+			_srv_listo.rpc_id(1)
+			get_viewport().set_input_as_handled()
 		return
-	# Escribiendo en la hoja
+	# Escribiendo el número en la hoja
 	if (k >= KEY_0 and k <= KEY_9) or (k >= KEY_KP_0 and k <= KEY_KP_9):
 		var digito := str(k - KEY_0) if k <= KEY_9 else str(k - KEY_KP_0)
 		if _entrada.length() < str(maximo).length():
@@ -123,9 +201,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_entrada = _entrada.left(-1)
 	elif k == KEY_ENTER or k == KEY_KP_ENTER:
 		if _entrada != "":
-			var v := clampi(int(_entrada), minimo, maximo)
 			_escribiendo = false
-			_srv_adivinar.rpc_id(1, v)
+			_srv_adivinar.rpc_id(1, clampi(int(_entrada), minimo, maximo))
 	elif k == KEY_ESCAPE:
 		_escribiendo = false
 		_srv_soltar.rpc_id(1)
@@ -135,14 +212,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-# --- Host ------------------------------------------------------------------------
+# --- Host --------------------------------------------------------------------------
+
+@rpc("any_peer", "call_local", "reliable")
+func _srv_listo() -> void:
+	if multiplayer.is_server() and quien_llama() == jugador_de_turno() and _limite_id == 0:
+		pasar_turno()
+
 
 @rpc("any_peer", "call_local", "reliable")
 func _srv_agarrar() -> void:
 	if not multiplayer.is_server():
 		return
 	var id := quien_llama()
-	if _puede_adivinar(id):
+	if _puede_adivinar(id) and id == jugador_de_turno():
 		_agarro.rpc(id)
 
 
@@ -157,21 +240,27 @@ func _srv_adivinar(valor: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := quien_llama()
-	if not _puede_adivinar(id) or not _numeros.has(id):
+	if not _puede_adivinar(id) or id != jugador_de_turno() or not _numeros.has(id):
 		return
 	var ok: bool = valor == _numeros[id]
 	var quedan: int = restantes[id] - (0 if ok else 1)
 	var pendientes_antes := _pendientes()
+	var en_limite := _limite_id == id
 	_ultimo_murio = not ok and quedan <= 0
 	_resultado.rpc(id, valor, ok, quedan)
-	# Mano a mano: si eran dos y este adivinó, el otro tiene 1 minuto para preguntar y jugarse
-	# (con los intentos que le queden).
+	if _ultimo_murio:
+		_quien_era.rpc(id, _numeros[id])
 	if ok and pendientes_antes.size() == 2 and not _mano_a_mano:
 		var otro: int = pendientes_antes[0] if pendientes_antes[1] == id else pendientes_antes[1]
 		if _puede_adivinar(otro):
 			_mano_a_mano = true
 			_empezar_limite.rpc(otro, TIEMPO_ULTIMA, false)
-	_chequear_fin()
+			return
+	if _chequear_fin():
+		return
+	# Adivinar usa el turno. En la última chance sigue con su reloj si le quedan intentos.
+	if not (en_limite and quedan > 0 and not ok):
+		pasar_turno()
 
 
 func _pendientes() -> Array:
@@ -182,27 +271,27 @@ func _pendientes() -> Array:
 	return r
 
 
-func _al_salir(_id: int) -> void:
-	_chequear_fin()
-
-
 func _muerto(id: int) -> bool:
 	return not acertaron.has(id) and restantes.get(id, 0) <= 0
 
 
-## Termina cuando ya nadie puede adivinar (todos los vivos le pegaron o se murieron).
-## Si queda uno solo sin adivinar y los demás están todos muertos: última chance.
-func _chequear_fin() -> void:
+func _al_salir(_id: int) -> void:
+	_chequear_fin()
+
+
+func _sin_jugadores_disponibles() -> void:
+	_terminar_ronda()
+
+
+## Devuelve true si la ronda terminó o arrancó una última chance (no hay que pasar turno).
+func _chequear_fin() -> bool:
 	if finalizado:
-		return
-	var pendientes: Array = []
-	for id in orden:
-		if _puede_adivinar(id):
-			pendientes.append(id)
+		return true
+	var pendientes := _pendientes()
 	if pendientes.is_empty():
 		_terminar_ronda()
-		return
-	if pendientes.size() == 1 and not _ultima_chance:
+		return true
+	if pendientes.size() == 1 and not _ultima_chance and _limite_id == 0:
 		var solo: int = pendientes[0]
 		var acompanado := false
 		for id in orden:
@@ -211,6 +300,8 @@ func _chequear_fin() -> void:
 		if not acompanado:
 			_ultima_chance = true
 			_empezar_limite.rpc(solo, TIEMPO_ULTIMA, true)
+			return true
+	return false
 
 
 func _terminar_ronda() -> void:
@@ -223,7 +314,7 @@ func _terminar_ronda() -> void:
 	for i in acertaron.size():
 		if orden.has(acertaron[i]):
 			puntos[acertaron[i]] = n - i
-	finalizado = true   # que nadie más juegue mientras se termina de ver la explosión
+	finalizado = true
 	if _ultimo_murio:
 		await get_tree().create_timer(3.6).timeout
 	_revelar.rpc(_numeros)
@@ -277,11 +368,9 @@ func _resultado(id: int, valor: int, ok: bool, quedan: int) -> void:
 			p.set_cartel("✔ %d" % valor, COLOR_ACIERTO)
 			p.set_texto_anotador("¡%d!" % valor, COLOR_ACIERTO)
 		elif quedan <= 0:
-			# Perdió: se hincha y explota (la sangre queda hasta que termina la ronda).
 			p.set_texto_anotador("Se le acabó el tiempo" if valor < 0 else "Afuera", COLOR_AFUERA)
 			p.explotar()
 			if id == yo():
-				# Muerto: no habla más y después de reventar mira desde arriba.
 				Micro.morir_tras(p.INFLADO_SEG)
 				mesa.set_aviso("")
 				mesa._actualizar_controles()
@@ -291,49 +380,41 @@ func _resultado(id: int, valor: int, ok: bool, quedan: int) -> void:
 	Sonidos.tocar("acierto" if ok else "error", 0.0 if id == yo() else -5.0)
 
 
-## Última chance con reloj. un_intento: si está solo (todos los demás muertos) le queda uno solo,
-## haya usado o no sus intentos. En el mano a mano conserva los que tenga.
+## Perdió: todos ven quién era (mientras se le infla la cabeza).
+@rpc("authority", "call_local", "reliable")
+func _quien_era(id: int, numero: int) -> void:
+	mesa.cartel_final("%s tenía el %d" % [("Vos" if id == yo() else Red.nombre_de(id)), numero], "¡Afuera!", 3.4)
+	var p = mesa.personaje_de(id)
+	if p and id != yo():
+		p.set_cartel(str(numero), COLOR_AFUERA)
+
+
+## Última chance: le queda el turno a él solo, con su reloj. un_intento: está solo con todos muertos.
 @rpc("authority", "call_local", "reliable")
 func _empezar_limite(id: int, segundos: float, un_intento: bool) -> void:
 	if un_intento:
 		_ultima_chance = true
 		restantes[id] = mini(restantes.get(id, 1), 1)
-	_limite[id] = segundos
+	var idx := orden.find(id)
+	if idx < 0:
+		return
+	turno_idx = idx
+	restante = segundos
+	_tiempo_vencido = false
+	_limite_id = id
 	_seg_mostrado = -1
+	mesa.resaltar_turno(id)
 	var p = mesa.personaje_de(id)
 	if p:
 		p.set_intentos(restantes.get(id, 1), restantes.get(id, 1) if un_intento else INTENTOS)
 	Sonidos.tocar("mi_turno")
-
-
-## Reloj de la última chance: lo ven todos en el anotador; al que le toca, también arriba.
-func _correr_limites(delta: float) -> void:
-	for id in _limite.keys():
-		if finalizado or not _puede_adivinar(id):
-			_limite.erase(id)
-			if id == yo():
-				mesa.set_aviso("")
-			continue
-		_limite[id] = maxf(_limite[id] - delta, 0.0)
-		var seg := int(ceil(_limite[id]))
-		var p = mesa.personaje_de(id)
-		if p and seg != _seg_mostrado:
-			p.set_texto_anotador("Última chance  0:%02d" % seg, COLOR_AFUERA)
-			if id == yo():
-				mesa.set_aviso("ÚLTIMA CHANCE: te quedan %d segundos para adivinar" % seg)
-				if seg <= 10 and seg > 0:
-					Sonidos.tocar("tic")
-		_seg_mostrado = seg
-		if _limite[id] <= 0.0 and multiplayer.is_server():
-			_limite.erase(id)
-			# Se le acabó el tiempo: explota.
-			_ultimo_murio = true
-			_resultado.rpc(id, -1, false, 0)
-			_chequear_fin()
+	_actualizar_aviso()
 
 
 @rpc("authority", "call_local", "reliable")
 func _revelar(todos: Dictionary) -> void:
+	mesa.set_aviso("")
+	mesa.set_turno_grande("")
 	for id in todos:
 		var acerto := acertaron.has(id)
 		var p = mesa.personaje_de(id)

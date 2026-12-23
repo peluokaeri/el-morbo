@@ -68,10 +68,10 @@ y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas
 ## Minijuego 1: El número en la frente
 
 - Cada uno tiene un papelito pegado en la frente con un número. Ves el de los demás **solo si te están mirando** (el papelito sigue la cabeza), y el tuyo nunca. Así que: "¡mirame que no te veo el número!".
-- **No hay turnos**: se organizan hablando ("che, ahora pregunto yo"). Preguntás lo que quieras para acercarte a tu número y los demás contestan.
+- **Turnos de 1 minuto** (como en ¿Quién soy?): en tu turno hacés una pregunta para acercarte a tu número ("¿es más de 50?") y los demás contestan. Para pasar el turno apretás el **botón rojo** de la mesa (mirándolo, **E**). Si se acaba el minuto, pasa solo.
 - **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja del anotador (que desaparece de la mesa) y la sostiene en pinza de una esquina, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
 - Si le pegás, ganaste: seguís en la mesa mirando y hablando. Si errás los dos, se te hincha la cabeza y explota, el cuerpo cae sobre la mesa y la sangre queda en el lugar hasta la próxima ronda (a los de al lado los salpica un rato, y la cámara también, apenas un segundo).
-- Muerto pasás a **espectador**: ves la mesa desde arriba en 3 tomas (click, espacio o 1 2 3 para cambiar). Los muertos no hablan, solo escuchan.
+- Muerto pasás a **espectador** con 4 cámaras (click o 1 2 3 4 para cambiar, abajo a la izquierda dice cuál es). La **Cámara 4** es un director, como en una serie: muestra al que habla, al del turno, o la mesa entera si hablan varios, y corta a la cabeza que se está inflando. Los muertos no hablan, solo escuchan.
 - **Mano a mano**: si quedan dos y uno adivina, el otro tiene **1 minuto** para preguntar y jugarse, con los intentos que le queden (si no intentó nunca, conserva los 2). Si no adivina a tiempo, explota.
 - Si queda uno solo sin adivinar y los demás están todos muertos, tiene una **última chance** de un solo intento (también con 1 minuto).
 - Cuando ya nadie puede adivinar, aparece el cartel con los ganadores (o "Perdieron todos") y vuelven al lobby.
@@ -136,6 +136,13 @@ Controles:
 - Primera persona: ya no se ve el agujero del cuello al mirar para abajo. Se achica la cabeza en vez del cuello, el cuerpo propio no dibuja caras traseras y lo que queda a menos de 31 cm de los ojos se desvanece (menos las manos).
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
+
+## Alfa 0.1.19
+
+- El número en la frente ahora tiene **turnos** con el botón rojo, igual que ¿Quién soy?. Siguen los 2 intentos, el mano a mano y la última chance.
+- Espectador: cartel **Cámara 1 a 4**. La 4 es un director (`scripts/director.gd`) que va cortando al que habla, al del turno o a la explosión, con planos que cambian cada 3 a 11 segundos.
+- Impostor: el host prende o apaga **categorías de famosos** en el lobby (las secciones `# ---` de `datos/famosos.txt`). Queda guardado en su PC y siempre tiene que quedar al menos una.
+- Ruleta: más suspenso antes del gatillo. Bajan la música, el ambiente y las luces, suenan latidos cada vez más fuertes, y la espera entre el martillo y el tiro cambia cada vez (entre 0.7 y 2.2 segundos, la misma para todos).
 
 ## Alfa 0.1.18
 

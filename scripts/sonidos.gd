@@ -43,6 +43,7 @@ func _ready() -> void:
 	_sonidos["ring"] = _ring(1.3)
 	_sonidos["moneda"] = _notas([[3200.0, 0.06], [4100.0, 0.06], [3200.0, 0.06], [4100.0, 0.25]], 0.25)
 	_sonidos["chorro"] = _soplido(0.7, 9000.0)
+	_sonidos["latido"] = _latido()
 	_sonidos["esposas"] = _notas([[2100.0, 0.02], [1700.0, 0.03], [2600.0, 0.02], [1400.0, 0.12]], 0.45)
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
@@ -160,6 +161,22 @@ func _soplido(dur: float, f: float) -> AudioStreamWAV:
 
 
 ## "Toc" + resorte: cuando un maní te pega.
+## Latido: dos golpes graves (pum-pum), para la tensión antes del gatillo.
+func _latido() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var dur := 0.55
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var v := 0.0
+		for golpe in [[0.0, 1.0], [0.2, 0.7]]:
+			var tt: float = t - golpe[0]
+			if tt >= 0.0:
+				var f := 55.0 + 30.0 * exp(-tt * 30.0)
+				v += sin(TAU * f * tt) * exp(-tt * 16.0) * minf(tt * 300.0, 1.0) * float(golpe[1])
+		_agregar(datos, v * 0.9)
+	return _wav(datos)
+
+
 func _boing() -> AudioStreamWAV:
 	var datos := PackedByteArray()
 	var fase := 0.0

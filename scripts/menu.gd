@@ -9,8 +9,8 @@ const MODOS := [
 		"nombre": "El número en la frente",
 		"resumen": "Adiviná el número que tenés pegado en la frente. Todos lo ven menos vos.",
 		"texto": """• Cada uno tiene un papelito en la frente con un número (por ejemplo, del 1 al 100). Ves el de los demás solo cuando te miran; el tuyo nunca.
-• No hay turnos: se organizan hablando. Preguntás lo que quieras para acercarte ("¿es más de 50?", "¿es par?") y los demás contestan… o mienten.
-• Para adivinar mirás tu anotador sobre la mesa y apretás E: tu personaje agarra la hoja y todos ven que te vas a jugar. Escribís el número y Enter. Con Esc la soltás sin gastar intento.
+• Turnos en sentido del reloj, de 1 minuto. En tu turno hacés UNA pregunta para acercarte ("¿es más de 50?", "¿es par?") y los demás contestan… o mienten. Para pasar el turno: mirás el botón rojo y apretás E (o Enter).
+• O en vez de preguntar, adivinás: mirás tu anotador sobre la mesa y apretás E. Tu personaje agarra la hoja y todos ven que te vas a jugar. Escribís el número y Enter. Con Esc la soltás sin gastar intento. Adivinar usa tu turno.
 • Tenés 2 intentos. Si le pegás, ganaste: seguís en la mesa mirando y hablando.
 • Si errás los dos, te explota la cabeza. Pasás a espectador (3 cámaras desde arriba) y los muertos no hablan: solo escuchan.
 • Mano a mano: si quedan dos y uno adivina, el otro tiene 1 minuto para preguntar y jugarse (con los intentos que le queden). Si no adivina a tiempo, explota.

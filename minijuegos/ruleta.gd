@@ -101,6 +101,7 @@ func _al_iniciar_servidor() -> void:
 
 
 func _exit_tree() -> void:
+	_deshacer_tension()
 	Engine.time_scale = 1.0
 	if mesa == null:
 		return
@@ -213,8 +214,10 @@ func _disparar(tirador: int, blanco: int) -> void:
 	if muere:
 		vivos.erase(blanco)
 		_muertes.append(blanco)
-	_disparo.rpc(tirador, blanco, bala, dano, vidas[blanco])
-	await get_tree().create_timer(2.6).timeout
+	# Suspenso: entre el martillo y el tiro hay una espera distinta cada vez (la misma en todas las PCs)
+	var espera := randf_range(0.7, 2.2)
+	_disparo.rpc(tirador, blanco, bala, dano, vidas[blanco], espera)
+	await get_tree().create_timer(2.6 + espera).timeout
 	if finalizado:
 		return
 	if muere:
@@ -439,8 +442,53 @@ func _cargado(n: int, buenas: int, items_: Dictionary) -> void:
 	_actualizar_hud()
 
 
+## Antes del gatillo baja la música, el ambiente y las luces; después vuelven.
+var _luces_tension: Array = []
+func _tension(activa: bool) -> void:
+	for bus in [Micro.BUS_MUSICA, Micro.BUS_AMBIENTE]:
+		var i := AudioServer.get_bus_index(bus)
+		if i < 0:
+			continue
+		if not AudioServer.has_meta("tension_" + bus):
+			AudioServer.set_meta("tension_" + bus, AudioServer.get_bus_volume_db(i))
+		var base: float = AudioServer.get_meta("tension_" + bus)
+		var desde := AudioServer.get_bus_volume_db(i)
+		var hasta := base - (28.0 if bus == Micro.BUS_MUSICA else 12.0) if activa else base
+		var tw := create_tween()
+		tw.tween_method(func(v: float): AudioServer.set_bus_volume_db(i, v), desde, hasta, 0.5 if activa else 1.2)
+		if not activa:
+			tw.tween_callback(func(): AudioServer.remove_meta("tension_" + bus))
+	# Las luces bajan desde como estén (respeta el apagón del evento de luz)
+	if activa:
+		_luces_tension.clear()
+		for l in get_tree().current_scene.find_children("*", "Light3D", true, false):
+			l.set_meta("e_tension", l.light_energy)
+			_luces_tension.append(l)
+	var tl := create_tween().set_parallel(true)
+	for l in _luces_tension:
+		if is_instance_valid(l) and l.has_meta("e_tension"):
+			tl.tween_property(l, "light_energy", float(l.get_meta("e_tension")) * (0.55 if activa else 1.0), 0.5 if activa else 0.9)
+	if not activa:
+		tl.chain().tween_callback(func(): _luces_tension.clear())
+
+
+## Si el minijuego se cierra en pleno suspenso, la música y las luces vuelven ya.
+func _deshacer_tension() -> void:
+	for bus in [Micro.BUS_MUSICA, Micro.BUS_AMBIENTE]:
+		if AudioServer.has_meta("tension_" + bus):
+			var i := AudioServer.get_bus_index(bus)
+			if i >= 0:
+				AudioServer.set_bus_volume_db(i, AudioServer.get_meta("tension_" + bus))
+			AudioServer.remove_meta("tension_" + bus)
+	for l in _luces_tension:
+		if is_instance_valid(l) and l.has_meta("e_tension"):
+			l.light_energy = float(l.get_meta("e_tension"))
+			l.remove_meta("e_tension")
+	_luces_tension.clear()
+
+
 @rpc("authority", "call_local", "reliable")
-func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: int) -> void:
+func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: int, espera: float = 0.0) -> void:
 	fase = "disparo"
 	tiempo_turno = 0.0
 	mesa.set_turno_grande("")
@@ -458,10 +506,20 @@ func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: in
 	for r in mesa.personajes.values():
 		if r != p:
 			r.reaccionar("tension", p.global_position)
+	_tension(true)
 	await get_tree().create_timer(0.9).timeout
 	Sonidos.tocar_en("martillo", _boca_del_cano(), 0.0)
-	Micro.atenuar_voces(-16.0, 1.0)
-	await get_tree().create_timer(0.7).timeout
+	Micro.atenuar_voces(-16.0, 1.0 + espera)
+	# Latidos mientras se espera el tiro (cada vez más fuertes)
+	var t_lat := 0.0
+	var n_lat := 0
+	while t_lat < 0.7 + espera:
+		Sonidos.tocar("latido", -10.0 + n_lat * 2.5)
+		n_lat += 1
+		var paso := minf(0.62, 0.7 + espera - t_lat)
+		await get_tree().create_timer(paso).timeout
+		t_lat += paso
+	_tension(false)
 	if not is_instance_valid(p):
 		return
 	vidas[blanco] = vidas_blanco

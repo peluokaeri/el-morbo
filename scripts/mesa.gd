@@ -21,8 +21,11 @@ var _aviso := ""
 var _aviso_temp := ""
 var _intro_t := 0.0
 var _aviso_temp_t := 0.0
-var espectador := false          ## muerto: mira desde arriba con 3 tomas
+var espectador := false          ## muerto: mira con 4 cámaras (la 4 es el director)
 var _toma := 0
+var _director = null
+var _cartel_camara: Label = null
+const NOMBRES_TOMAS := ["Desde arriba", "Puerta", "Barra", "Director (sigue la acción)"]
 var _manchas_cam: Control
 var _cartel_final: PanelContainer
 var _cartel_rol: PanelContainer   ## impostor: tu papel, en el medio de la pantalla (solo en tu PC)
@@ -245,16 +248,21 @@ func salpicar_camara(fuerza: float) -> void:
 		tw.tween_callback(r.queue_free)
 
 
-## Modo espectador (el jugador local murió): 3 tomas desde arriba de toda la mesa.
+## Modo espectador (el jugador local murió): 3 tomas fijas de toda la mesa y una cuarta, el director,
+## que va cortando a quien habla, al del turno o a la explosión. Arranca en el director.
 func set_espectador(activo: bool) -> void:
 	if espectador == activo:
 		return
 	espectador = activo
-	_toma = 0
+	_toma = 3
 	if activo:
 		_capturar_mouse(true)
+		if _director == null:
+			_director = preload("res://scripts/director.gd").new(self)
+		_director.reiniciar()
 		_aplicar_toma(true)
 	else:
+		_camara.fov = FOV_NORMAL
 		_aplicar_camara()
 	_actualizar_controles()
 
@@ -267,6 +275,10 @@ const TOMAS := [
 
 
 func _aplicar_toma(de_golpe: bool) -> void:
+	if _toma >= TOMAS.size():
+		_director.reiniciar()
+		return
+	_camara.fov = FOV_NORMAL
 	var t: Array = TOMAS[_toma]
 	var destino := Transform3D(Basis(), t[0]).looking_at(t[1], Vector3.UP)
 	if de_golpe:
@@ -277,9 +289,10 @@ func _aplicar_toma(de_golpe: bool) -> void:
 
 
 func _cambiar_toma(i: int) -> void:
-	_toma = posmod(i, TOMAS.size())
+	_toma = posmod(i, TOMAS.size() + 1)
 	_aplicar_toma(false)
 	Sonidos.tocar("click", -6.0)
+	_actualizar_controles()
 
 
 ## Cartel grande al final de la partida (quién ganó).
@@ -398,7 +411,11 @@ func _process(delta: float) -> void:
 	# Zoom: mantener clic derecho
 	var zoom := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) \
 			and not _ruleta.visible
-	_camara.fov = lerpf(_camara.fov, FOV_ZOOM if zoom else FOV_NORMAL, 1.0 - exp(-delta * 12.0))
+	if espectador:
+		if _toma == 3 and _director != null:
+			_director.actualizar(delta, _camara)
+	else:
+		_camara.fov = lerpf(_camara.fov, FOV_ZOOM if zoom else FOV_NORMAL, 1.0 - exp(-delta * 12.0))
 	if boton and boton.visible:
 		var mi_turno: bool = boton.dueno == Red.mi_id() and minijuego != null and minijuego.boton_habilitado()
 		boton.mostrar_prompt(mi_turno and mirando_boton())
@@ -448,6 +465,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				KEY_3, KEY_KP_3:
 					_cambiar_toma(2)
+					return
+				KEY_4, KEY_KP_4:
+					_cambiar_toma(3)
 					return
 				KEY_SPACE:
 					_cambiar_toma(_toma + 1)
@@ -623,6 +643,19 @@ func _armar_ui() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 560
 		cr.add_child(l)
+
+	# Espectador: qué cámara estás viendo y cómo se cambia (abajo al medio)
+	_cartel_camara = Tema.label("", 20, Color(1, 0.95, 0.85, 0.95))
+	_cartel_camara.add_theme_constant_override("outline_size", 6)
+	_cartel_camara.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_cartel_camara.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_cartel_camara.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_cartel_camara.offset_left = 24
+	_cartel_camara.offset_right = 700
+	_cartel_camara.offset_top = -78
+	_cartel_camara.offset_bottom = -18
+	_cartel_camara.visible = false
+	_ui.add_child(_cartel_camara)
 
 	_controles = Tema.label("", 15, Color(1, 0.95, 0.85, 0.8))
 	_controles.add_theme_font_override("font", preload("res://scripts/eventos.gd").fuente_con_emoji())
@@ -854,9 +887,16 @@ func set_aviso(texto: String) -> void:
 func _actualizar_controles() -> void:
 	if _controles == null:
 		return
+	if _cartel_camara:
+		_cartel_camara.visible = espectador
+		if espectador:
+			var nombre: String = NOMBRES_TOMAS[_toma]
+			if _toma == 3 and _director != null:
+				nombre = "Director · %s" % _director.descripcion()
+			_cartel_camara.text = "CÁMARA %d · %s\nClick o 1 2 3 4: cambiar de cámara" % [_toma + 1, nombre]
 	var lineas: Array = []
 	if espectador:
-		lineas.append("ESPECTADOR: escuchás pero no hablás   ·   Click / 1 2 3: cambiar toma")
+		lineas.append("ESPECTADOR: escuchás pero no hablás")
 	if Red.soy_host() and minijuego == null and not Juego.en_lobby:
 		lineas.append("R: nueva ronda")
 	if Micro.muerto:

@@ -59,7 +59,7 @@ func _al_preparar() -> void:
 
 
 func _al_iniciar_servidor() -> void:
-	var lista := Famosos.cargar()
+	var lista := Famosos.cargar(Famosos.apagadas())
 	_famoso = lista[randi() % lista.size()]["nombre"]
 	_impostor = orden[randi() % orden.size()]
 	for id in orden:

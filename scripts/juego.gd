@@ -13,7 +13,7 @@ const MINIJUEGOS := {
 	"numero": {
 		"nombre": "El número en la frente",
 		"script": preload("res://minijuegos/numero_cabeza.gd"),
-		"reglas": ["Todos ven el número de tu frente, menos vos.", "Hablen, pregunten y deduzcan. Para adivinar: mirá tu anotador y apretá E (2 intentos).", "Si no lo sacás, te explota la cabeza."],
+		"reglas": ["Todos ven el número de tu frente, menos vos.", "En tu turno hacé UNA pregunta (¿es más de 50?) y apretá el botón rojo.", "Para adivinar: mirá tu anotador y apretá E (2 intentos). Si no lo sacás, te explota la cabeza."],
 		"minimo": 1,
 	},
 	"quien": {
