@@ -220,8 +220,10 @@ func celebrar(id: int) -> void:
 
 ## Sangre en la pantalla: aparece de golpe y se va rápido.
 func salpicar_camara(fuerza: float) -> void:
-	if _manchas_cam == null or espectador:
+	if _manchas_cam == null or espectador or Gore.nivel() == 2:
 		return
+	if Gore.nivel() == 1:
+		fuerza *= 0.4
 	var tam := get_viewport().get_visible_rect().size
 	for i in int(3 + fuerza * 5):
 		var r := TextureRect.new()

@@ -71,6 +71,8 @@ func _ready() -> void:
 	var res := _opcion("Resolución", nombres_res, sel_res)
 	var cal := _opcion("Calidad gráfica", Ajustes.CALIDADES, Ajustes.calidad)
 	cal.item_selected.connect(func(i): Ajustes.set_calidad(i))
+	var san := _opcion("Sangre", Ajustes.SANGRES, Ajustes.sangre)
+	san.item_selected.connect(func(i): Ajustes.set_sangre(i))
 	var vs := CheckBox.new()
 	vs.text = "Sincronía vertical (VSync)"
 	vs.button_pressed = Ajustes.vsync

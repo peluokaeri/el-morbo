@@ -454,7 +454,10 @@ func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: in
 		p.arma_modo = "apunta"
 		if q:
 			p.arma_blanco = q.posicion_ojos()
-	# Martillo y silencio
+	# Martillo y silencio (todos achinan los ojos esperando el tiro)
+	for r in mesa.personajes.values():
+		if r != p:
+			r.reaccionar("tension", p.global_position)
 	await get_tree().create_timer(0.9).timeout
 	Sonidos.tocar_en("martillo", _boca_del_cano(), 0.0)
 	Micro.atenuar_voces(-16.0, 1.0)
@@ -468,6 +471,9 @@ func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: in
 		p.set_expresion("eyes_wide", 1.0)
 		if q and q != p:
 			q.set_expresion("smile", 1.5)
+		for r in mesa.personajes.values():
+			if r != p and r != q:
+				r.reaccionar("alivio", p.global_position)
 		_actualizar_marcadores()
 		await get_tree().create_timer(0.9).timeout
 		if is_instance_valid(p) and fase == "disparo":
@@ -481,6 +487,9 @@ func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: in
 	_flash(boca)
 	_humo(boca, p.arma_transform.basis * Vector3(0, 0, -1))
 	p.retroceso()
+	for r in mesa.personajes.values():
+		if r != q:
+			r.reaccionar("tiro", boca)
 	var mi_cerca := blanco == yo() or tirador == yo()
 	mesa.sacudir_camara(1.0 if mi_cerca else 0.6)
 	Sonidos.tocar("pitido", -4.0 if mi_cerca else -14.0)

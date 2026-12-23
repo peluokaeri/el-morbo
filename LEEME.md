@@ -137,6 +137,11 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.15
+
+- Caras con vida (las manos siguen quietas): a veces parpadean dos veces seguidas, y la cabeza tiene un vaivén mínimo encima de la mirada del jugador. Ante un tiro o una explosión, cierran los ojos de golpe, la cabeza salta para atrás, abren los ojos grandes y después ponen cara de asco o se ríen. Antes del gatillo achinan los ojos, y si era de fogueo se alivian (`personaje.reaccionar`).
+- Opciones > Pantalla > Sangre: Mucha, Poca o Nada (en vez de sangre sale polvo). Es solo para tu PC, pensado para el stream.
+
 ## Minijuego 4: Ruleta rusa
 
 - De 2 a 8 jugadores, **3 vidas** cada uno: los corazones arriba de la cabeza los ven todos.

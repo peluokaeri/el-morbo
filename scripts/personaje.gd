@@ -153,6 +153,12 @@ var _boca_voz := 0.0
 var _boca := 0.0
 var _proximo_parpadeo := 2.0
 var _parpadeo := 0.0
+var _doble_parpadeo := -1.0     ## >= 0: segundo parpadeo en camino
+var _sobresalto := 0.0          ## 1 = recién se asustó (la cabeza salta), baja solo
+var _sobresalto_dir := Vector2.ZERO
+var _expresion_luego := ""      ## cara que pone después de la del susto (por ejemplo, risa morbosa)
+var _expresion_luego_t := 0.0
+var _semilla_vida := randf() * 100.0
 var _expresion := ""
 var _expresion_t := 0.0
 var _formas: Dictionary = {}
@@ -521,9 +527,12 @@ func _reventar() -> void:
 	var color: Color = Catalogo.datos(clave).get("color", Color(0.8, 0.6, 0.5))
 	Gore.explotar(sangre, cabeza, frente, color)
 	# Muñón y chorro que sale del cuello unos segundos
+	var n_sangre := Gore.nivel()
 	if _munon:
 		_munon.visible = true
-	if _chorro:
+		(_munon.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.02, 0.03) if n_sangre < 2 else Color(0.12, 0.1, 0.1)
+	if _chorro and n_sangre < 2:
+		_chorro.amount = 220 if n_sangre == 0 else 50
 		_chorro.restart()
 		_chorro.emitting = true
 		get_tree().create_timer(4.0).timeout.connect(func():
@@ -536,14 +545,17 @@ func _reventar() -> void:
 				continue
 			var dist: float = p.global_position.distance_to(global_position)
 			p.manchar(cabeza, clampf(1.6 - dist * 0.35, 0.35, 1.0))
+			p.reaccionar("explosion", cabeza)
 	Sonidos.tocar("explosion", 2.0)
 
 
 ## Le salta sangre desde "origen": manchas que siguen su cabeza y pecho y se van solas.
 ## Si es el jugador local, también se le ensucia la cámara un ratito.
 func manchar(origen: Vector3, fuerza: float) -> void:
-	if _skeleton == null:
+	if _skeleton == null or Gore.nivel() == 2:
 		return
+	if Gore.nivel() == 1:
+		fuerza *= 0.4
 	for hueso in ["head", "chest"]:
 		var att: BoneAttachment3D = _anclas.get(hueso)
 		if att == null:
@@ -551,7 +563,7 @@ func manchar(origen: Vector3, fuerza: float) -> void:
 			att.bone_name = hueso
 			_skeleton.add_child(att)
 			_anclas[hueso] = att
-		for i in (3 if hueso == "chest" else 2):
+		for i in ((3 if hueso == "chest" else 2) if Gore.nivel() == 0 else 1):
 			var d := Gore.mancha_personaje(origen, att.global_position + Vector3(randf_range(-0.12, 0.12), randf_range(-0.1, 0.12), randf_range(-0.1, 0.1)), fuerza)
 			att.add_child(d)
 			d.global_transform = d.get_meta("destino")
@@ -606,8 +618,9 @@ func _process(delta: float) -> void:
 	_arma(delta)
 	_mano_izq(delta)
 	if _mod:
-		_mod.yaw = 0.0 if explotado else _mirada.x
-		_mod.pitch = 0.0 if explotado else _mirada.y
+		var vida := Vector2.ZERO if explotado or es_local else _vida_cabeza()
+		_mod.yaw = 0.0 if explotado else _mirada.x + vida.x
+		_mod.pitch = 0.0 if explotado else _mirada.y + vida.y
 		_borracho(delta)
 		_rebotar(delta)
 		_herida(delta)
@@ -617,12 +630,64 @@ func _process(delta: float) -> void:
 		_mod.codo_l = _codo_l
 
 
+## Reacción a algo que pasa en la mesa (solo cara, ojos y cabeza: las manos quedan quietas).
+## tipo: "tiro", "explosion", "tension" (antes del gatillo), "alivio" (era de fogueo).
+func reaccionar(tipo: String, donde: Vector3) -> void:
+	if explotado:
+		return
+	var dist := global_position.distance_to(donde)
+	var fuerza := clampf(1.6 - dist * 0.45, 0.3, 1.0)
+	match tipo:
+		"tension":
+			set_expresion("squint", 1.8)
+			return
+		"alivio":
+			set_expresion("smile" if randf() < 0.6 else "sad", 1.6)
+			return
+	# Tiro o explosión: parpadeo fuerte, la cabeza salta para atrás y lejos de donde fue
+	_parpadeo = 0.16
+	_doble_parpadeo = 0.28 if randf() < 0.5 else -1.0
+	var local := to_local(donde)
+	var lado := -signf(local.x) if absf(local.x) > 0.05 else (1.0 if randf() < 0.5 else -1.0)
+	_sobresalto = fuerza
+	_sobresalto_dir = Vector2(lado * 0.22, 0.16)
+	set_expresion("eyes_wide", 1.1 + fuerza * 0.6)
+	if tipo == "explosion":
+		# Después del susto: asco o risa (es El Morbo)
+		_expresion_luego = ["angry", "smile", "sad", "smile"][randi() % 4]
+		_expresion_luego_t = 1.4 + randf() * 0.6
+	else:
+		_expresion_luego = "frown" if randf() < 0.5 else ""
+		_expresion_luego_t = 1.2
+
+
+## Lo que se suma a la mirada del jugador: el respingo del susto y un vaivén mínimo
+## (respirar, acomodarse), para que nadie parezca una estatua.
+func _vida_cabeza() -> Vector2:
+	var t := _t + _semilla_vida
+	var vaiven := Vector2(sin(t * 0.37) * 0.6 + sin(t * 0.91) * 0.4, sin(t * 0.53) * 0.5 + sin(t * 1.3) * 0.3) * 0.022
+	var k := _sobresalto * _sobresalto
+	return vaiven + _sobresalto_dir * k
+
+
 func _cara(delta: float) -> void:
 	_proximo_parpadeo -= delta
 	if _proximo_parpadeo <= 0.0:
 		_parpadeo = 0.16
 		_proximo_parpadeo = randf_range(2.0, 6.0)
+		if randf() < 0.18:
+			_doble_parpadeo = 0.25
+	if _doble_parpadeo >= 0.0:
+		_doble_parpadeo -= delta
+		if _doble_parpadeo < 0.0:
+			_parpadeo = 0.16
 	_parpadeo = maxf(_parpadeo - delta, 0.0)
+	_sobresalto = move_toward(_sobresalto, 0.0, delta * 1.6)
+	if _expresion_luego != "":
+		_expresion_luego_t -= delta
+		if _expresion_luego_t <= 0.0:
+			set_expresion(_expresion_luego, 2.2)
+			_expresion_luego = ""
 	var ojos := 1.0 - absf(_parpadeo - 0.08) / 0.08 if _parpadeo > 0.0 else 0.0
 	_expresion_t = maxf(_expresion_t - delta, 0.0)
 	var peso := clampf(_expresion_t * 2.0, 0.0, 1.0)

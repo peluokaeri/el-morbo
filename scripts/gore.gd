@@ -7,7 +7,14 @@ extends RefCounted
 const ROJO := Color(0.62, 0.0, 0.02)
 const ROJO_OSCURO := Color(0.3, 0.0, 0.01)
 
+const POLVO := Color(0.82, 0.76, 0.66)
+
 static var _manchas: Array[Texture2D] = []
+
+
+## 0 mucha, 1 poca, 2 nada (Opciones > Pantalla > Sangre).
+static func nivel() -> int:
+	return int(Ajustes.sangre) if Ajustes else 0
 static var _orm: Texture2D = null
 
 
@@ -19,10 +26,17 @@ const CAPA_PERSONAJES := 2
 ## Explota una cabeza en "centro". frente: hacia dónde miraba. color_piel: para los pedazos.
 static func explotar(contenedor: Node3D, centro: Vector3, frente: Vector3, color_piel: Color) -> void:
 	_texturas()
-	var gotas := _particulas(520, 0.032, Color(0.6, 0.0, 0.02), 2.5, 6.5, 900.0)
+	var n := nivel()
+	var gotas := _particulas([520, 140, 260][n], 0.032 if n < 2 else 0.045, Color(0.6, 0.0, 0.02) if n < 2 else POLVO, 2.5, 6.5, 900.0)
 	contenedor.add_child(gotas)
 	gotas.global_position = centro
 	gotas.emitting = true
+	if n == 2:
+		return
+	if n == 1:
+		var piso1 := Vector3(centro.x, 0.0, centro.z)
+		_mancha(contenedor, piso1 - frente * 0.1, Vector3.UP, 1.0, 0.0)
+		return
 	var trozos := _particulas(34, 0.07, Color.WHITE, 1.5, 4.0, 900.0, true, color_piel)
 	contenedor.add_child(trozos)
 	trozos.global_position = centro
@@ -45,13 +59,16 @@ static func explotar(contenedor: Node3D, centro: Vector3, frente: Vector3, color
 ## Tiro que no mata: un chorro de gotas para atrás y manchas en la mesa y el piso.
 static func herida(contenedor: Node3D, punto: Vector3, dir: Vector3) -> void:
 	_texturas()
-	var gotas := _particulas(160, 0.026, Color(0.6, 0.0, 0.02), 1.5, 4.0, 900.0)
+	var n := nivel()
+	var gotas := _particulas([160, 40, 60][n], 0.026, Color(0.6, 0.0, 0.02) if n < 2 else POLVO, 1.5, 4.0, 900.0)
 	contenedor.add_child(gotas)
 	gotas.global_position = punto
 	var pm := gotas.process_material as ParticleProcessMaterial
 	pm.direction = (dir + Vector3(0, 0.4, 0)).normalized()
 	pm.spread = 35.0
 	gotas.emitting = true
+	if n > 0:
+		return
 	var mesa_y := Bodegon.ALTO_MESA + 0.03
 	var frente := Vector3(-punto.x, 0, -punto.z).normalized()
 	for i in 4:

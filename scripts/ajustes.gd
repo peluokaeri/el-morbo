@@ -11,6 +11,9 @@ var vsync := true
 ## Calidad gráfica: 0 baja, 1 media, 2 alta. Para PCs que no tiran el juego fluido.
 const CALIDADES := ["Baja (PC floja)", "Media", "Alta"]
 var calidad := 2
+## Sangre (solo en esta PC, para streams): 0 mucha, 1 poca, 2 nada (en vez de sangre, polvo).
+const SANGRES := ["Mucha", "Poca", "Nada (polvo en vez de sangre)"]
+var sangre := 0
 
 
 func _ready() -> void:
@@ -20,6 +23,7 @@ func _ready() -> void:
 	resolucion = cfg.get_value("pantalla", "resolucion", Vector2i(1280, 720))
 	vsync = bool(cfg.get_value("pantalla", "vsync", true))
 	calidad = clampi(int(cfg.get_value("pantalla", "calidad", 2)), 0, 2)
+	sangre = clampi(int(cfg.get_value("juego", "sangre", 0)), 0, 2)
 	_aplicar_dispositivo("salida", String(cfg.get_value("audio", "salida", "Default")))
 	_aplicar_dispositivo("entrada", String(cfg.get_value("audio", "entrada", "Default")))
 	if DisplayServer.get_name() != "headless":
@@ -86,6 +90,11 @@ func aplicar_entorno(env: Environment) -> void:
 	env.volumetric_fog_enabled = bool(env.get_meta("niebla_orig")) and calidad == 2
 	env.ssao_enabled = bool(env.get_meta("ssao_orig")) and calidad >= 1
 	env.glow_enabled = bool(env.get_meta("glow_orig")) and calidad >= 1
+
+
+func set_sangre(nueva: int) -> void:
+	sangre = clampi(nueva, 0, 2)
+	_guardar("juego", "sangre", sangre)
 
 
 func set_calidad(nueva: int) -> void:
