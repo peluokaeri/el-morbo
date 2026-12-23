@@ -49,7 +49,7 @@ func configurar(id: int, personaje: String) -> void:
 	_mod = null
 	_malla = null
 	var d := Catalogo.datos(clave)
-	var escena: PackedScene = load(d["escena"])
+	var escena: PackedScene = Catalogo.modelo(d["escena"])
 	if escena == null:
 		return
 	_modelo = escena.instantiate()

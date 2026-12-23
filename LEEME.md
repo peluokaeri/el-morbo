@@ -137,6 +137,12 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.16
+
+- Los 10 personajes (y el bartender) tienen texturas nuevas: una de color y un normal map por modelo, embebidas en el .glb. Los huesos, las caras y las medidas no cambian.
+- Cada modelo tarda unos 0,4 s en cargar, así que el menú los empieza a cargar en segundo plano (`Catalogo.precargar` / `Catalogo.modelo`). Así no se traba cuando alguien entra a la sala.
+- La primera vez que abras el proyecto, Godot reimporta los modelos (tarda uno o dos minutos).
+
 ## Alfa 0.1.15
 
 - Caras con vida (las manos siguen quietas): a veces parpadean dos veces seguidas, y la cabeza tiene un vaivén mínimo encima de la mirada del jugador. Ante un tiro o una explosión, cierran los ojos de golpe, la cabeza salta para atrás, abren los ojos grandes y después ponen cara de asco o se ríen. Antes del gatillo achinan los ojos, y si era de fogueo se alivian (`personaje.reaccionar`).

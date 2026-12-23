@@ -1579,7 +1579,7 @@ func _cargar_modelo() -> void:
 	_malla = null
 	_mod = null
 	var d := Catalogo.datos(clave)
-	var escena: PackedScene = load(d["escena"])
+	var escena: PackedScene = Catalogo.modelo(d["escena"])
 	if escena == null:
 		push_error("No pude cargar el personaje " + clave)
 		return

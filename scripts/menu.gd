@@ -57,6 +57,7 @@ var _paneles: Dictionary = {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Tema.obtener()
+	Catalogo.precargar()
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.09, 0.045, 0.022)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -282,7 +283,7 @@ func _tarjeta(clave: String) -> Control:
 	luz.light_color = Color(1, 0.88, 0.7)
 	luz.light_energy = 1.3
 	vista.add_child(luz)
-	var escena: PackedScene = load(d["escena"])
+	var escena: PackedScene = Catalogo.modelo(d["escena"])
 	if escena:
 		var m: Node3D = escena.instantiate()
 		vista.add_child(m)

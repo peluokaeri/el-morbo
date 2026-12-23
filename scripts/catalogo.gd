@@ -129,6 +129,30 @@ const PERSONAJES := {
 const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "drowned", "gustavo", "marselo", "lil_jirafa"]
 
 
+## Modelos pedidos en segundo plano (ruta -> PackedScene, o null mientras carga).
+## Con las texturas cada .glb tarda ~0,4 s en cargar: así no se traba cuando alguien entra.
+static var _modelos := {}
+
+
+## Empieza a cargar en otro hilo todos los modelos (personajes y bartender). Se llama desde el menú.
+static func precargar() -> void:
+	var rutas: Array = ["res://personajes/crazy_music.glb"]
+	for c in ORDEN:
+		rutas.append(PERSONAJES[c]["escena"])
+	for r in rutas:
+		if not _modelos.has(r) and ResourceLoader.load_threaded_request(r) == OK:
+			_modelos[r] = null
+
+
+## Devuelve el modelo de esa ruta; si se estaba precargando, espera a que termine (o lo usa ya cargado).
+static func modelo(ruta: String) -> PackedScene:
+	if _modelos.has(ruta):
+		if _modelos[ruta] == null:
+			_modelos[ruta] = ResourceLoader.load_threaded_get(ruta)
+		return _modelos[ruta]
+	return load(ruta)
+
+
 static func existe(clave: String) -> bool:
 	return PERSONAJES.has(clave)
 

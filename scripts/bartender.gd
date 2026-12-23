@@ -52,7 +52,7 @@ var _desde_prep := Vector3.ZERO
 
 func _ready() -> void:
 	add_to_group("bartender")
-	var escena: PackedScene = load(ESCENA)
+	var escena: PackedScene = Catalogo.modelo(ESCENA)
 	if escena == null:
 		return
 	_modelo = escena.instantiate()
