@@ -1273,6 +1273,11 @@ func _pose_agarre(lado: int, centro: Vector3, b: Basis, radio: float, peso: floa
 	var muneca := centro + b * Vector3(lado * (radio + 0.02), -0.015, 0) - dir * (0.125 * k)
 	var orient := Basis(dir.cross(palma), dir, palma)
 	var dedos := [[0.75, 0.8, 0.55], [0.8, 0.8, 0.55], [0.85, 0.8, 0.55], [0.9, 0.8, 0.55], [0.45, 0.45, 0.35]]
+	# Foto de pelu con la lata: los cuatro dedos un poco separados entre sí, apoyados en el costado
+	var abre := [-0.1, -0.03, 0.05, 0.14, 0.0]
+	var ab: Array = _mod.abre_r if lado > 0 else _mod.abre_l
+	for i in 5:
+		ab[i] = lerpf(float(ab[i]), abre[i], peso)
 	if lado > 0:
 		_mano_r = _mano_r.lerp(muneca, peso)
 		_codo_r = _codo_r.lerp(Vector3(0.55, 0.75, 0.05), peso)
@@ -1386,9 +1391,16 @@ func _arma(delta: float) -> void:
 	_mod.orient_r = Basis(d.cross(palma), d, palma)
 	_mod.peso_orient_r = maxf(_mod.peso_orient_r, peso)
 	_mod.dedos_abs_r = maxf(_mod.dedos_abs_r, peso)
-	var objetivo := [0.75, PUNIO, PUNIO, PUNIO, [0.5, 0.45, 0.3]]
+	# Fotos de pelu: mayor, anular y meñique envuelven la culata; el pulgar va arriba, estirado
+	# para adelante y apenas doblado (donde está el martillo); el índice estirado a lo largo del
+	# costado, fuera del gatillo. Recién al disparar se dobla sobre el gatillo.
+	var gatillo := clampf(_retroceso * 3.0, 0.0, 1.0)
+	var indice := Vector3(0.12, 0.05, 0.02).lerp(Vector3(0.8, 0.9, 0.5), gatillo)
+	var objetivo := [indice, PUNIO, PUNIO, PUNIO, [0.2, 0.2, 0.15]]
+	var abre := [0.08, 0.0, 0.0, 0.0, 0.25]
 	for i in 5:
 		_mod.dedos_r[i] = _a_v3(_mod.dedos_r[i]).lerp(_a_v3(objetivo[i]), peso)
+		_mod.abre_r[i] = lerpf(float(_mod.abre_r[i]), abre[i], peso)
 	# El revólver se acomoda al hueso de la mano ya posado (ver _pegar_arma).
 
 

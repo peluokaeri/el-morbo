@@ -130,6 +130,13 @@ Controles:
 - Bodegón: toneles, banderines celestes y blancos, potus, radio sobre el mostrador, cartel fileteado y camiseta enmarcada en la pared de adelante.
 - Sonido: murmullo del bodegón de fondo y un tango que sale de la radio. Los dos los generé por código (`datos/audio/generar_audio.py`), así que no tienen derechos de nadie. Volumen de cada uno en Opciones > Sonido.
 
+## Alfa 0.1.14
+
+- Modelos nuevos de los 10 personajes (manos más chicas y del color de cada uno, dientes, caras).
+- Primera persona: ya no se ve el agujero del cuello al mirar para abajo. Se achica la cabeza en vez del cuello, el cuerpo propio no dibuja caras traseras y lo que queda a menos de 31 cm de los ojos se desvanece (menos las manos).
+- Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
+- Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
+
 ## Minijuego 4: Ruleta rusa
 
 - De 2 a 8 jugadores, **3 vidas** cada uno: los corazones arriba de la cabeza los ven todos.
