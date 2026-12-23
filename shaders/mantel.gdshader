@@ -5,7 +5,7 @@ render_mode cull_disabled;
 
 uniform float tam_cuadro = 0.045;
 uniform vec3 color_rojo : source_color = vec3(0.55, 0.05, 0.04);
-uniform vec3 color_blanco : source_color = vec3(0.82, 0.78, 0.7);
+uniform vec3 color_blanco : source_color = vec3(0.72, 0.68, 0.6);
 
 varying vec3 pos_local;
 varying vec3 normal_local;

@@ -24,6 +24,8 @@ func _ready() -> void:
 	_slider("General", "Master")
 	_slider("Voces de los demás", Micro.BUS_VOCES)
 	_slider("Efectos y sonidos", Micro.BUS_EFECTOS)
+	_slider("Música (la radio del bodegón)", Micro.BUS_MUSICA)
+	_slider("Ambiente (gente, platos, calle)", Micro.BUS_AMBIENTE)
 	_caja.add_child(Tema.label("Dónde escuchás", 22, Tema.DORADO))
 	_selector_dispositivo("salida")
 

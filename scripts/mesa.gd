@@ -19,6 +19,7 @@ var minijuego: Minijuego = null
 var _sangre: Node3D = null
 var _aviso := ""
 var _aviso_temp := ""
+var _intro_t := 0.0
 var _aviso_temp_t := 0.0
 var espectador := false          ## muerto: mira desde arriba con 3 tomas
 var _toma := 0
@@ -377,6 +378,12 @@ const FOV_ZOOM := 30.0
 
 
 func _process(delta: float) -> void:
+	if _intro_t > 0.0:
+		_intro_t -= delta
+		if _intro_t <= 0.0:
+			ocultar_rol()
+		else:
+			set_reloj_rol("Arranca en %d" % ceili(_intro_t))
 	if _aviso_temp_t > 0.0:
 		_aviso_temp_t -= delta
 		if _aviso_temp_t <= 0.0:
@@ -773,9 +780,22 @@ func _abrir_opciones() -> void:
 
 ## Cartel del medio de la pantalla con tu papel (impostor). Solo lo ve este jugador.
 ## reloj = texto chico de abajo (cuenta regresiva o cómo volver a verlo).
+## Explicación corta antes de cada minijuego (el host espera estos segundos para arrancar).
+func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float) -> void:
+	var lineas := PackedStringArray()
+	for r in reglas:
+		lineas.append("•  " + String(r))
+	mostrar_rol("RONDA %d  ·  CÓMO SE JUEGA" % ronda, nombre.to_upper(), "\n".join(lineas), Tema.DORADO)
+	_intro_t = segundos
+	(_cartel_rol.find_child("Abajo", true, false) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	set_reloj_rol("Arranca en %d" % ceili(segundos))
+
+
 func mostrar_rol(arriba: String, nombre: String, abajo: String, color: Color, reloj: String = "") -> void:
 	if _cartel_rol == null:
 		return
+	_intro_t = 0.0
+	(_cartel_rol.find_child("Abajo", true, false) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var n: Label = _cartel_rol.find_child("Nombre", true, false)
 	(_cartel_rol.find_child("Arriba", true, false) as Label).text = arriba
 	n.text = nombre
@@ -814,6 +834,8 @@ func rol_visible() -> bool:
 
 ## Aviso corto (alguien se desconectó o volvió): se ve 6 segundos arriba a la derecha.
 func aviso_temporal(texto: String) -> void:
+	if Juego.en_lobby:
+		return
 	_aviso_temp = texto
 	_aviso_temp_t = 6.0
 	_actualizar_controles()

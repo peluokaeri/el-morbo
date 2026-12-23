@@ -32,7 +32,17 @@ func preparar(datos: Dictionary) -> void:
 	opciones = datos.get("opciones", {})
 	_al_preparar()
 	if multiplayer.is_server():
-		_al_iniciar_servidor.call_deferred()
+		_arrancar_tras(float(datos.get("intro", 0.0)))
+
+
+## Host: espera la explicación del principio y recién ahí arranca.
+func _arrancar_tras(segundos: float) -> void:
+	if segundos > 0.0:
+		await get_tree().create_timer(segundos).timeout
+	else:
+		await get_tree().process_frame
+	if is_inside_tree() and not finalizado:
+		_al_iniciar_servidor()
 
 
 # --- Para sobreescribir ----------------------------------------------------

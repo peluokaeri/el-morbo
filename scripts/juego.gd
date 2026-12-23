@@ -13,21 +13,25 @@ const MINIJUEGOS := {
 	"numero": {
 		"nombre": "El número en la frente",
 		"script": preload("res://minijuegos/numero_cabeza.gd"),
+		"reglas": ["Todos ven el número de tu frente, menos vos.", "Hablen, pregunten y deduzcan. Para adivinar: mirá tu anotador y apretá E (2 intentos).", "Si no lo sacás, te explota la cabeza."],
 		"minimo": 1,
 	},
 	"quien": {
 		"nombre": "¿Quién soy?",
 		"script": preload("res://minijuegos/quien_soy.gd"),
+		"reglas": ["Tenés un famoso en la frente: todos lo ven menos vos.", "En tu turno hacé UNA pregunta de sí o no y apretá el botón rojo.", "Para adivinar: mirá tu anotador y apretá E (2 intentos)."],
 		"minimo": 1,
 	},
 	"impostor": {
 		"nombre": "El impostor",
 		"script": preload("res://minijuegos/impostor.gd"),
+		"reglas": ["Todos leen el mismo famoso, menos uno: el IMPOSTOR.", "Cada uno dice UNA palabra en su turno. Después se debate.", "Votá mirando a alguien y apretando E. El más votado explota."],
 		"minimo": 3,
 	},
 	"ruleta": {
 		"nombre": "Ruleta rusa",
 		"script": preload("res://minijuegos/ruleta.gd"),
+		"reglas": ["Al cargar ves cuántas balas son de verdad y cuántas de fogueo.", "En tu turno: E le disparás al que mirás, F a vos (si era de fogueo, seguís).", "Usá tus ítems con E. 3 vidas: gana el último que queda."],
 		"minimo": 2,
 	},
 }
@@ -38,10 +42,14 @@ var en_lobby := true           ## Antes de jugar están todos parados en el lobb
 var ronda := 0
 var ultimo_minijuego := "numero"
 var mesa: Node = null          ## La Mesa se registra sola al aparecer.
+var _vistos: Dictionary = {}   ## Solo host: minijuegos que ya se jugaron esta noche (intro más corta)
+const INTRO_PRIMERA := 8.0     ## segundos de explicación antes de arrancar (la primera vez)
+const INTRO_REPETIDA := 3.5
 
 
 func reiniciar() -> void:
 	puntajes = {}
+	_vistos = {}
 	ronda = 0
 	en_minijuego = false
 	en_lobby = true
@@ -59,7 +67,9 @@ func iniciar_minijuego(clave: String, opciones: Dictionary = {}) -> void:
 		"orden": Red.ids_por_asiento(),
 		"opciones": opciones,
 		"ronda": ronda + 1,
+		"intro": INTRO_REPETIDA if _vistos.has(clave) else INTRO_PRIMERA,
 	}
+	_vistos[clave] = true
 	_empezar.rpc(clave, datos)
 
 
@@ -76,6 +86,9 @@ func _empezar(clave: String, datos: Dictionary) -> void:
 	var mj: Minijuego = MINIJUEGOS[clave]["script"].new()
 	mj.name = "Minijuego"  # mismo nombre en todas las PCs para que funcionen las RPC
 	mesa.agregar_minijuego(mj)
+	var intro := float(datos.get("intro", 0.0))
+	if intro > 0.0 and mesa.has_method("mostrar_intro"):
+		mesa.mostrar_intro(ronda, String(MINIJUEGOS[clave]["nombre"]), MINIJUEGOS[clave].get("reglas", []), intro)
 	mj.preparar(datos)
 	minijuego_empezo.emit(clave)
 

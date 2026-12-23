@@ -123,6 +123,13 @@ Controles:
 - Lobby, abajo a la izquierda: prueba de micrófono (barra que se pone verde cuando te escuchan, tu volumen, y "Escucharme" para oírte como te oyen los demás, con auriculares).
 - Ícono nuevo (el Tano sobre el mantel) en el .exe y la ventana, y el menú tiene de fondo el bodegón en vivo con personajes sentados.
 
+## Alfa 0.1.13
+
+- Antes de cada minijuego sale un cartel con cómo se juega (8 s la primera vez en la noche, 3,5 s si se repite). El host espera ese tiempo para arrancar (`Juego.INTRO_*`, reglas en `Juego.MINIJUEGOS[...]["reglas"]`).
+- Luz: el mantel ya no se quema tanto (lámpara más suave, mantel más apagado) y hay apliques en las paredes para que el fondo no quede negro.
+- Bodegón: toneles, banderines celestes y blancos, potus, radio sobre el mostrador, cartel fileteado y camiseta enmarcada en la pared de adelante.
+- Sonido: murmullo del bodegón de fondo y un tango que sale de la radio. Los dos los generé por código (`datos/audio/generar_audio.py`), así que no tienen derechos de nadie. Volumen de cada uno en Opciones > Sonido.
+
 ## Minijuego 4: Ruleta rusa
 
 - De 2 a 8 jugadores, **3 vidas** cada uno: los corazones arriba de la cabeza los ven todos.

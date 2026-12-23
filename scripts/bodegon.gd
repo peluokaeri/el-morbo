@@ -46,6 +46,7 @@ func _ready() -> void:
 	_paredes_decoradas()
 	_mesa_extra(Vector3(-3.0, 0, 2.3))
 	_luces()
+	_detalles()
 	_polvo()
 
 
@@ -68,7 +69,7 @@ func _ambiente() -> void:
 	env.background_color = Color(0.02, 0.015, 0.01)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.5, 0.36, 0.24)
-	env.ambient_light_energy = 0.25
+	env.ambient_light_energy = 0.36
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.1
 	env.ssao_enabled = true
@@ -520,17 +521,17 @@ func _luces() -> void:
 	luz.position = Vector3(0, 0.08, 0)
 	luz.rotation.x = -PI / 2
 	luz.light_color = Color(1.0, 0.76, 0.48)
-	luz.light_energy = 4.5
+	luz.light_energy = 3.0
 	luz.spot_range = 5.0
 	luz.spot_angle = 62.0
-	luz.spot_attenuation = 0.6
+	luz.spot_attenuation = 0.9
 	luz.shadow_enabled = true
 	luz.light_volumetric_fog_energy = 1.5
 	lampara.add_child(luz)
 	var halo := OmniLight3D.new()
 	halo.position = Vector3(0, 0.15, 0)
 	halo.light_color = Color(1.0, 0.7, 0.45)
-	halo.light_energy = 0.9
+	halo.light_energy = 0.75
 	halo.omni_range = 4.5
 	halo.light_volumetric_fog_energy = 0.2
 	lampara.add_child(halo)
@@ -562,6 +563,158 @@ func _luces() -> void:
 		aspa.rotation.y = float(i) * PI / 2
 		aspa.position = Vector3(cos(-aspa.rotation.y), 0, sin(-aspa.rotation.y)) * 0.33
 		aspa.rotate_object_local(Vector3.RIGHT, 0.15)
+
+
+# --- Más detalle: apliques en las paredes, toneles, banderines, planta y la radio ---
+
+func _detalles() -> void:
+	# Apliques de pared: luz cálida y baja para que el fondo no quede negro
+	var apliques := [
+		[Vector3(-ANCHO / 2 + 0.06, 2.3, -1.0), PI / 2], [Vector3(-ANCHO / 2 + 0.06, 2.3, 1.3), PI / 2],
+		[Vector3(ANCHO / 2 - 0.06, 2.3, -2.9), -PI / 2],
+		[Vector3(-1.2, 2.3, LARGO / 2 - 0.06), PI], [Vector3(0.9, 2.3, LARGO / 2 - 0.06), PI]]
+	for a in apliques:
+		var ap := Node3D.new()
+		ap.position = a[0]
+		ap.rotation.y = a[1]
+		add_child(ap)
+		Geo.caja(ap, Vector3(0.1, 0.16, 0.03), Vector3(0, 0, 0.015), Geo.mat(Color(0.45, 0.32, 0.15), 0.35, 0.8))
+		Geo.cilindro(ap, 0.008, 0.008, 0.14, Vector3(0, 0.02, 0.08), Geo.mat(Color(0.45, 0.32, 0.15), 0.35, 0.8), Vector3(PI / 2, 0, 0))
+		var tulipa := Geo.mat(Color(1.0, 0.85, 0.6), 0.3)
+		tulipa.emission_enabled = true
+		tulipa.emission = Color(1.0, 0.7, 0.4)
+		tulipa.emission_energy_multiplier = 1.6
+		Geo.malla(ap, Geo.torneado(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.07, 0.02), Vector2(0.09, 0.1), Vector2(0.08, 0.12), Vector2(0, 0.12)]), 16), tulipa, Vector3(0, 0.03, 0.15))
+		var l := OmniLight3D.new()
+		l.position = Vector3(0, 0.1, 0.25)
+		l.light_color = Color(1.0, 0.68, 0.4)
+		l.light_energy = 0.55
+		l.omni_range = 3.2
+		l.omni_attenuation = 1.4
+		l.light_volumetric_fog_energy = 0.3
+		ap.add_child(l)
+
+	# Toneles en el rincón de atrás a la izquierda
+	var duela := Geo.madera(Color(0.36, 0.2, 0.09), Color(0.18, 0.09, 0.03), 1, 0.4)
+	var fleje := Geo.mat(Color(0.2, 0.2, 0.2), 0.5, 0.7)
+	for t in [[Vector3(-4.0, 0, -3.55), 1.0], [Vector3(-3.35, 0, -3.6), 1.0], [Vector3(-3.7, 0.8, -3.6), 0.75]]:
+		var ton := Node3D.new()
+		ton.position = t[0]
+		ton.scale = Vector3.ONE * t[1]
+		add_child(ton)
+		Geo.malla(ton, Geo.torneado(PackedVector2Array([Vector2(0, 0), Vector2(0.27, 0), Vector2(0.32, 0.2), Vector2(0.34, 0.4),
+			Vector2(0.32, 0.6), Vector2(0.27, 0.8), Vector2(0, 0.8)]), 24), duela, Vector3.ZERO)
+		for yy in [0.08, 0.28, 0.52, 0.72]:
+			var r := 0.3 if yy in [0.08, 0.72] else 0.345
+			Geo.cilindro(ton, r, r, 0.025, Vector3(0, yy, 0), fleje, Vector3.ZERO, 24)
+		Geo.cilindro(ton, 0.015, 0.015, 0.06, Vector3(0, 0.3, 0.33), m_metal, Vector3(PI / 2, 0, 0))
+
+	# Banderines celestes y blancos colgando arriba del mostrador
+	var n := 18
+	var desde := Vector3(-3.3, ALTO - 0.2, -LARGO / 2 + 0.5)
+	var hasta := Vector3(1.4, ALTO - 0.2, -LARGO / 2 + 0.5)
+	var hilo := Geo.mat(Color(0.9, 0.9, 0.85), 0.8)
+	for i in n:
+		var f := (float(i) + 0.5) / float(n)
+		var pos := desde.lerp(hasta, f) + Vector3(0, -0.28 * sin(f * PI), 0)
+		var tri := PrismMesh.new()
+		tri.size = Vector3(0.16, 0.2, 0.004)
+		var col := Color(0.45, 0.72, 0.95) if i % 2 == 0 else Color(0.95, 0.94, 0.9)
+		var b := Geo.malla(self, tri, Geo.mat(col, 0.85), pos + Vector3(0, -0.1, 0), Vector3(PI, 0, randf_range(-0.08, 0.08)))
+		b.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if i < n - 1:
+			var f2 := (float(i) + 1.5) / float(n)
+			var pos2 := desde.lerp(hasta, f2) + Vector3(0, -0.28 * sin(f2 * PI), 0)
+			var tramo := Geo.cilindro(self, 0.003, 0.003, pos.distance_to(pos2), (pos + pos2) / 2.0, hilo)
+			tramo.look_at_from_position((pos + pos2) / 2.0, pos2, Vector3.UP)
+			tramo.rotate_object_local(Vector3.RIGHT, PI / 2)
+
+	# Planta (potus) en el rincón de atrás a la derecha
+	var planta := Node3D.new()
+	planta.position = Vector3(ANCHO / 2 - 0.4, 0, -LARGO / 2 + 0.4)
+	add_child(planta)
+	Geo.malla(planta, Geo.torneado(PackedVector2Array([Vector2(0, 0), Vector2(0.15, 0), Vector2(0.2, 0.35), Vector2(0.22, 0.36), Vector2(0, 0.36)]), 20),
+		Geo.mat(Color(0.6, 0.3, 0.18), 0.8), Vector3.ZERO)
+	var hoja := Geo.mat(Color(0.18, 0.4, 0.12), 0.6)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 22:
+		var ang := rng.randf() * TAU
+		var alto := rng.randf_range(0.4, 1.1)
+		var afuera := rng.randf_range(0.05, 0.32)
+		Geo.esfera(planta, 0.07, Vector3(cos(ang) * afuera, alto, sin(ang) * afuera), hoja, Vector3(1.0, 0.25, 1.6))
+
+	# Pared de adelante: cartel fileteado y una camiseta enmarcada
+	var cartel := Node3D.new()
+	cartel.position = Vector3(-0.2, 1.75, LARGO / 2 - 0.04)
+	cartel.rotation.y = PI
+	add_child(cartel)
+	Geo.caja(cartel, Vector3(1.5, 0.55, 0.03), Vector3.ZERO, Geo.mat(Color(0.08, 0.06, 0.05), 0.6))
+	Geo.caja(cartel, Vector3(1.42, 0.47, 0.01), Vector3(0, 0, 0.012), Geo.mat(Color(0.7, 0.12, 0.1), 0.6))
+	for yy in [0.2, -0.2]:
+		Geo.caja(cartel, Vector3(1.36, 0.012, 0.005), Vector3(0, yy, 0.02), Geo.mat(Color(0.95, 0.75, 0.3), 0.4, 0.6))
+	Geo.texto(cartel, "Acá se come como en casa", 70, Vector3(0, 0.05, 0.022), Color(1.0, 0.85, 0.4))
+	Geo.texto(cartel, "y se pierde como en ningún lado", 44, Vector3(0, -0.1, 0.022), Color(0.95, 0.95, 0.9))
+	var camiseta := Node3D.new()
+	camiseta.position = Vector3(-2.6, 1.7, LARGO / 2 - 0.04)
+	camiseta.rotation.y = PI
+	add_child(camiseta)
+	Geo.caja(camiseta, Vector3(0.7, 0.8, 0.04), Vector3.ZERO, Geo.madera(Color(0.35, 0.22, 0.1), Color(0.2, 0.1, 0.04)))
+	Geo.caja(camiseta, Vector3(0.62, 0.72, 0.01), Vector3(0, 0, 0.02), Geo.mat(Color(0.85, 0.82, 0.75), 0.8))
+	var tela := Geo.mat(Color(0.5, 0.75, 0.95), 0.8)
+	Geo.caja(camiseta, Vector3(0.3, 0.42, 0.01), Vector3(0, -0.04, 0.03), tela)
+	for lado in [-1, 1]:
+		Geo.caja(camiseta, Vector3(0.14, 0.12, 0.01), Vector3(lado * 0.2, 0.1, 0.03), tela, Vector3(0, 0, lado * 0.5))
+	for xx in [-0.1, 0.0, 0.1]:
+		Geo.caja(camiseta, Vector3(0.045, 0.42, 0.011), Vector3(xx, -0.04, 0.031), Geo.mat(Color(0.95, 0.95, 0.92), 0.8))
+	Geo.texto(camiseta, "10", 60, Vector3(0, -0.05, 0.037), Color(0.1, 0.1, 0.15))
+
+	# Radio vieja sobre el mostrador (de acá sale la música)
+	var radio := Node3D.new()
+	radio.name = "Radio"
+	radio.position = Vector3(-2.75, 1.04, -LARGO / 2 + 1.2)
+	radio.rotation.y = 0.35
+	add_child(radio)
+	Geo.caja(radio, Vector3(0.34, 0.22, 0.16), Vector3(0, 0.11, 0), Geo.madera(Color(0.45, 0.25, 0.1), Color(0.25, 0.12, 0.04), 0, 0.6))
+	Geo.caja(radio, Vector3(0.16, 0.14, 0.01), Vector3(-0.07, 0.11, 0.08), Geo.mat(Color(0.75, 0.68, 0.5), 0.9))
+	var dial := Geo.mat(Color(1.0, 0.8, 0.45), 0.4)
+	dial.emission_enabled = true
+	dial.emission = Color(1.0, 0.6, 0.25)
+	dial.emission_energy_multiplier = 0.8
+	Geo.caja(radio, Vector3(0.1, 0.04, 0.01), Vector3(0.1, 0.15, 0.08), dial)
+	for k in 2:
+		Geo.cilindro(radio, 0.02, 0.02, 0.02, Vector3(0.07 + k * 0.06, 0.07, 0.085), Geo.mat(Color(0.15, 0.1, 0.05), 0.5), Vector3(PI / 2, 0, 0))
+	_audio(radio)
+
+
+## Música (tango propio, generado por datos/audio/generar_audio.py: sin derechos de nadie) que sale
+## de la radio, y el murmullo del bodegón de fondo. Cada uno con su volumen en Opciones.
+func _audio(radio: Node3D) -> void:
+	var tango: AudioStream = load("res://datos/audio/tango.ogg")
+	if tango:
+		if "loop" in tango:
+			tango.loop = true
+		var musica := AudioStreamPlayer3D.new()
+		musica.name = "Musica"
+		musica.stream = tango
+		musica.bus = "Musica"
+		musica.unit_size = 4.0
+		musica.volume_db = -9.0
+		musica.max_db = 0.0
+		musica.position = Vector3(0, 0.12, 0)
+		radio.add_child(musica)
+		musica.play()
+	var murmullo: AudioStream = load("res://datos/audio/ambiente.ogg")
+	if murmullo:
+		if "loop" in murmullo:
+			murmullo.loop = true
+		var amb := AudioStreamPlayer.new()
+		amb.name = "Ambiente"
+		amb.stream = murmullo
+		amb.bus = "Ambiente"
+		amb.volume_db = -16.0
+		add_child(amb)
+		amb.play()
 
 
 func _polvo() -> void:

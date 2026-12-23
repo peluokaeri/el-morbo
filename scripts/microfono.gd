@@ -56,7 +56,7 @@ func _ready() -> void:
 	tecla_ptt = int(cfg.get_value("audio", "tecla_ptt", KEY_V))
 	ganancia = float(cfg.get_value("audio", "ganancia", 1.0))
 	_crear_bus_efectos()
-	for bus in ["Master", BUS_VOCES, BUS_EFECTOS]:
+	for bus in ["Master", BUS_VOCES, BUS_EFECTOS, BUS_MUSICA, BUS_AMBIENTE]:
 		set_volumen(bus, float(cfg.get_value("volumen", bus, 1.0)), false)
 	if activo:
 		encender()
@@ -79,15 +79,18 @@ func _crear_bus_voces() -> void:
 
 
 const BUS_EFECTOS := "Efectos"
+const BUS_MUSICA := "Musica"
+const BUS_AMBIENTE := "Ambiente"
 
 
 func _crear_bus_efectos() -> void:
-	if AudioServer.get_bus_index(BUS_EFECTOS) >= 0:
-		return
-	var idx := AudioServer.bus_count
-	AudioServer.add_bus(idx)
-	AudioServer.set_bus_name(idx, BUS_EFECTOS)
-	AudioServer.set_bus_send(idx, "Master")
+	for nombre in [BUS_EFECTOS, BUS_MUSICA, BUS_AMBIENTE]:
+		if AudioServer.get_bus_index(nombre) >= 0:
+			continue
+		var idx := AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, nombre)
+		AudioServer.set_bus_send(idx, "Master")
 
 
 ## Volumen de un bus (0 a 1.5). Se guarda en la config.
