@@ -229,7 +229,10 @@ func _eleccion(clave: String, maxi_: int) -> void:
 func _empezar() -> void:
 	if not Red.soy_host():
 		return
-	Juego.iniciar_minijuego(eleccion, {"minimo": 1, "maximo": maximo})
+	if eleccion == "noche":
+		Juego.iniciar_noche({"minimo": 1, "maximo": maximo})
+	else:
+		Juego.iniciar_minijuego(eleccion, {"minimo": 1, "maximo": maximo})
 
 
 func _actualizar_host() -> void:
@@ -249,12 +252,16 @@ func _actualizar_host() -> void:
 			_lbl_detalle.text = "Una palabra cada uno y votación   ·   " + ("mínimo 3 jugadores (faltan %d)" % faltan if faltan > 0 else "1 impostor")
 		"ruleta":
 			_lbl_detalle.text = "3 vidas   ·   balas de verdad y de fogueo   ·   ítems"
-	_spin_max.visible = Red.soy_host() and eleccion == "numero"
+		"noche":
+			var juegos := "4 juegos seguidos" if Red.jugadores.size() >= 3 else "3 juegos seguidos (el Impostor necesita 3)"
+			_lbl_detalle.text = juegos + "   ·   la ruleta cierra   ·   gana el que más suma   ·   foto grupal al final"
+	_spin_max.visible = Red.soy_host() and eleccion in ["numero", "noche"]
 	if _caja_cats:
-		_caja_cats.visible = Red.soy_host() and eleccion == "impostor"
+		_caja_cats.visible = Red.soy_host() and eleccion in ["impostor", "noche"]
 	_spin_max.set_value_no_signal(maximo)
 	_btn_empezar.visible = Red.soy_host()
-	_btn_empezar.disabled = Red.jugadores.size() < int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
+	var minimo := 2 if eleccion == "noche" else int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
+	_btn_empezar.disabled = Red.jugadores.size() < minimo
 	_lbl_espera.visible = not Red.soy_host()
 
 
@@ -300,9 +307,19 @@ func _armar_ui() -> void:
 		b.set_meta("clave", clave)
 		b.add_theme_font_override("font", Tema.fuente_titulo())
 		b.add_theme_font_size_override("font_size", 19)
-		b.custom_minimum_size = Vector2(225, 44)
+		b.custom_minimum_size = Vector2(205, 44)
 		b.pressed.connect(_elegir.bind(clave))
 		_tabs.add_child(b)
+	# Noche completa: todos los juegos seguidos
+	var bn := Button.new()
+	bn.text = "★ NOCHE COMPLETA"
+	bn.toggle_mode = true
+	bn.set_meta("clave", "noche")
+	bn.add_theme_font_override("font", Tema.fuente_titulo())
+	bn.add_theme_font_size_override("font_size", 19)
+	bn.custom_minimum_size = Vector2(205, 44)
+	bn.pressed.connect(_elegir.bind("noche"))
+	_tabs.add_child(bn)
 	_lbl_detalle = Tema.label("", 16, Tema.CREMA)
 	_lbl_detalle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_detalle.add_theme_constant_override("outline_size", 5)

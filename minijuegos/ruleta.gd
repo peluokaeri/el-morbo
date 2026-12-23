@@ -279,7 +279,7 @@ func _terminar() -> void:
 			mesa.premios.gano(ganador)
 	_fin.rpc(ganador)
 	await finalizar(puntos, DEMORA_FINAL)
-	Juego.volver_al_lobby()
+	Juego.fin_de_minijuego()
 
 
 func _al_salir(id: int) -> void:

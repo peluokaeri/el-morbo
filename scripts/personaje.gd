@@ -202,6 +202,26 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 const DIST_CORTE_1P := 0.31
 
 
+## Foto grupal: tu propio personaje se ve entero (con cabeza y sin desvanecerse), como lo ven
+## los demás, y nadie muestra el nombre arriba de la cabeza.
+var _local_antes_foto := false
+var _en_foto := false
+func modo_foto(si: bool) -> void:
+	if si == _en_foto:
+		return
+	_en_foto = si
+	if si:
+		_local_antes_foto = es_local
+		es_local = false
+	else:
+		es_local = _local_antes_foto
+	if _mod:
+		_mod.ocultar_cabeza = es_local
+	_lbl_nombre.visible = not si and not es_local
+	for mt in _mats_1p:
+		mt.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_DISABLED if si else BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+
+
 func _cuerpo_primera_persona() -> void:
 	if _modelo == null or _modelo.has_meta("primera_persona"):
 		return

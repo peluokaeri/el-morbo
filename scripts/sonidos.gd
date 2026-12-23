@@ -52,6 +52,7 @@ func _ready() -> void:
 	# El bartender no tiene boca (máscara): contesta con la nariz.
 	_sonidos["hum_si"] = _hum([[118.0, 112.0, 0.16], [0.0, 0.0, 0.06], [130.0, 150.0, 0.24]])
 	_sonidos["hum_no"] = _hum([[150.0, 140.0, 0.18], [0.0, 0.0, 0.05], [125.0, 105.0, 0.26]])
+	_sonidos["foto"] = _foto()
 	_sonidos["hum_que"] = _hum([[115.0, 175.0, 0.32]])
 	_sonidos["esposas"] = _notas([[2100.0, 0.02], [1700.0, 0.03], [2600.0, 0.02], [1400.0, 0.12]], 0.45)
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
@@ -300,6 +301,20 @@ func _hum(tramos: Array) -> AudioStreamWAV:
 				lp = lerpf(lp, saw, 0.18)
 				v = (lp * 0.8 + sin(TAU * fase * 2.0) * 0.15) * sin(PI * u) * 0.7
 			_agregar(datos, v)
+	return _wav(datos)
+
+
+## Obturador de cámara vieja: clic, ruido corto y otro clic.
+func _foto() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var dur := 0.35
+	for i in int(dur * MEZCLA):
+		var t := float(i) / MEZCLA
+		var v := (randf() * 2.0 - 1.0) * exp(-t * 60.0) * 0.8
+		var t2 := t - 0.12
+		if t2 >= 0.0:
+			v += (randf() * 2.0 - 1.0) * exp(-t2 * 45.0) * 0.6 + sin(TAU * 2200.0 * t2) * exp(-t2 * 70.0) * 0.4
+		_agregar(datos, v)
 	return _wav(datos)
 
 

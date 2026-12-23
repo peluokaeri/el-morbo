@@ -84,6 +84,9 @@ func _ready() -> void:
 	Juego.puntajes_cambiaron.connect(_actualizar_tabla)
 	Juego.minijuego_empezo.connect(func(_c): _actualizar_controles())
 	Juego.minijuego_termino.connect(func(_p): _actualizar_controles())
+	Juego.fase_cambio.connect(func():
+		if Juego.en_lobby:
+			terminar_foto())
 	Micro.estado_cambio.connect(_actualizar_controles)
 	Juego.fase_cambio.connect(_aplicar_fase)
 	_actualizar_jugadores()
@@ -172,6 +175,164 @@ func limpiar_sangre() -> void:
 	if _sangre:
 		for c in _sangre.get_children():
 			c.queue_free()
+
+
+# --- Foto grupal (final de la noche completa) -----------------------------------------
+
+## La cámara va alta en una esquina del salón, lejos: así entran todos y casi no se tapan.
+const FOTO_POS := Vector3(3.4, 3.0, 3.1)
+const FOTO_MIRA := Vector3(0.0, 0.95, 0.0)
+var _foto := false
+var _foto_ui: Control = null
+
+
+## Todos vuelven a la mesa (los que explotaron también), miran a la cámara y sonríe hasta el
+## que perdió. Cuenta 3, 2, 1, flash: la foto se guarda en cada PC y queda en pantalla.
+func foto_grupal(ranking: Array, segundos: float) -> void:
+	limpiar_sangre()
+	set_turno_grande("")
+	_lampara_visible(false)   # la pantalla de la lámpara taparía el medio de la foto (la luz queda)
+	_foto = true
+	_capturar_mouse(true)
+	_camara.global_transform = Transform3D(Basis(), FOTO_POS).looking_at(FOTO_MIRA, Vector3.UP)
+	_camara.fov = 38.0
+	var ganador: int = int(ranking[0][0]) if not ranking.is_empty() else 0
+	for id in personajes:
+		var p = personajes[id]
+		p.modo_foto(true)
+		p.set_expresion("smile", segundos)
+		if id == ganador:
+			p.celebrar()
+	var corona: Label3D = null
+	if personajes.has(ganador):
+		corona = Label3D.new()
+		corona.text = "👑"
+		corona.font = preload("res://scripts/eventos.gd").fuente_con_emoji()
+		corona.font_size = 120
+		corona.pixel_size = 0.0022
+		corona.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(corona)
+		corona.global_position = personajes[ganador].posicion_ojos() + Vector3(0, 0.42, 0)
+	_actualizar_controles()
+	var titulo := "¡GANÓ %s!" % Red.nombre_de(ganador).to_upper() if ganador != 0 else "FIN DE LA NOCHE"
+	var pie := "EL MORBO  ·  %s  ·  Ganó %s con %d pts" % [Time.get_date_string_from_system(), Red.nombre_de(ganador), int(ranking[0][1]) if ganador != 0 else 0]
+	# Capa de la foto: cuenta regresiva, flash y la foto como polaroid
+	_foto_ui = Control.new()
+	_foto_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_foto_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_foto_ui)
+	var cuenta := Tema.label("", 64, Tema.CREMA)
+	cuenta.add_theme_constant_override("outline_size", 12)
+	cuenta.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	cuenta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cuenta.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	cuenta.offset_left = -600
+	cuenta.offset_right = 600
+	cuenta.offset_top = 40
+	cuenta.offset_bottom = 260
+	_foto_ui.add_child(cuenta)
+	cuenta.text = titulo + "\nFOTO GRUPAL: ¡miren a la cámara!"
+	await get_tree().create_timer(2.5).timeout
+	for n in [3, 2, 1]:
+		if not _foto:
+			return
+		cuenta.text = titulo + "\n%d" % n
+		Sonidos.tocar("tic", -2.0)
+		await get_tree().create_timer(0.9).timeout
+	if not _foto:
+		return
+	cuenta.text = ""
+	_controles.visible = false
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	_controles.visible = true
+	var ruta := _guardar_foto(img)
+	Sonidos.tocar("foto", 0.0)
+	var flash := ColorRect.new()
+	flash.color = Color.WHITE
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_foto_ui.add_child(flash)
+	flash.create_tween().tween_property(flash, "modulate:a", 0.0, 0.6)
+	# Polaroid
+	var marco := PanelContainer.new()
+	var caja := StyleBoxFlat.new()
+	caja.bg_color = Color(0.97, 0.95, 0.9)
+	caja.set_content_margin_all(14)
+	caja.content_margin_bottom = 12
+	caja.shadow_color = Color(0, 0, 0, 0.5)
+	caja.shadow_size = 18
+	marco.add_theme_stylebox_override("panel", caja)
+	var col := VBoxContainer.new()
+	marco.add_child(col)
+	var tr := TextureRect.new()
+	tr.texture = ImageTexture.create_from_image(img)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var vp := get_viewport().get_visible_rect().size
+	tr.custom_minimum_size = vp * 0.55
+	col.add_child(tr)
+	var donde := ""
+	if ruta != "":
+		donde = "\nGuardada en Imágenes/El Morbo" if ruta.begins_with(OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)) and OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) != "" else "\nGuardada: " + ruta.get_file()
+	var lbl := Tema.label(pie + donde, 18, Color(0.15, 0.1, 0.08))
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(lbl)
+	_foto_ui.add_child(marco)
+	marco.reset_size()
+	marco.position = (vp - marco.size) / 2.0
+	marco.pivot_offset = marco.size / 2.0
+	marco.rotation = -0.04
+	marco.modulate.a = 0.0
+	var tw := marco.create_tween()
+	tw.tween_interval(0.5)
+	tw.tween_property(marco, "modulate:a", 1.0, 0.4)
+	await get_tree().create_timer(maxf(segundos - 7.0, 3.0)).timeout
+	if is_instance_valid(corona):
+		corona.queue_free()
+	terminar_foto()
+
+
+func terminar_foto() -> void:
+	if not _foto:
+		return
+	_foto = false
+	if is_instance_valid(_foto_ui):
+		_foto_ui.queue_free()
+	_foto_ui = null
+	for p in personajes.values():
+		p.modo_foto(false)
+	_lampara_visible(true)
+	_camara.fov = FOV_NORMAL
+	_aplicar_camara()
+	_actualizar_controles()
+
+
+func _lampara_visible(si: bool) -> void:
+	var piv := get_tree().current_scene.find_child("LamparaPivote", true, false) if get_tree().current_scene else null
+	if piv:
+		for m in piv.find_children("*", "MeshInstance3D", true, false):
+			m.visible = si
+
+
+func _mirar_a_la_camara() -> void:
+	for p in personajes.values():
+		var d: Vector3 = p.global_transform.basis.inverse() * (FOTO_POS - p.posicion_ojos())
+		var yaw := atan2(-d.x, -d.z)
+		var pitch := asin(clampf(d.y / maxf(d.length(), 0.001), -1.0, 1.0))
+		p.set_mirada(yaw, pitch)
+
+
+## Guarda la foto en Imágenes/El Morbo (o en la carpeta del juego si no se puede).
+func _guardar_foto(img: Image) -> String:
+	var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	if dir == "":
+		dir = OS.get_user_data_dir()
+	dir = dir.path_join("El Morbo")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var nombre := "noche_%s.png" % Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
+	var ruta := dir.path_join(nombre)
+	return ruta if img.save_png(ruta) == OK else ""
 
 
 ## Susurro: a quién le hablás bajito. Es el vecino de asiento (izquierda o derecha)
@@ -463,7 +624,7 @@ func _actualizar_jugadores() -> void:
 
 
 func _aplicar_camara() -> void:
-	if espectador:
+	if espectador or _foto:
 		return
 	# Yaw y pitch absolutos, sin roll: el horizonte siempre queda derecho (salvo en pedo).
 	var extra := Vector3.ZERO
@@ -515,7 +676,7 @@ func _process(delta: float) -> void:
 	if espectador:
 		if _toma == 3 and _director != null:
 			_director.actualizar(delta, _camara)
-	else:
+	elif not _foto:
 		_camara.fov = lerpf(_camara.fov, FOV_ZOOM if zoom else FOV_NORMAL, 1.0 - exp(-delta * 12.0))
 	if boton and boton.visible:
 		var mi_turno: bool = boton.dueno == Red.mi_id() and minijuego != null and minijuego.boton_habilitado()
@@ -524,8 +685,11 @@ func _process(delta: float) -> void:
 	if _sacudon > 0.0 or (yo != null and yo.has_method("nivel_pedo") and yo.nivel_pedo() > 0.0):
 		_sacudon = maxf(_sacudon - delta * 2.2, 0.0)
 		_aplicar_camara()
-	if yo != null:
+	if _foto:
+		_mirar_a_la_camara()
+	elif yo != null:
 		yo.set_mirada(_yaw, PITCH_BASE + _pitch)
+	if yo != null:
 		yo.set_boca(Micro.nivel_boca())
 	_envio -= delta
 	if _envio <= 0.0 and Red.en_partida():
@@ -536,7 +700,7 @@ func _process(delta: float) -> void:
 ## Llega por Red: hacia dónde mira otro jugador y cuánto abre la boca.
 func recibir_estado(id: int, yaw: float, pitch: float, boca: float) -> void:
 	var p = personaje_de(id)
-	if p != null:
+	if p != null and not _foto:
 		p.set_mirada(yaw, pitch)
 	# Teléfono descompuesto: la boca que se mueve es la del que tiene tu voz.
 	var pb = personaje_de(Micro.redireccion.get(id, id))
@@ -651,6 +815,8 @@ func _capturar_mouse(capturar: bool) -> void:
 
 
 func _empezar_ronda() -> void:
+	if Juego.noche_activa:
+		return   # en la noche completa el próximo juego arranca solo
 	var cfg := ConfigFile.new()
 	cfg.load("user://config.cfg")
 	Juego.iniciar_minijuego(Juego.ultimo_minijuego, {"minimo": 1, "maximo": int(cfg.get_value("partida", "maximo", 100))})
@@ -917,11 +1083,11 @@ func _abrir_opciones() -> void:
 ## Cartel del medio de la pantalla con tu papel (impostor). Solo lo ve este jugador.
 ## reloj = texto chico de abajo (cuenta regresiva o cómo volver a verlo).
 ## Explicación corta antes de cada minijuego (el host espera estos segundos para arrancar).
-func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float) -> void:
+func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float, arriba: String = "") -> void:
 	var lineas := PackedStringArray()
 	for r in reglas:
 		lineas.append("•  " + String(r))
-	mostrar_rol("RONDA %d  ·  CÓMO SE JUEGA" % ronda, nombre.to_upper(), "\n".join(lineas), Tema.DORADO)
+	mostrar_rol(arriba if arriba != "" else "RONDA %d  ·  CÓMO SE JUEGA" % ronda, nombre.to_upper(), "\n".join(lineas), Tema.DORADO)
 	_intro_t = segundos
 	(_cartel_rol.find_child("Abajo", true, false) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	set_reloj_rol("Arranca en %d" % ceili(segundos))
@@ -998,7 +1164,7 @@ func _actualizar_controles() -> void:
 	var lineas: Array = []
 	if espectador:
 		lineas.append("ESPECTADOR: escuchás pero no hablás")
-	if Red.soy_host() and minijuego == null and not Juego.en_lobby:
+	if Red.soy_host() and minijuego == null and not Juego.en_lobby and not Juego.noche_activa and not _foto:
 		lineas.append("R: nueva ronda")
 	if Micro.muerto:
 		lineas.append("Los muertos no hablan")

@@ -284,7 +284,7 @@ func _terminar(gano_impostor: bool) -> void:
 			if vivos.has(id) and (id == _impostor) == gano_impostor:
 				mesa.premios.gano(id)
 	await finalizar(puntos, DEMORA_FINAL)
-	Juego.volver_al_lobby()
+	Juego.fin_de_minijuego()
 
 
 func _al_salir(id: int) -> void:

@@ -324,7 +324,7 @@ func _terminar_ronda() -> void:
 	_revelar.rpc(_numeros)
 	finalizado = false
 	await finalizar(puntos, DEMORA_FINAL)
-	Juego.volver_al_lobby()
+	Juego.fin_de_minijuego()
 
 
 # --- Host -> todos ---------------------------------------------------------------

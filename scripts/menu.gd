@@ -41,6 +41,13 @@ const MODOS := [
 • Cada uno tiene 3 vidas (los corazones arriba de la cabeza). Si te quedan, caés sobre la mesa y te levantás. Con la última, te explota la cabeza.
 • Con cada carga se reparten 2 ítems (1-6 para usarlos): anteojos, sifón, fernet, esposas, facón, llamada anónima, moneda trucha, mano larga y empanada dudosa.""",
 	},
+	{
+		"nombre": "Noche completa",
+		"resumen": "Todos los juegos seguidos, con un puntaje de la noche. Gana el que más suma y al final hay foto grupal.",
+		"texto": """• El número, ¿Quién soy? y el Impostor (si son 3 o más) en orden al azar, y la ruleta rusa cierra la noche.
+• Cada juego reparte sus puntos de siempre y se van sumando. Entre juego y juego aparece la tabla de cómo va la noche.
+• Al final todos vuelven a la mesa (los que explotaron también), miran a la cámara y se saca la foto grupal con el ganador coronado. La foto se guarda en Imágenes/El Morbo.""",
+	},
 ]
 
 var _nombre: LineEdit

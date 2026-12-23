@@ -138,6 +138,11 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.22
+
+- **Noche completa** (nuevo botón en el lobby, lo elige el host): el número, ¿Quién soy? y el Impostor (si son 3 o más) en orden al azar, y la **ruleta rusa cierra la noche**. Cada juego reparte sus puntos de siempre y se suman en un puntaje de la noche. Entre juego y juego aparece la tabla "Así va la noche" unos segundos y el próximo arranca solo. Si el host vuelve al lobby desde la pausa, la noche se corta.
+- **Foto grupal** al final de la noche: todos vuelven a la mesa (los que explotaron también), miran a una cámara alta en la esquina del salón y sonríen, el ganador con corona 👑 y papelitos. Cuenta 3, 2, 1, flash, y la foto queda en pantalla como polaroid con la fecha y el ganador. Se guarda en cada PC en **Imágenes/El Morbo**. Durante la cuenta se pueden hacer gestos con la T.
+
 ## Alfa 0.1.21
 
 - **Bartender más vivo**: si lo mirás y le hablás (o le hacés un gesto), te da bola a su manera, sin traerte nunca nada: asiente "ya va" y sigue limpiando el mismo vaso, niega con la cabeza, te mira con cara de "¿eh?" o se da vuelta y se hace el boludo. Como tiene máscara, contesta con un "mm-hm" por la nariz. Al fuck you o al ñaca ñaca se ofende y te da la espalda; a la joya o al saludo te asiente; con el rock cabecea. A la misma persona le contesta como mucho cada 12 segundos. Cada PC lo calcula sola con lo que ya sabe (adónde mira cada uno y si mueve la boca), no viaja nada nuevo por la red.
