@@ -41,6 +41,22 @@ var _t_mirar := 0.0
 var _parpadeo := 0.0
 var _prox_parpadeo := 2.0
 
+# Atender: si alguien lo mira y le habla (o le hace un gesto), reacciona. Nunca trae nada.
+const MIRAR_ANGULO := 0.3        ## radianes: qué tan derecho lo tenés que mirar
+const MIRAR_SEG := 0.5           ## cuánto lo tenés que mirar antes de que te dé bola
+const HABLAR_SEG := 0.9          ## cuánto le tenés que hablar mirándolo
+const ESPERA_MISMO := 12.0       ## no le contesta dos veces seguidas al mismo
+const ESPERA_TODOS := 3.5
+var _mirando_t: Dictionary = {}  ## id -> segundos que lo viene mirando
+var _hablando_t: Dictionary = {} ## id -> segundos que le viene hablando mirándolo
+var _gesto_visto: Dictionary = {}
+var _espera: Dictionary = {}     ## id -> segundos hasta poder contestarle otra vez
+var _espera_todos := 0.0
+var _respuestas := 0
+var _sacude := 0.0               ## niega con la cabeza
+var _asiente := 0.0              ## dice que sí
+var _espalda := 0.0              ## se da vuelta y se hace el boludo
+
 # Entrega
 var _ruta: PackedVector3Array = PackedVector3Array()
 var _ruta_i := 0
@@ -219,9 +235,11 @@ func _process(delta: float) -> void:
 			else:
 				position.x += paso
 		_:
-			_modelo.rotation.y = lerp_angle(_modelo.rotation.y, 0.0, 1.0 - exp(-delta * 6.0))
+			if _espalda <= 0.0:
+				_modelo.rotation.y = lerp_angle(_modelo.rotation.y, 0.0, 1.0 - exp(-delta * 6.0))
 			if _t >= _dur:
 				_cambiar(_siguiente())
+	_atender(delta)
 	_mirar(delta)
 	_cara(delta)
 
@@ -275,6 +293,96 @@ func _elegir_a_quien_mirar() -> void:
 	_t_mirar = randf_range(1.5, 3.5)
 
 
+## ¿Quién lo está llamando? Cada PC lo calcula con lo que ya sabe (adónde mira cada uno,
+## si mueve la boca, qué gesto hace), así que no hace falta mandar nada por red.
+func _atender(delta: float) -> void:
+	_espera_todos = maxf(_espera_todos - delta, 0.0)
+	for id in _espera.keys():
+		_espera[id] = float(_espera[id]) - delta
+	var mesa = Juego.mesa
+	if mesa == null or not ("personajes" in mesa) or _skel == null:
+		return
+	var cab := _skel.global_transform * _skel.get_bone_global_pose(_skel.find_bone("head")).origin
+	for id in mesa.personajes:
+		var p = mesa.personajes[id]
+		if p.explotado:
+			_mirando_t.erase(id)
+			continue
+		var ojos: Vector3 = p.posicion_ojos()
+		var hacia := (cab - ojos).normalized()
+		var lo_mira: bool = p.direccion_mirada().angle_to(hacia) < MIRAR_ANGULO
+		if not lo_mira:
+			_mirando_t.erase(id)
+			_hablando_t.erase(id)
+			_gesto_visto.erase(id)
+			continue
+		_mirando_t[id] = float(_mirando_t.get(id, 0.0)) + delta
+		if float(_mirando_t[id]) < MIRAR_SEG:
+			continue
+		if p.nivel_habla() > 0.15:
+			_hablando_t[id] = float(_hablando_t.get(id, 0.0)) + delta
+		var gesto: String = p.gesto_actual()
+		var nuevo_gesto := gesto != "" and gesto != str(_gesto_visto.get(id, ""))
+		_gesto_visto[id] = gesto
+		if sirviendo() or _estado == "reir" or _espera_todos > 0.0 or float(_espera.get(id, 0.0)) > 0.0:
+			continue
+		if nuevo_gesto:
+			_responder(id, p, gesto)
+		elif float(_hablando_t.get(id, 0.0)) >= HABLAR_SEG:
+			_responder(id, p, "")
+
+
+func _responder(id: int, p: Node3D, gesto: String) -> void:
+	_espera[id] = ESPERA_MISMO
+	_espera_todos = ESPERA_TODOS
+	_hablando_t.erase(id)
+	_respuestas += 1
+	# Misma "suerte" en todas las PCs para la misma persona y la misma vez
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([id, _respuestas])
+	_mirar_a = p.posicion_ojos()
+	_t_mirar = 3.0
+	var donde := global_position + Vector3(0, 1.7, 0)
+	match gesto:
+		"fuck", "coger":
+			# Se ofende: niega, se da vuelta y sigue con lo suyo
+			_sacude = 1.2
+			Sonidos.tocar_en("hum_no", donde, -4.0)
+			get_tree().create_timer(1.2).timeout.connect(func(): _espalda = 3.5)
+		"saludo", "like":
+			_asiente = 1.0
+			Sonidos.tocar_en("hum_si", donde, -6.0)
+		"cuernos":
+			_cambiar("charlar")
+			_asiente = 2.0
+			if _anim:
+				_anim.speed_scale = 2.2
+		"senalar", "manito":
+			_cambiar("idle")
+			_mirar_a = p.posicion_ojos()
+			Sonidos.tocar_en("hum_que", donde, -5.0)
+		_:
+			# Le pidieron algo hablando: nunca trae nada.
+			match rng.randi() % 4:
+				0:  # "sí, sí, ya va"… y sigue limpiando el mismo vaso
+					_asiente = 1.0
+					Sonidos.tocar_en("hum_si", donde, -6.0)
+					get_tree().create_timer(1.1).timeout.connect(func():
+						if not sirviendo():
+							_cambiar("limpiar"))
+				1:  # no, no
+					_sacude = 1.0
+					Sonidos.tocar_en("hum_no", donde, -5.0)
+				2:  # ¿eh? te mira como si no entendiera
+					_cambiar("idle")
+					_mirar_a = p.posicion_ojos()
+					_t_mirar = 2.5
+					Sonidos.tocar_en("hum_que", donde, -5.0)
+				3:  # se hace el boludo: se da vuelta
+					_espalda = 3.0
+					Sonidos.tocar_en("hum_si", donde, -10.0)
+
+
 func _mirar(delta: float) -> void:
 	if _mod == null:
 		return
@@ -286,9 +394,22 @@ func _mirar(delta: float) -> void:
 		_t_mirar -= delta
 		if _t_mirar <= 0.0 and _estado in ["idle", "limpiar"]:
 			_elegir_a_quien_mirar()
+	if _espalda > 0.0:
+		obj = Vector2.ZERO
 	_mirada = _mirada.lerp(obj, 1.0 - exp(-delta * 4.0))
-	_mod.yaw = _mirada.x
-	_mod.pitch = _mirada.y
+	var extra := Vector2.ZERO
+	if _sacude > 0.0:
+		_sacude = maxf(_sacude - delta, 0.0)
+		extra.x = sin(_sacude * 22.0) * 0.28 * minf(_sacude * 2.0, 1.0)
+	if _asiente > 0.0:
+		_asiente = maxf(_asiente - delta, 0.0)
+		extra.y = -absf(sin(_asiente * 12.0)) * 0.22 * minf(_asiente * 2.0, 1.0)
+	_mod.yaw = _mirada.x + extra.x
+	_mod.pitch = _mirada.y + extra.y
+	# Darse vuelta (de espaldas a la mesa) un rato
+	if _espalda > 0.0 and _estado in ["idle", "limpiar", "servir", "charlar"]:
+		_espalda = maxf(_espalda - delta, 0.0)
+		_modelo.rotation.y = lerp_angle(_modelo.rotation.y, PI if _espalda > 0.4 else 0.0, 1.0 - exp(-delta * 5.0))
 
 
 func _cara(delta: float) -> void:

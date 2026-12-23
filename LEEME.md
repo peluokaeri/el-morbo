@@ -138,6 +138,10 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.21
+
+- **Bartender más vivo**: si lo mirás y le hablás (o le hacés un gesto), te da bola a su manera, sin traerte nunca nada: asiente "ya va" y sigue limpiando el mismo vaso, niega con la cabeza, te mira con cara de "¿eh?" o se da vuelta y se hace el boludo. Como tiene máscara, contesta con un "mm-hm" por la nariz. Al fuck you o al ñaca ñaca se ofende y te da la espalda; a la joya o al saludo te asiente; con el rock cabecea. A la misma persona le contesta como mucho cada 12 segundos. Cada PC lo calcula sola con lo que ya sabe (adónde mira cada uno y si mueve la boca), no viaja nada nuevo por la red.
+
 ## Alfa 0.1.20
 
 - **Cayó la policía** (evento sorpresa, sin jackpot): primero se escucha la sirena que se acerca, frena en la puerta y entran luces azul y roja por la vidriera. Durante 30 segundos, el que hable más de 12 segundos en total va **en cana** (cartel arriba de la cabeza) y **pierde su próximo turno**. En la ruleta dispara igual pero ese turno no puede usar objetos. En el Impostor no cae nunca. Arriba a la derecha ves cuánto hablaste.

@@ -580,6 +580,17 @@ func manchar(origen: Vector3, fuerza: float) -> void:
 
 # --- Voz y cara ------------------------------------------------------------
 
+## Cuánto está hablando (sirve para el tuyo y para los demás).
+func nivel_habla() -> float:
+	return maxf(_boca_obj, _boca_voz)
+
+
+## Hacia dónde mira la cabeza (en el mundo).
+func direccion_mirada() -> Vector3:
+	var giro := Basis(Vector3.UP, _mirada.x) * Basis(Vector3.RIGHT, _mirada.y)
+	return (global_transform.basis * giro * Vector3(0, 0, -1)).normalized()
+
+
 func set_boca(apertura: float) -> void:
 	_boca_obj = clampf(apertura, 0.0, 1.0)
 

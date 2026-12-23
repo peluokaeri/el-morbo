@@ -49,6 +49,10 @@ func _ready() -> void:
 	_sonidos["frenada"] = _frenada(1.4)
 	_sonidos["temblor"] = _temblor(5.5)
 	_sonidos["vidrios"] = _vidrios(0.9)
+	# El bartender no tiene boca (máscara): contesta con la nariz.
+	_sonidos["hum_si"] = _hum([[118.0, 112.0, 0.16], [0.0, 0.0, 0.06], [130.0, 150.0, 0.24]])
+	_sonidos["hum_no"] = _hum([[150.0, 140.0, 0.18], [0.0, 0.0, 0.05], [125.0, 105.0, 0.26]])
+	_sonidos["hum_que"] = _hum([[115.0, 175.0, 0.32]])
 	_sonidos["esposas"] = _notas([[2100.0, 0.02], [1700.0, 0.03], [2600.0, 0.02], [1400.0, 0.12]], 0.45)
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
@@ -274,6 +278,28 @@ func _vidrios(dur: float) -> AudioStreamWAV:
 			if tt >= 0.0:
 				v += sin(TAU * float(tr[1]) * tt) * exp(-tt * 18.0) * float(tr[2])
 		_agregar(datos, v * 0.8)
+	return _wav(datos)
+
+
+## Murmullo nasal con la boca cerrada ("mm-hm", "mm-mm", "¿mm?"): [f_desde, f_hasta, seg] (f 0 = silencio).
+func _hum(tramos: Array) -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var fase := 0.0
+	var lp := 0.0
+	for tr in tramos:
+		var dur: float = tr[2]
+		var n := int(dur * MEZCLA)
+		for i in n:
+			var u := float(i) / float(n)
+			var v := 0.0
+			if float(tr[0]) > 0.0:
+				var f := lerpf(float(tr[0]), float(tr[1]), u)
+				fase += f / MEZCLA
+				# Diente de sierra suavizado (nasal) con envolvente
+				var saw := 2.0 * (fase - floorf(fase)) - 1.0
+				lp = lerpf(lp, saw, 0.18)
+				v = (lp * 0.8 + sin(TAU * fase * 2.0) * 0.15) * sin(PI * u) * 0.7
+			_agregar(datos, v)
 	return _wav(datos)
 
 
