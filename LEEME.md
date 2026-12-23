@@ -137,6 +137,10 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.17
+
+- Las cejas de Don Mono, Drowned, Marselo y Lil Jirafa estaban al revés en los modelos: cuando se enojaban parecían tristes. Ya están corregidas en los .glb. El código usaba bien `angry`, `sad` y `frown`, así que no hubo que cambiarlo.
+
 ## Alfa 0.1.16
 
 - Los 10 personajes (y el bartender) tienen texturas nuevas: una de color y un normal map por modelo, embebidas en el .glb. Los huesos, las caras y las medidas no cambian.
