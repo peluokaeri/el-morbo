@@ -888,6 +888,11 @@ func _aplicar_gesto(delta: float) -> void:
 					obj = hombros[lado] + a_vista.call(Vector3(p1.x, p1.y + 0.1, 0.0) + oscila) + (a_vista.call(Vector3(0, 0, 1)) as Vector3) * (_alcance * p1.z)
 			else:
 				obj = centro + a_vista.call(m["pos"] * _k_mano + oscila) + _corr[lado]
+				# Ñaca ñaca: el vaivén va directo a la muñeca (sin esperar al corrector, que es lento y lo
+				# dejaba blando y atrasado); la mano del agujerito acompaña un poquito al revés.
+				if contacto == "anillo" and _contacto.has("eje"):
+					var e := _empuje_naca()
+					obj += -(_contacto["eje"] as Vector3) * e if lado == "r" else (_contacto["eje"] as Vector3) * e * 0.22
 			var palma_v: Vector3 = m["palma_1p"] if es_local and m.has("palma_1p") else m["palma"]
 			var y_dir: Vector3 = (a_vista.call(dir) as Vector3).normalized()
 			var z_palma: Vector3 = a_vista.call(palma_v)
@@ -965,6 +970,15 @@ func _medir_contacto() -> void:
 		_contacto["eje"] = n
 
 
+## Cuánto entra el índice en el agujerito ahora (negativo = afuera). Unas 2 idas y vueltas por segundo:
+## entra rápido y sale un poco más lento, como un empujón.
+const NACA_HZ := 2.0
+func _empuje_naca() -> float:
+	var f := fposmod(_t_gesto * NACA_HZ, 1.0)
+	var u := smoothstep(0.0, 0.38, f) if f < 0.38 else 1.0 - smoothstep(0.38, 1.0, f)
+	return lerpf(-0.022, 0.042, u) * _k_mano
+
+
 ## Corrige las muñecas (y la inclinación) para que los dedos se toquen donde tienen que tocarse.
 func _ajustar_contacto(tipo: String, delta: float) -> void:
 	if not _contacto.has("ir"):
@@ -972,8 +986,7 @@ func _ajustar_contacto(tipo: String, delta: float) -> void:
 	var k := clampf(delta * 6.0, 0.0, 0.2)
 	if tipo == "anillo" and _contacto.has("centro"):
 		# El índice derecho entra y sale del agujerito, siempre por el medio
-		var hondo := lerpf(-0.025, 0.045, 0.5 + 0.5 * sin(_t_gesto * 9.0)) * _k_mano
-		var deseado: Vector3 = _contacto["centro"] - _contacto["eje"] * hondo
+		var deseado: Vector3 = _contacto["centro"] - _contacto["eje"] * _empuje_naca()
 		_corr["r"] += (deseado - _contacto["ir"]) * k
 	for l in ["r", "l"]:
 		_corr[l] = (_corr[l] as Vector3).limit_length(0.25)
