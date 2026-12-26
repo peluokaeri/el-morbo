@@ -72,7 +72,9 @@ const GESTOS := {
 		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
 	"coger": {"nombre": "Ñaca ñaca", "contacto": "anillo",
 		# Izquierda: el "OK" (índice y pulgar hacen el agujerito, los otros tres arriba), de costado a los demás.
-		"l": {"pos": Vector3(-0.05, -0.06, 0.0), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.6, 0.0, 0.8),
+		# En tu propia vista (primera persona) la mano va inclinada hacia la otra: si no, se ve el dorso y el
+		# agujerito queda escondido atrás, con el índice y el pulgar como doblados para adentro.
+		"l": {"pos": Vector3(-0.05, -0.06, 0.0), "dir": Vector3(-0.05, 1.0, 0.0), "palma": Vector3(0.6, 0.0, 0.8), "palma_1p": Vector3(0.566, -0.566, 0.6), "dir_1p": Vector3(0.42, 0.71, 0.55),
 			"dedos": [[1.05, 1.6, 0.7], [0.1, 0.1, 0.05], [0.12, 0.1, 0.05], [0.15, 0.1, 0.05], [-0.1, 1.04, 0.42]], "abre": [0.12, 0.0, 0.12, 0.25, 0.91]},
 		# Derecha: puño con el índice estirado. El índice apunta al centro del agujerito y entra y sale.
 		"r": {"pos": Vector3(0.16, -0.04, -0.02), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -1.0, 0.0),
@@ -867,7 +869,7 @@ func _aplicar_gesto(delta: float) -> void:
 		var orient_peso := 0.0
 		if g.has(lado):
 			var m: Dictionary = g[lado]
-			var dir: Vector3 = m["dir"]
+			var dir: Vector3 = m["dir_1p"] if es_local and m.has("dir_1p") else m["dir"]
 			var t := _t_gesto
 			var oscila := Vector3.ZERO
 			if m.has("sube"):
