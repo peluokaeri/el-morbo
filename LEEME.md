@@ -138,6 +138,10 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.24
+
+- Saqué el zumbido "de ventilador" del fondo: el ambiente del bodegón era ruido filtrado más un zumbido de heladera y de calle. Ahora el ambiente es solo algún ruido suave de cubiertos y vasos; la música de la radio no cambia.
+
 ## Alfa 0.1.23
 
 - Ñaca ñaca más natural y un poco más rápido (2 idas y vueltas por segundo): el vaivén va directo a la muñeca (entra rápido y sale más lento) y la mano del agujerito acompaña un poquito. El corrector solo mantiene el índice apuntando al centro del aro.
