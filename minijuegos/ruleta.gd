@@ -300,7 +300,7 @@ func _srv_item(indice: int, mirando: int) -> void:
 	if id == _sin_items:
 		if id == 1:
 			_preso_sin_items(id)
-		else:
+		elif not Red.es_bot(id):
 			_preso_sin_items.rpc_id(id, id)
 		return
 	var lista: Array = items[id]
@@ -403,7 +403,7 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 		var bala_s: bool = extra.get("bala_secreta", false)
 		if id == yo():
 			_secreto(secreto, es_bala, bala_s)
-		else:
+		elif not Red.es_bot(id):
 			_secreto.rpc_id(id, secreto, es_bala, bala_s)
 	await get_tree().create_timer(DURACION_ANIM.get(item, 2.0)).timeout
 	if item == "sifon" and _cargador.is_empty() and not finalizado:

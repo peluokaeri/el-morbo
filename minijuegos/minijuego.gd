@@ -154,8 +154,20 @@ func es_mi_turno() -> bool:
 	return jugador_de_turno() == yo()
 
 
+## Solo host: mientras un bot juega, las funciones _srv_* creen que lo mandó él.
+var bot_llamando := 0
+
+
+func como_bot(id: int, f: Callable) -> void:
+	bot_llamando = id
+	f.call()
+	bot_llamando = 0
+
+
 ## Quién mandó la RPC que se está ejecutando (sirve también si la llamó el host).
 func quien_llama() -> int:
+	if bot_llamando != 0:
+		return bot_llamando
 	var id := multiplayer.get_remote_sender_id()
 	return id if id != 0 else yo()
 

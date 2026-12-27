@@ -61,7 +61,7 @@ func _al_iniciar_servidor() -> void:
 		visibles.erase(id)
 		if id == yo():
 			_recibir_numeros(visibles)
-		else:
+		elif not Red.es_bot(id):
 			_recibir_numeros.rpc_id(id, visibles)
 	# Arranca alguien al azar
 	turno_idx = randi() % orden.size() - 1

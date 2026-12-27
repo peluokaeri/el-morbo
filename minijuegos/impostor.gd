@@ -66,7 +66,7 @@ func _al_iniciar_servidor() -> void:
 		var texto := "IMPOSTOR" if id == _impostor else _famoso
 		if id == yo():
 			_tu_hoja(texto)
-		else:
+		elif not Red.es_bot(id):
 			_tu_hoja.rpc_id(id, texto)
 	# Arranca alguien distinto al de la ronda anterior
 	var candidatos: Array = orden.duplicate()
