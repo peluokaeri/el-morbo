@@ -8,11 +8,12 @@ uniform float escala = 1.0;
 uniform float brillo = 0.45; // menos = más lustrada
 uniform int eje = 0;         // 0: veta a lo largo de X, 1: Y, 2: Z
 uniform float semilla = 0.0;
+uniform bool juntada = false; // varias piezas en una malla (Geo.juntar): la posición de cada una viene en CUSTOM0
 
 varying vec3 pos_local;
 
 void vertex() {
-	pos_local = VERTEX * escala + semilla;
+	pos_local = (juntada ? CUSTOM0.xyz : VERTEX) * escala + semilla;
 }
 
 void fragment() {

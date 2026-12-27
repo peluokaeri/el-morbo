@@ -64,7 +64,6 @@ var _paneles: Dictionary = {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Tema.obtener()
-	Catalogo.precargar()
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.09, 0.045, 0.022)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -72,6 +71,7 @@ func _ready() -> void:
 	# El bodegón de fondo (en vivo), oscurecido a la izquierda para que se lean los botones
 	if DisplayServer.get_name() != "headless":
 		add_child(preload("res://scripts/fondo_menu.gd").new())
+	Catalogo.precargar()
 	var degrade := TextureRect.new()
 	var g := GradientTexture2D.new()
 	g.gradient = Gradient.new()

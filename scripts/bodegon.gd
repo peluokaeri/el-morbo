@@ -42,6 +42,17 @@ var m_vidrio: Material
 var m_piso: ShaderMaterial
 
 
+## Imágenes, letra y sonidos de datos/. Quedan cargados: así la mesa no los vuelve a pedir
+## mientras otro hilo carga los personajes.
+static var _recursos := {}
+
+
+static func recurso(nombre: String) -> Resource:
+	if not _recursos.has(nombre):
+		_recursos[nombre] = load("res://datos/" + nombre)
+	return _recursos[nombre]
+
+
 func _ready() -> void:
 	add_to_group("bodegon")
 	m_madera_osc = Geo.madera(Color(0.26, 0.13, 0.06), Color(0.12, 0.05, 0.02), 1, 0.4, 1.0)
@@ -366,7 +377,7 @@ func _botella(padre: Node3D, pos: Vector3, color: Color, etiqueta: String, escal
 		et.name = "Etiqueta"
 		var txt := Geo.texto(b, etiqueta, 22, Vector3(0, 0.115, -0.04), Color(0.25, 0.05, 0.03), Vector3(0, PI, 0), 0.001)
 		txt.double_sided = true
-	Geo.cilindro(b, 0.017, 0.017, 0.02, Vector3(0, 0.31, 0), Geo.mat(Color(0.6, 0.15, 0.08), 0.5))
+	Geo.cilindro(b, 0.017, 0.017, 0.02, Vector3(0, 0.31, 0), Geo.mat(Color(0.6, 0.15, 0.08), 0.9))
 	return b
 
 
@@ -480,6 +491,10 @@ func _mostrador() -> void:
 			var bot := _botella(self, Vector3(x, yy + 0.02, pared_z + randf_range(-0.04, 0.04)), colores[randi() % colores.size()],
 				etiquetas[randi() % etiquetas.size()], esc)
 			bot.add_to_group("temblor_cae")   # en el temblor se pueden caer
+			Geo.juntar(bot, func(_n): return false)
+			for h in bot.get_children():
+				if h is GeometryInstance3D:
+					h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			x += randf_range(0.11, 0.2)
 	# Salames y jamón colgando de un barral
 	Geo.cilindro(self, 0.015, 0.015, 2.0, Vector3(-2.0, ALTO - 0.35, pared_z + 0.6), m_metal, Vector3(0, 0, PI / 2))
@@ -637,7 +652,7 @@ func _paredes_decoradas() -> void:
 ## Una imagen de datos/bar pegada en un plano (fotos, cartel).
 func _lamina(padre: Node3D, tam: Vector2, archivo: String, pos: Vector3) -> void:
 	var m := Geo.mat(Color(0.95, 0.93, 0.9), 0.35)
-	m.albedo_texture = load("res://datos/bar/%s.png" % archivo)
+	m.albedo_texture = recurso("bar/%s.png" % archivo)
 	var q := QuadMesh.new()
 	q.size = tam
 	Geo.malla(padre, q, m, pos)
@@ -913,7 +928,7 @@ func _detalles() -> void:
 ## Música (tango propio, generado por datos/audio/generar_audio.py: sin derechos de nadie) que sale
 ## de la radio, y el murmullo del bodegón de fondo. Cada uno con su volumen en Opciones.
 func _audio(radio: Node3D) -> void:
-	var tango: AudioStream = load("res://datos/audio/tango.ogg")
+	var tango: AudioStream = recurso("audio/tango.ogg")
 	if tango:
 		if "loop" in tango:
 			tango.loop = true
@@ -927,7 +942,7 @@ func _audio(radio: Node3D) -> void:
 		musica.position = Vector3(0, 0.12, 0)
 		radio.add_child(musica)
 		musica.play()
-	var murmullo: AudioStream = load("res://datos/audio/ambiente.ogg")
+	var murmullo: AudioStream = recurso("audio/ambiente.ogg")
 	if murmullo:
 		if "loop" in murmullo:
 			murmullo.loop = true

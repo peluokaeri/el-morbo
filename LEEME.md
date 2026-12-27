@@ -138,6 +138,16 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.27
+
+- El bar más vivo, sin sumar gente (`scripts/bar_vivo.gd`). Luz más fría afuera de la mesa y cálida arriba del mantel, piso con baldosas flojas y agua cerca de la puerta, tele y heladera dadas vuelta (antes miraban a la pared), azulejos atrás de las botellas, cartel fileteado, fotos viejas de los personajes, billetes, almanaque y guirnalda de lamparitas.
+- La vidriera da a la calle: neón, visillo, puerta con vidrio y un colectivo que pasa cada 25 a 55 segundos y barre el bar con los faros. Llueve dos de cada tres noches, lo sortea el host y es igual para todos. Cuando cae la policía, las luces se ven en el mismo vidrio.
+- Rincón nuevo donde estaba la segunda mesa: metegol, cajones de cerveza y el pasaplatos con la cocina prendida. En el lobby el metegol se esconde porque ahí se paran los jugadores.
+- La mesa tiene manchas, servilletas, un truco a medio jugar, porotos y corchos (nada donde van las manos; en la ruleta se esconde con la comida).
+- El bar acompaña la partida: se apaga alrededor cuando alguien se infla o en el tiro de la ruleta, se pone rojo y se hamaca la lámpara cuando explota una cabeza, y titila la guirnalda cuando alguien gana. Se maneja con `call_group("bodegon", "set_animo", "tension" | "muerte" | "gana" | "normal", segundos)`.
+- Sonidos nuevos en el volumen "Ambiente": gotas de lluvia, colectivo, cocina y la tribuna de la tele (`datos/audio/generar_bar.py`).
+- Las piezas quietas del bar se juntan al arrancar (`Geo.juntar`) para que la placa dibuje casi lo mismo que antes. En calidad baja no hay humo ni vapor, y la sombra de la calle va solo en alta.
+
 ## Alfa 0.1.26
 
 - Bots para probar solo (solo corriendo desde el editor de Godot; en el juego exportado no existen). En el lobby, el host tiene "+ Bot" y "− Bot": cada bot se sienta en una silla libre con un personaje al azar, mira al que tiene el turno y juega lo básico (pasa turno o adivina en el del número y en ¿Quién soy?, dice su palabra y vota en el Impostor, dispara en la ruleta). No hablan ni usan ítems.

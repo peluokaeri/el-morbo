@@ -41,8 +41,7 @@ var _ultimo := ""
 var activo := ""                    ## evento que está corriendo ahora ("" = ninguno)
 var _resta := 0.0
 var _gen := 0
-var _exposicion_orig := -1.0
-var _tono_orig := 1.0
+var _tono_orig := -1.0
 var _env: Environment = null
 var _hablado: Dictionary = {}       ## policía: id -> segundos hablados (el host cuenta, todos lo ven)
 var _midiendo := false
@@ -231,8 +230,7 @@ func _luz(apagar: bool) -> void:
 		if not l.has_meta("e0"):
 			l.set_meta("e0", l.light_energy)
 		luces.append(l)
-	if _env and _exposicion_orig < 0.0:
-		_exposicion_orig = 1.0
+	if _env and _tono_orig < 0.0:
 		_tono_orig = _env.tonemap_exposure
 	var aplicar := func(f: float):
 		Bodegon.atenuar = f

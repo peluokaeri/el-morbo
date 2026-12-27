@@ -9,7 +9,6 @@ const SH_CALLE := preload("res://shaders/calle.gdshader")
 const SH_COCINA := preload("res://shaders/cocina.gdshader")
 const SH_HUMO := preload("res://shaders/humo.gdshader")
 const SH_HAZ := preload("res://shaders/haz.gdshader")
-const FUENTE_NEON := preload("res://datos/fuentes/BerkshireSwash.woff2")
 
 const COLECTIVO_SEG := 3.6       ## lo que tarda en cruzar la vidriera
 const COLECTIVO_CADA := Vector2(25.0, 55.0)
@@ -42,6 +41,7 @@ var _vidrios: Array = []         ## materiales de la calle (vidriera y puerta)
 var _focos: Array = []           ## [material, desfase] de la guirnalda
 var _solo_media: Array = []      ## humo: no se dibuja en calidad baja
 var _faros: SpotLight3D
+var _marcos: Texture2D            ## sombra de los marcos de la vidriera, que proyectan los focos de la calle
 var _farola: SpotLight3D
 var _luz_cocina: OmniLight3D
 var _colectivo := -8.0           ## negativo = segundos que faltan; positivo = cruzando
@@ -63,6 +63,7 @@ func _ready() -> void:
 	_registrar_luces()
 	aplicar_calidad(Ajustes.calidad)
 	Geo.juntar(bodegon, _no_juntar)
+	Geo.juntar(bodegon.find_child("Comida", true, false), func(_n): return false)
 	_rng.randomize()
 	_colectivo = -_rng.randf_range(8.0, 20.0)
 
@@ -98,7 +99,10 @@ func set_lluvia(si: bool) -> void:
 
 ## Calidad gráfica (0 baja, 1 media, 2 alta): la sombra de la calle y el humo son lo que más pesa.
 func aplicar_calidad(calidad: int) -> void:
-	_farola.shadow_enabled = calidad == 2
+	# Godot no dibuja una luz con dibujo proyectado si no tiene sombra: sin sombra va sin los marcos.
+	for l in [_farola, _faros]:
+		l.shadow_enabled = calidad == 2
+		l.light_projector = _marcos if calidad == 2 else null
 	for n in _solo_media:
 		n.visible = calidad >= 1
 
@@ -177,6 +181,7 @@ func _mover_colectivo(delta: float) -> void:
 	if _colectivo >= COLECTIVO_SEG:
 		_colectivo = -_rng.randf_range(COLECTIVO_CADA.x, COLECTIVO_CADA.y)
 		_colectivo_sono = false
+	_faros.visible = _colectivo > 0.0   # apagados no gastan sombra
 	var paso := _colectivo / COLECTIVO_SEG
 	for m in _vidrios:
 		m.set_shader_parameter("paso", paso if paso > 0.0 else -1.0)
@@ -206,7 +211,7 @@ func _calle() -> void:
 	for d in [["BODEGÓN", 0.3, 2.36, Color(1.0, 0.16, 0.1), 3.2], ["minutas · vermú", 0.13, 2.02, Color(0.15, 0.75, 1.0), 2.4]]:
 		var letras := TextMesh.new()
 		letras.text = d[0]
-		letras.font = FUENTE_NEON
+		letras.font = Bodegon.recurso("fuentes/BerkshireSwash.woff2")
 		letras.font_size = 64
 		letras.pixel_size = float(d[1]) / 64.0
 		letras.depth = 0.015
@@ -222,12 +227,12 @@ func _calle() -> void:
 	tela.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_sin_sombra(Geo.malla(vid, _malla_visillo(2.54, 0.5), tela, Vector3(0, 1.46, 0.125)))
 	# Luz de la calle que entra con el dibujo de los marcos, y faros del colectivo
-	var marcos := _dibujo_marcos()
-	_farola = _foco_calle(marcos, Color(0.5, 0.72, 1.0), 2.1, 42.0, Vector3(0.6, 0.2, -0.2), 2.75)
+	_marcos = _dibujo_marcos()
+	_farola = _foco_calle(Color(0.5, 0.72, 1.0), 2.1, 42.0, Vector3(0.6, 0.2, -0.2), 2.75)
 	_farola.spot_range = 9.5
 	_farola.spot_attenuation = 0.6
 	_farola.light_volumetric_fog_energy = 1.2
-	_faros = _foco_calle(marcos, Color(1.0, 0.95, 0.82), 7.0, 34.0, Vector3(-4, 1.7, 0), 1.9)
+	_faros = _foco_calle(Color(1.0, 0.95, 0.82), 7.0, 34.0, Vector3(-4, 1.7, 0), 1.9)
 	_faros.spot_range = 10.0
 	_faros.spot_attenuation = 0.5
 
@@ -241,12 +246,11 @@ func _vidrio(padre: Node3D, tam: Vector2, corre: Vector2, pos: Vector3) -> void:
 	_sin_sombra(Geo.malla(padre, q, m, pos))
 
 
-func _foco_calle(dibujo: Texture2D, color: Color, energia: float, angulo: float, hacia: Vector3, alto: float) -> SpotLight3D:
+func _foco_calle(color: Color, energia: float, angulo: float, hacia: Vector3, alto: float) -> SpotLight3D:
 	var l := SpotLight3D.new()
 	l.light_color = color
 	l.light_energy = energia
 	l.spot_angle = angulo
-	l.light_projector = dibujo
 	bodegon.add_child(l)
 	l.look_at_from_position(Vector3(Bodegon.ANCHO / 2 - 0.12, alto, -0.6), hacia)
 	return l
@@ -482,7 +486,7 @@ func _sonidos() -> void:
 
 func _sonido(archivo: String, pos: Vector3, db: float, repite: bool) -> AudioStreamPlayer3D:
 	var s := AudioStreamPlayer3D.new()
-	var audio: AudioStream = load("res://datos/audio/%s.ogg" % archivo)
+	var audio: AudioStream = Bodegon.recurso("audio/%s.ogg" % archivo)
 	if audio is AudioStreamOggVorbis:
 		audio.loop = repite
 	s.stream = audio
