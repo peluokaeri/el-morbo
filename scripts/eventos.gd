@@ -226,11 +226,13 @@ func _luz(apagar: bool) -> void:
 			break
 	var luces: Array = []
 	for l in escena.find_children("*", "Light3D", true, false):
+		if l.is_in_group("luz_bar"):
+			continue   # las del bodegón las apaga él mismo con Bodegon.atenuar
 		if not l.has_meta("e0"):
 			l.set_meta("e0", l.light_energy)
 		luces.append(l)
 	if _env and _exposicion_orig < 0.0:
-		_exposicion_orig = _env.ambient_light_energy
+		_exposicion_orig = 1.0
 		_tono_orig = _env.tonemap_exposure
 	var aplicar := func(f: float):
 		Bodegon.atenuar = f
@@ -238,7 +240,6 @@ func _luz(apagar: bool) -> void:
 			if is_instance_valid(l):
 				l.light_energy = float(l.get_meta("e0")) * f
 		if _env:
-			_env.ambient_light_energy = _exposicion_orig * f
 			_env.tonemap_exposure = _tono_orig * lerpf(0.3, 1.0, f)
 	var tw := create_tween()
 	if apagar:

@@ -323,6 +323,8 @@ func celebrar() -> void:
 	_confeti.restart()
 	_confeti.emitting = true
 	set_expresion("smile", 3.0)
+	if is_inside_tree():
+		get_tree().call_group("bodegon", "set_animo", "gana", 5.0)
 
 
 func posicion_ojos() -> Vector3:
@@ -467,6 +469,7 @@ func explotar() -> void:
 	_inflando = 0.0
 	soltar_papel()
 	Sonidos.tocar("inflar", -2.0)
+	get_tree().call_group("bodegon", "set_animo", "tension", 6.0)
 
 
 ## Vuelve a estar entero (ronda nueva o lobby).
@@ -535,6 +538,7 @@ func _tono_voz() -> void:
 
 func _reventar() -> void:
 	get_tree().call_group("bartender", "reaccionar_explosion", global_position)
+	get_tree().call_group("bodegon", "set_animo", "muerte", 3.5)
 	_inflando = -1.0
 	explotado = true
 	_t_muerto = 0.0

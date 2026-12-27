@@ -100,6 +100,7 @@ func en_lobby() -> bool:
 ## Lobby (parados en fila, eligiendo) o mesa (sentados, jugando).
 func _aplicar_fase() -> void:
 	var mesa_central := find_child("MesaCentral", true, false)
+	var metegol := find_child("Metegol", true, false)
 	if Juego.en_lobby:
 		if lobby == null:
 			lobby = LobbyScript.new()
@@ -114,6 +115,8 @@ func _aplicar_fase() -> void:
 			p.visible = false
 		if mesa_central:
 			mesa_central.visible = false
+		if metegol:
+			metegol.visible = false   # ahí se paran los del lobby
 		_ui.visible = false
 		_capturar_mouse(false)
 		_pausa.visible = false
@@ -124,6 +127,8 @@ func _aplicar_fase() -> void:
 			p.visible = true
 		if mesa_central:
 			mesa_central.visible = true
+		if metegol:
+			metegol.visible = true
 		_ui.visible = true
 		_camara.make_current()
 		_yaw = 0.0

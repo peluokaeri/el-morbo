@@ -42,6 +42,7 @@ var en_lobby := true           ## Antes de jugar están todos parados en el lobb
 var ronda := 0
 var ultimo_minijuego := "numero"
 var mesa: Node = null          ## La Mesa se registra sola al aparecer.
+var llueve := true             ## lo sortea el host al salir del lobby: todos ven el mismo clima
 var _vistos: Dictionary = {}   ## Solo host: minijuegos que ya se jugaron esta noche (intro más corta)
 # Noche completa: los minijuegos seguidos, con puntaje de la noche y foto grupal al final.
 var noche_activa := false
@@ -75,7 +76,10 @@ func iniciar_minijuego(clave: String, opciones: Dictionary = {}) -> void:
 		return
 	if Red.jugadores.size() < int(MINIJUEGOS[clave].get("minimo", 1)):
 		return
+	if en_lobby:
+		llueve = randf() < 0.65
 	var datos := {
+		"llueve": llueve,
 		"orden": Red.ids_por_asiento(),
 		"opciones": opciones,
 		"ronda": ronda + 1,
@@ -97,6 +101,7 @@ func _empezar(clave: String, datos: Dictionary) -> void:
 		en_lobby = false
 		fase_cambio.emit()
 	ronda = datos.get("ronda", ronda + 1)
+	get_tree().call_group("bodegon", "set_lluvia", bool(datos.get("llueve", true)))
 	var mj: Minijuego = MINIJUEGOS[clave]["script"].new()
 	mj.name = "Minijuego"  # mismo nombre en todas las PCs para que funcionen las RPC
 	mesa.agregar_minijuego(mj)

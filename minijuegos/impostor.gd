@@ -524,4 +524,5 @@ func _revelar(impostor: int, famoso: String, gano_impostor: bool) -> void:
 			q.set_cartel("IMPOSTOR" if id == impostor else famoso, COLOR_AFUERA if id == impostor else COLOR_ACIERTO)
 	var titulo := "¡Ganó el impostor!" if gano_impostor else "¡Ganaron los inocentes!"
 	mesa.cartel_final(titulo, "El impostor era %s · el famoso: %s" % [Red.nombre_de(impostor), famoso], DEMORA_FINAL - 1.2)
+	get_tree().call_group("bodegon", "set_animo", "gana", 5.0)
 	Sonidos.tocar("fin")
