@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.25"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.26"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MORBO-"
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -40,6 +40,7 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	HMultiplayer.joined.connect(_on_connected_to_server)
 	HMultiplayer.ended.connect(_on_eos_terminado)
+	add_child(preload("res://scripts/bots.gd").new())
 
 
 # --- API pública -----------------------------------------------------------
@@ -316,7 +317,7 @@ func _voz(bytes: PackedByteArray) -> void:
 
 ## Susurro: la voz va a un solo jugador (el de al lado).
 func enviar_susurro(a: int, bytes: PackedByteArray) -> void:
-	if en_partida() and jugadores.has(a) and a != mi_id():
+	if en_partida() and jugadores.has(a) and a != mi_id() and not es_bot(a):
 		_susurro.rpc_id(a, bytes)
 
 
@@ -337,6 +338,79 @@ func _estado_susurro(a: int) -> void:
 	if id == 0:
 		id = mi_id()
 	Micro.set_susurro(id, a)
+
+
+# --- Bots (para probar solo) ---------------------------------------------------
+## Jugadores de mentira que maneja el host: ocupan una silla y juegan lo básico.
+## Sus ids están muy arriba de los de ENet, así nunca chocan con alguien de verdad.
+const BOT_BASE := 2000000000
+
+
+## Solo para pelu, que prueba desde el editor de Godot: en el juego exportado (el .exe
+## de los amigos) no existen, ni con un atajo.
+func bots_permitidos() -> bool:
+	return OS.has_feature("editor")
+
+
+func es_bot(id: int) -> bool:
+	return id >= BOT_BASE
+
+
+func bots() -> Array:
+	var r: Array = []
+	for id in jugadores:
+		if es_bot(id):
+			r.append(id)
+	return r
+
+
+## Solo host, en el lobby: sienta un bot en la próxima silla libre.
+func agregar_bot() -> void:
+	if not bots_permitidos() or not soy_host() or not Juego.en_lobby:
+		return
+	var asiento := _asiento_libre()
+	if asiento < 0:
+		return
+	var n := 1
+	while jugadores.has(BOT_BASE + n):
+		n += 1
+	var usados: Array = []
+	for d in jugadores.values():
+		usados.append(d["personaje"])
+	var libres: Array = Catalogo.ORDEN.filter(func(c): return not usados.has(c))
+	var pj: String = libres.pick_random() if not libres.is_empty() else Catalogo.por_defecto(asiento)
+	var id := BOT_BASE + n
+	jugadores[id] = {"nombre": "Bot %d" % n, "asiento": asiento, "personaje": pj, "bot": true}
+	_sync_jugadores.rpc(jugadores)
+	jugadores_cambiaron.emit()
+
+
+## Solo host, en el lobby: saca el último bot que entró.
+func sacar_bot() -> void:
+	if not soy_host() or not Juego.en_lobby:
+		return
+	var lista := bots()
+	if lista.is_empty():
+		return
+	lista.sort()
+	var id: int = lista[-1]
+	jugadores.erase(id)
+	Juego.jugador_salio(id)
+	_sync_jugadores.rpc(jugadores)
+	jugadores_cambiaron.emit()
+
+
+## Solo host: hacia dónde mira un bot (a todos, como el estado de un jugador de verdad).
+func enviar_estado_bot(id: int, yaw: float, pitch: float) -> void:
+	if soy_host():
+		_estado_bot.rpc(id, yaw, pitch)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _estado_bot(id: int, yaw: float, pitch: float) -> void:
+	var mesa = Juego.mesa
+	if mesa != null:
+		mesa.recibir_estado(id, yaw, pitch, 0.0)
 
 
 func nombre_de(id: int) -> String:

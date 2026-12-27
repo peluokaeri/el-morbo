@@ -138,6 +138,11 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.26
+
+- Bots para probar solo (solo corriendo desde el editor de Godot; en el juego exportado no existen). En el lobby, el host tiene "+ Bot" y "− Bot": cada bot se sienta en una silla libre con un personaje al azar, mira al que tiene el turno y juega lo básico (pasa turno o adivina en el del número y en ¿Quién soy?, dice su palabra y vota en el Impostor, dispara en la ruleta). No hablan ni usan ítems.
+- Bartender: el delantal ya no se va para adelante en las piernas (modelo corregido).
+
 ## Alfa 0.1.25
 
 - Ñaca ñaca en primera persona: antes veías el dorso de la mano izquierda y el agujerito quedaba escondido atrás, con el índice y el pulgar como doblados para adentro. Ahora, solo en tu vista, esa mano va inclinada hacia la otra y se ve el aro con el índice entrando. Los demás lo siguen viendo igual que antes.

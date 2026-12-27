@@ -25,6 +25,7 @@ var _lbl_detalle: Label
 var _spin_max: SpinBox
 var _caja_cats: Control = null    ## impostor: categorías de famosos que el host prende o apaga
 var _btn_empezar: Button
+var _caja_bots: Control   ## solo desde el editor: sumar y sacar bots para probar solo
 var _lbl_espera: Label
 var _lbl_info: Label
 
@@ -168,6 +169,8 @@ func _actualizar_cartel(id: int) -> void:
 	var extra := ""
 	if id == 1:
 		extra = "  (host)"
+	elif Red.es_bot(id):
+		extra = "  (bot)"
 	nom.text = "✔ " + Red.nombre_de(id) + extra
 
 
@@ -260,6 +263,8 @@ func _actualizar_host() -> void:
 		_caja_cats.visible = Red.soy_host() and eleccion in ["impostor", "noche"]
 	_spin_max.set_value_no_signal(maximo)
 	_btn_empezar.visible = Red.soy_host()
+	if _caja_bots:
+		_caja_bots.visible = Red.soy_host()
 	var minimo := 2 if eleccion == "noche" else int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
 	_btn_empezar.disabled = Red.jugadores.size() < minimo
 	_lbl_espera.visible = not Red.soy_host()
@@ -468,6 +473,21 @@ func _armar_ui() -> void:
 	_caja_cats = panel_cats
 	panel_cats.visible = false
 	abajo.add_child(panel_cats)
+	if Red.bots_permitidos():
+		var fila_bots := HBoxContainer.new()
+		fila_bots.alignment = BoxContainer.ALIGNMENT_CENTER
+		fila_bots.add_theme_constant_override("separation", 8)
+		var mas := Button.new()
+		mas.text = "+ Bot"
+		mas.tooltip_text = "Solo en el editor: suma un jugador de mentira para probar solo"
+		mas.pressed.connect(func(): Red.agregar_bot(); Sonidos.tocar("click"))
+		fila_bots.add_child(mas)
+		var menos := Button.new()
+		menos.text = "− Bot"
+		menos.pressed.connect(func(): Red.sacar_bot(); Sonidos.tocar("click"))
+		fila_bots.add_child(menos)
+		_caja_bots = fila_bots
+		abajo.add_child(fila_bots)
 	_btn_empezar = Button.new()
 	_btn_empezar.text = "EMPEZAR  ▶"
 	_btn_empezar.add_theme_font_override("font", Tema.fuente_titulo())
