@@ -387,7 +387,9 @@ func _resultado(id: int, valor: int, ok: bool, quedan: int) -> void:
 ## Perdió: todos ven quién era (mientras se le infla la cabeza).
 @rpc("authority", "call_local", "reliable")
 func _quien_era(id: int, numero: int) -> void:
-	mesa.cartel_final("%s tenía el %d" % [("Vos" if id == yo() else Red.nombre_de(id)), numero], "¡Afuera!", 3.4)
+	# Solo el que perdió ve el cartel: los demás ya sabían lo que tenía en la frente.
+	if id == yo():
+		mesa.cartel_final("%s tenía el %d" % ["Vos", numero], "¡Afuera!", 3.4)
 	var p = mesa.personaje_de(id)
 	if p and id != yo():
 		p.set_cartel(str(numero), COLOR_AFUERA)

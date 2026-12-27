@@ -138,6 +138,12 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.28
+
+- Cuando te morís, las manos quedan flojas sobre el mantel, con la palma para abajo y los dedos apenas doblados (antes quedaban en garra y con las muñecas hundidas en la mesa).
+- El cartel de "tenías el número…" o "eras…" le aparece solo al que perdió; los demás ya lo sabían.
+- La hoja que agarrás para adivinar parece una hoja de cuaderno de verdad: renglones, margen, el borde arrancado con los agujeritos del espiral y un poco curvada, iluminada por el bar. Las teclas ([Enter] confirmar, [Esc] soltar) van afuera, arriba de la hoja, y solo las ve el que la tiene.
+
 ## Alfa 0.1.27
 
 - El bar más vivo, sin sumar gente (`scripts/bar_vivo.gd`). Luz más fría afuera de la mesa y cálida arriba del mantel, piso con baldosas flojas y agua cerca de la puerta, tele y heladera dadas vuelta (antes miraban a la pared), azulejos atrás de las botellas, cartel fileteado, fotos viejas de los personajes, billetes, almanaque y guirnalda de lamparitas.

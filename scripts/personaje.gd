@@ -393,7 +393,8 @@ func puede_agarrar() -> bool:
 func agarrar_papel() -> void:
 	var a := _hoja.get_node_or_null("Ayuda")
 	if a:
-		a.text = "Enter: confirmar   ·   Esc: soltar"
+		a.text = "[Enter] confirmar      [Esc] soltar"
+		a.visible = es_local
 	_estado_papel = "agarrando"
 	_t_papel = 0.0
 	_lbl_hoja_frente.text = "_"
@@ -423,7 +424,7 @@ func mostrar_resultado_texto(texto: String, acerto: bool) -> void:
 
 
 ## El impostor: agarra la hoja y la lee. El texto solo lo pone la PC del dueño (los demás ven la hoja en blanco).
-func ver_papel(texto: String, ayuda: String = "E / Esc: dejarla") -> void:
+func ver_papel(texto: String, ayuda: String = "[E] / [Esc] dejarla") -> void:
 	agarrar_papel()
 	_ajustar(_lbl_hoja_frente, texto, 120, 210, 120)
 	_lbl_hoja_dorso.text = ""
@@ -502,8 +503,8 @@ func _inflar(delta: float) -> void:
 		if t >= 1.0:
 			caida = 1.0 + sin(minf(_t_muerto - 0.55, 0.3) / 0.3 * PI) * 0.06
 		_mod.desplome = caida
-		_mano_r = _mano_r.lerp(Vector3(0.26, MESA_Y, _z_mano - 0.14), 0.1)
-		_mano_l = _mano_l.lerp(Vector3(-0.26, MESA_Y, _z_mano - 0.14), 0.1)
+		_mano_r = _mano_r.lerp(Vector3(0.3, MESA_Y + 0.01, _z_mano - 0.16), 0.1)
+		_mano_l = _mano_l.lerp(Vector3(-0.3, MESA_Y + 0.01, _z_mano - 0.16), 0.1)
 		return
 	if _inflando < 0.0 or _mod == null:
 		return
@@ -795,6 +796,10 @@ func _aplicar_gesto(delta: float) -> void:
 			for mt in _mats_1p:
 				mt.distance_fade_min_distance = corte
 				mt.distance_fade_max_distance = corte + 0.06
+	if explotado:
+		_manos_muerto(delta)
+		_gesto = ""
+		return
 	if _gesto == "" or explotado or _estado_papel != "":
 		_mod.giro_torso = move_toward(_mod.giro_torso, 0.0, delta * 4.0)
 		_mod.peso_orient_r = move_toward(_mod.peso_orient_r, 0.0, delta * 5.0)
@@ -936,6 +941,37 @@ func _aplicar_gesto(delta: float) -> void:
 				_mod.abre_l = [0.0, 0.0, 0.0, 0.0, 0.0]
 	if _t_gesto >= GESTO_SEG:
 		_gesto = ""
+
+
+## Muerto: las manos quedan tiradas sobre el mantel, flojas, con la palma para abajo y los dedos
+## apenas doblados y algo abiertos (antes quedaban en garra, con las muñecas hundidas en la mesa).
+const DEDOS_MUERTO := [Vector3(0.22, 0.28, 0.14), Vector3(0.26, 0.3, 0.16), Vector3(0.3, 0.32, 0.18), Vector3(0.34, 0.34, 0.2), Vector3(0.12, 0.18, 0.1)]
+const ABRE_MUERTO := [0.08, 0.0, 0.06, 0.14, 0.35]
+
+
+func _manos_muerto(delta: float) -> void:
+	_mod.giro_torso = move_toward(_mod.giro_torso, 0.0, delta * 4.0)
+	var w := clampf(_t_muerto / 0.5, 0.0, 1.0)
+	for lado in ["r", "l"]:
+		var signo := 1.0 if lado == "r" else -1.0
+		# Los dedos para adelante y un poco hacia afuera, pegados al mantel; la palma mira a la mesa.
+		var y_dir := Vector3(0.38 * signo, -0.08, -1.0).normalized()
+		var z_palma := Vector3.DOWN
+		z_palma = (z_palma - y_dir * z_palma.dot(y_dir)).normalized()
+		var orient := Basis(y_dir.cross(z_palma), y_dir, z_palma)
+		var dr: Array = _mod.dedos_r if lado == "r" else _mod.dedos_l
+		var ar: Array = _mod.abre_r if lado == "r" else _mod.abre_l
+		for i in 5:
+			dr[i] = _a_v3(dr[i]).lerp(DEDOS_MUERTO[i], w)
+			ar[i] = lerpf(float(ar[i]), ABRE_MUERTO[i], w)
+		if lado == "r":
+			_mod.orient_r = orient
+			_mod.peso_orient_r = w
+			_mod.dedos_abs_r = w
+		else:
+			_mod.orient_l = orient
+			_mod.peso_orient_l = w
+			_mod.dedos_abs_l = w
 
 
 ## Mide (con la pose ya modificada) las puntas del índice y el pulgar de las dos manos, para los gestos
@@ -1665,7 +1701,7 @@ func _codo_mesa(lado: float) -> Vector3:
 func _papel_en_mano(delta: float) -> void:
 	var oy := _ojos_local.y
 	var pad := _anotador.position + Vector3(0, 0.03, 0.02)
-	var leer := Vector3(0.18, oy - 0.38, -0.5)
+	var leer := Vector3(0.18, oy - 0.32, -0.5)
 	var mostrar := Vector3(0.16, oy - 0.3, -0.5)
 	var k := 1.0 - exp(-delta * 9.0)
 	_t_papel += delta
@@ -1873,20 +1909,20 @@ func _armar_fijo() -> void:
 	# La hoja que se agarra para adivinar
 	_hoja = Node3D.new()
 	add_child(_hoja)
-	var q := QuadMesh.new()
-	q.size = HOJA
-	var hoja_mat := Geo.mat(Color(0.95, 0.93, 0.87), 0.9)
-	hoja_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	hoja_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED  # que se lea siempre, sin sombras
-	Geo.malla(_hoja, q, hoja_mat, Vector3.ZERO)
+	Geo.malla(_hoja, _malla_hoja(), _material_hoja(), Vector3.ZERO)
 	_lbl_hoja_frente = _label(120, 0.001, false)
 	_lbl_hoja_frente.shaded = false
 	_lbl_hoja_frente.position = Vector3(0, 0.005, 0.002)        # mira al que la sostiene (+Z)
 	_hoja.add_child(_lbl_hoja_frente)
-	var ayuda := _label(18, 0.001, false)
-	ayuda.text = "Enter: confirmar   ·   Esc: soltar"
-	ayuda.modulate = Color(0.3, 0.3, 0.3)
-	ayuda.position = Vector3(0, 0.07, 0.002)   # arriba: abajo a la derecha va la mano
+	# Las teclas van afuera de la hoja, arriba, como el "[E] Adivinar" del anotador. Solo las ve el que la tiene.
+	var ayuda := Label3D.new()
+	ayuda.text = "[Enter] confirmar      [Esc] soltar"
+	ayuda.font_size = 24
+	ayuda.pixel_size = 0.0007
+	ayuda.outline_size = 8
+	ayuda.no_depth_test = true
+	ayuda.modulate = Color(1, 0.92, 0.7)
+	ayuda.position = Vector3(0, HOJA.y / 2.0 + 0.016, 0.004)
 	ayuda.name = "Ayuda"
 	_hoja.add_child(ayuda)
 	_lbl_hoja_dorso = _label(120, 0.001, false)
@@ -1922,6 +1958,69 @@ func _armar_fijo() -> void:
 	_confeti = _crear_confeti()
 	_confeti.position = Vector3(0, 1.6, 0)
 	add_child(_confeti)
+
+
+## La hoja arrancada del anotador: un poco curvada (no es una placa plana), con renglones, margen y los
+## agujeritos del espiral arriba. Se ilumina con la luz del bar, con un brillo mínimo para que se lea.
+func _malla_hoja() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var nx := 12
+	var ny := 6
+	for j in ny:
+		for i in nx:
+			for q in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+				var u := float(i + q[0]) / nx
+				var v := float(j + q[1]) / ny
+				var x := (u - 0.5) * HOJA.x
+				var y := (v - 0.5) * HOJA.y
+				var z := -0.25 * x * x - 0.006 * (v - 0.5) * (v - 0.5)   # se comba un poquito
+				st.set_normal(Vector3(0.5 * x, 0.0, 1.0).normalized())
+				st.set_uv(Vector2(u, 1.0 - v))
+				st.add_vertex(Vector3(x, y, z))
+	return st.commit()
+
+
+static var _tex_hoja: ImageTexture = null
+
+
+func _material_hoja() -> StandardMaterial3D:
+	if _tex_hoja == null:
+		var w := 512
+		var h := 362
+		var img := Image.create(w, h, false, Image.FORMAT_RGB8)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		for y in h:
+			for x in w:
+				var n := rng.randf_range(-0.018, 0.018)
+				var c := Color(0.86 + n, 0.83 + n, 0.74 + n)
+				if y > 40 and (y - 40) % 26 < 4:
+					c = c.lerp(Color(0.35, 0.5, 0.8), 0.75)      # renglones
+				if x >= 56 and x <= 60:
+					c = c.lerp(Color(0.85, 0.3, 0.3), 0.7)       # margen
+				img.set_pixel(x, y, c)
+		# Agujeritos del espiral y el borde arrancado de arriba
+		for k in 17:
+			var cx := 22 + k * 28
+			for y in range(6, 20):
+				for x in range(cx - 7, cx + 8):
+					if Vector2(x - cx, y - 13).length() < 6.0:
+						img.set_pixel(x, y, Color(0.35, 0.3, 0.26))
+		for x in w:
+			var corte := int(2 + 2.5 * (1.0 + sin(x * 0.9) * cos(x * 0.37)))
+			for y in corte:
+				img.set_pixel(x, y, Color(0.8, 0.77, 0.7))
+		img.generate_mipmaps()
+		_tex_hoja = ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _tex_hoja
+	m.roughness = 0.95
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission_texture = _tex_hoja
+	m.emission_energy_multiplier = 0.08
+	return m
 
 
 func _label(tam: int, pixel: float, doble: bool) -> Label3D:
