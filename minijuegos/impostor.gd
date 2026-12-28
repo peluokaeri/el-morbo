@@ -31,6 +31,7 @@ static var _ultimo_inicio := 0     ## quién arrancó la ronda anterior (para qu
 var fase := ""                     ## "leer", "palabras", "votar", "fin"
 var vivos: Array = []
 var votos: Dictionary = {}         ## votante -> votado
+var _listos: Dictionary = {}       ## debate: los que apretaron Enter para votar ya
 var _mi_texto := ""                ## lo que dice mi hoja (solo en mi PC)
 var _impostor := 0                 ## solo host
 var _famoso := ""                  ## solo host
@@ -116,6 +117,7 @@ func _set_fase(nueva: String, segundos: float, vivos_: Array, turno: int) -> voi
 			else:
 				Sonidos.tocar("turno", -8.0)
 		"debate":
+			_listos = {}
 			mesa.ocultar_rol()
 			Sonidos.tocar("mi_turno")
 		"votar":
@@ -174,7 +176,10 @@ func _actualizar_aviso() -> void:
 			else:
 				mesa.set_turno_grande("Turno de %s · %s" % [Red.nombre_de(id), reloj], "Escuchá su palabra · Q: ver lo tuyo" if vivo else "")
 		"debate":
-			mesa.set_turno_grande("DEBATE · %s" % reloj, "Hablen: ¿quién es el impostor? Después se vota." + ("  ·  Q: ver lo tuyo" if vivo else ""), seg <= 10)
+			var pide := ""
+			if vivo:
+				pide = "  ·  Ya pediste votar (%d/%d)" % [_listos.size(), vivos.size() / 2 + 1] if _listos.has(yo()) else "  ·  Enter: votar ya"
+			mesa.set_turno_grande("DEBATE · %s" % reloj, "Hablen: ¿quién es el impostor?" + pide + ("  ·  Q: ver lo tuyo" if vivo else ""), seg <= 10)
 		"votar":
 			var sub := ""
 			if not vivo:
@@ -356,6 +361,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif (k == KEY_ENTER or k == KEY_KP_ENTER) and es_mi_turno():
 				_srv_listo.rpc_id(1)
 				get_viewport().set_input_as_handled()
+		"debate":
+			# Enter = "ya está, votemos". Cuando la mayoría lo pide, se corta el debate (pelu, 2026-12-28).
+			if (k == KEY_ENTER or k == KEY_KP_ENTER) and vivos.has(yo()) and not _listos.has(yo()):
+				_srv_a_votar.rpc_id(1)
+				get_viewport().set_input_as_handled()
 		"votar":
 			if k == KEY_E and _mirando_a != 0:
 				_srv_votar.rpc_id(1, _mirando_a)
@@ -391,8 +401,41 @@ func _srv_votar(a: int) -> void:
 	if not vivos.has(id) or not vivos.has(a) or a == id or votos.get(id, 0) == a:
 		return
 	_voto.rpc(id, a)
-	if votos.size() >= vivos.size():
+	# Termina cuando votaron todos o cuando alguien ya tiene la mayoría (si son 3 y 2 votan al
+	# mismo, no hace falta esperar el minuto).
+	if votos.size() >= vivos.size() or _hay_mayoria():
 		_contar_votos()
+
+
+## Host: alguien tiene más de la mitad de los votos posibles.
+func _hay_mayoria() -> bool:
+	var cuenta := {}
+	for v in votos.values():
+		cuenta[v] = cuenta.get(v, 0) + 1
+	for c in cuenta.values():
+		if c * 2 > vivos.size():
+			return true
+	return false
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _srv_a_votar() -> void:
+	if not multiplayer.is_server() or fase != "debate":
+		return
+	var id := quien_llama()
+	if not vivos.has(id):
+		return
+	_listos_votar.rpc(id)
+	if _listos.size() * 2 > vivos.size():
+		_set_fase.rpc("votar", TIEMPO_VOTO, vivos, 0)
+
+
+@rpc("authority", "call_local", "reliable")
+func _listos_votar(id: int) -> void:
+	_listos[id] = true
+	if id != yo():
+		mesa.aviso_temporal("%s quiere votar ya (%d/%d)" % [Red.nombre_de(id), _listos.size(), vivos.size() / 2 + 1])
+	_actualizar_aviso()
 
 
 # --- Host -> todos ---------------------------------------------------------------

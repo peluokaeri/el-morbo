@@ -1,15 +1,14 @@
 extends Node
 ## Eventos random durante la partida, con jackpot en pantalla.
 ##
-## El host sortea cuándo y cuál (cada ENTRE_MIN..ENTRE_MAX segundos, como mucho MAX_POR_PARTIDA
-## por partida, nunca durante una explosión ni una votación) y avisa a todos a la vez.
+## El host sortea cuándo y cuál (cada ENTRE_MIN..ENTRE_MAX segundos, sin límite por partida,
+## nunca durante una explosión ni una votación) y avisa a todos a la vez.
 ## En cada PC: cae la palanca, giran los rodillos, salen tres iguales, cartel con el nombre
 ## y arranca el efecto por DURACION segundos.
 ## Para cambiar tiempos o duraciones: tocá las constantes de acá abajo.
 
-const ENTRE_MIN := 180.0            ## 3 minutos
-const ENTRE_MAX := 300.0            ## 5 minutos
-const MAX_POR_PARTIDA := 3
+const ENTRE_MIN := 75.0             ## más seguido y sin tope por partida (pelu, 2026-12-28)
+const ENTRE_MAX := 150.0
 const JACKPOT_SEG := 3.0            ## palanca + rodillos
 const CARTEL_SEG := 2.2             ## cartel con el nombre antes de que arranque
 
@@ -17,7 +16,6 @@ const EVENTOS := {
 	"ardillas": {"nombre": "Alvin y las ardillas", "icono": "🐿", "sub": "Todos con voz de ardilla", "dur": 30.0, "color": Color(0.95, 0.6, 0.2)},
 	"atados": {"nombre": "Tres atados por día", "icono": "🚬", "sub": "Todos con voz de fumador", "dur": 30.0, "color": Color(0.6, 0.6, 0.65)},
 	"luz": {"nombre": "La luz se hizo pichí", "icono": "💡", "sub": "Se cortó la luz… a ver quién lee los papeles", "dur": 25.0, "color": Color(1.0, 0.9, 0.3)},
-	"telefono": {"nombre": "Teléfono descompuesto", "icono": "📞", "sub": "Cada voz sale de otra boca", "dur": 30.0, "color": Color(0.4, 0.75, 1.0)},
 	"tinto": {"nombre": "Se le fue la mano con el tinto", "icono": "🍷", "sub": "%s está en pedo", "dur": 40.0, "color": Color(0.85, 0.15, 0.3)},
 	# Sorpresas: no pasan por el jackpot, caen de golpe.
 	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable más de %d segundos va en cana", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
@@ -98,8 +96,6 @@ func _process(delta: float) -> void:
 		_medir_charla(delta)
 	if mesa == null or mesa.en_lobby() or mesa.minijuego == null:
 		return
-	if _cuantos >= MAX_POR_PARTIDA:
-		return
 	if _prox < 0.0:
 		_prox = randf_range(ENTRE_MIN, ENTRE_MAX)
 	_prox -= delta
@@ -145,20 +141,6 @@ func _lanzar(clave: String = "") -> void:
 			vivos.append(id)
 	if clave == "tinto":
 		objetivo = vivos[randi() % vivos.size()]
-	elif clave == "telefono":
-		# Permutación sin que nadie se quede con su propia voz.
-		var ids: Array = mesa.personajes.keys()
-		var otros := ids.duplicate()
-		for _intento in 20:
-			otros.shuffle()
-			var ok := true
-			for i in ids.size():
-				if ids[i] == otros[i]:
-					ok = false
-			if ok:
-				break
-		for i in ids.size():
-			mapa[ids[i]] = otros[i]
 	var semilla := randi()
 	_evento.rpc(clave, objetivo, mapa, semilla)
 
@@ -209,8 +191,6 @@ func _aplicar(clave: String, objetivo: int, mapa: Dictionary, si: bool) -> void:
 				p.tono_extra = tono
 		"luz":
 			_luz(si)
-		"telefono":
-			Micro.redireccion = mapa.duplicate() if si else {}
 		"tinto":
 			var p = mesa.personaje_de(objetivo)
 			if p and si:
@@ -378,7 +358,7 @@ func _cae_preso(id: int) -> void:
 	Sonidos.tocar("sirena_corta", -4.0)
 	if mesa:
 		if id == Red.mi_id():
-			mesa.aviso_temporal("🚔 Hablaste de más: vas en cana (perdés tu próximo turno)")
+			mesa.aviso_temporal("🚔 Hablaste de más: vas en cana (perdés tu próximo turno, y si ganás no hay premio ni puntos)")
 		else:
 			mesa.aviso_temporal("🚔 %s habló de más: va en cana" % Red.nombre_de(id))
 

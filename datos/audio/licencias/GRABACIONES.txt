@@ -1,0 +1,8 @@
+Grabaciones reales usadas en el juego (todas CC0 / dominio público, no hace falta dar crédito):
+
+- lluvia.ogg: armado con "loop_rain.ogg" (pack "40 CC0 water/splash/slime SFX") y "rain.ogg"
+  (pack "30 CC0 SFX loops"), de la colección CC0 de lavenderdotpet
+  (https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds), copiada en
+  https://github.com/Robj1925/free-sfx-library. Mezclados y hechos loop de 21 s.
+- clic_seco.ogg (disparo de fogueo / tambor vacío): "Spring Loaded Blade 1.wav" del pack
+  "Smol Mechanisms (May 2021)" de Ben Burnes (CC0), misma colección. Recortado a 0,3 s.

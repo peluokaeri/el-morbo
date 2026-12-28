@@ -26,6 +26,7 @@ var _tomando: Dictionary = {}       ## id -> true mientras toma
 var _sorbos: Dictionary = {}        ## id -> sorbos que le quedan
 var _balas: Dictionary = {}         ## id -> maníes que le quedan
 var _prox_mani: Dictionary = {}     ## id -> tiempo (s) desde el que puede tirar
+var _sin_premio: Dictionary = {}    ## todos: id -> true si la policía le sacó el premio
 var _gen := 0                       ## cambia al limpiar: invalida timers viejos
 
 # --- Local ---
@@ -73,6 +74,9 @@ func _bartender() -> Node:
 func gano(id: int) -> void:
 	if not multiplayer.is_server() or _servidos.has(id):
 		return
+	var mj = mesa.minijuego if mesa else null
+	if mj and mj.multados.has(id):
+		return   # fue en cana: se queda sin premio
 	_servidos[id] = true
 	# Los ganadores nuevos van antes que las recargas.
 	var i := 0
@@ -107,7 +111,7 @@ func _servir(id: int, tipo: String) -> void:
 		if gen != _gen:
 			return
 		var q = mesa.personaje_de(id)
-		if q == null or q.explotado:
+		if q == null or q.explotado or _sin_premio.has(id):
 			return
 		q.poner_cerveza(SORBOS)
 		if tipo == "premio":
@@ -173,6 +177,31 @@ func _srv_tomar() -> void:
 		_en_pedo.rpc(id, PEDO_CERVEZA_SEG)
 		# Ya no te trae otra sola: el bartender lleva algo únicamente cuando ganás el minijuego
 		# que se está jugando (pelu, 2026-12-28).
+
+
+## Host: la policía se lleva la cerveza y los maníes del que cae en cana (y no le traen más).
+func confiscar(id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	_servidos[id] = true
+	_sorbos.erase(id)
+	_balas.erase(id)
+	for i in range(_cola.size() - 1, -1, -1):
+		if _cola[i].id == id:
+			_cola.remove_at(i)
+	_confiscado.rpc(id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _confiscado(id: int) -> void:
+	_sin_premio[id] = true
+	var p = mesa.personaje_de(id)
+	if p:
+		p.sacar_premio()
+	if id == Red.mi_id():
+		_mis_manies = 0
+		_mi_recarga = 0.0
+		_aviso_local()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -361,6 +390,7 @@ func limpiar() -> void:
 	_cola.clear()
 	_ocupado = false
 	_servidos.clear()
+	_sin_premio.clear()
 	_tomando.clear()
 	_sorbos.clear()
 	_balas.clear()

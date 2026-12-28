@@ -33,6 +33,7 @@ var _rol_tw: Tween
 var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
 var boton: Node3D = null         ## botón rojo de turno (sobre la mesa)
 var premios: Node = null         ## cerveza y maníes del ganador (scripts/premios.gd)
+var chat: Node = null            ## chat de texto (scripts/chat.gd), Y para escribir
 var eventos: Node = null         ## eventos random con jackpot (scripts/eventos.gd)
 var _sacudon := 0.0              ## sacudón de cámara (te pegó un maní)
 var _turno_panel: PanelContainer ## "TE TOCA 0:45" arriba al medio
@@ -74,6 +75,9 @@ func _ready() -> void:
 	eventos.name = "Eventos"
 	eventos.mesa = self
 	add_child(eventos)
+	chat = preload("res://scripts/chat.gd").new()
+	chat.name = "Chat"
+	add_child(chat)
 	_camara = Camera3D.new()
 	_camara.fov = FOV_NORMAL
 	_camara.near = 0.03
@@ -713,6 +717,21 @@ func recibir_estado(id: int, yaw: float, pitch: float, boca: float) -> void:
 		pb.set_boca(boca)
 
 
+## Mirar con el mouse va acá y no en _unhandled_input: con el mouse capturado, cualquier cartel que
+## quedara en el medio de la pantalla (el jackpot de los eventos, por ejemplo) se comía el movimiento
+## y la cámara se trababa (partida 2026-12-28).
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventMouseMotion) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if en_lobby() or espectador or _ruleta.visible:
+		return
+	var sens := SENSIBILIDAD * _camara.fov / FOV_NORMAL   # con zoom el mouse va más lento
+	_yaw = clampf(_yaw - event.relative.x * sens, deg_to_rad(-120), deg_to_rad(120))
+	_pitch = clampf(_pitch - event.relative.y * sens, deg_to_rad(-55), deg_to_rad(75))
+	_aplicar_camara()
+	get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if en_lobby():
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
@@ -756,10 +775,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_ruleta.mover(event.relative)
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := SENSIBILIDAD * _camara.fov / FOV_NORMAL   # con zoom el mouse va más lento
-		_yaw = clampf(_yaw - event.relative.x * sens, deg_to_rad(-120), deg_to_rad(120))
-		_pitch = clampf(_pitch - event.relative.y * sens, deg_to_rad(-55), deg_to_rad(75))
-		_aplicar_camara()
+		pass   # la cámara se mueve en _input (abajo)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_capturar_mouse(true)

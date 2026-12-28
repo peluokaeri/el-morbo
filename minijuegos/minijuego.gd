@@ -27,6 +27,9 @@ var usa_boton := false
 var _boton_apretado := false   ## ya lo apretaron en este turno (esperando que pase)
 ## Allanamiento policial: los que hablaron de más pierden su próximo turno (host).
 var presos: Dictionary = {}
+## Los que fueron en cana en este minijuego (solo host). Si ganan, no hay premio del bartender y lo que
+## ganaron en este minijuego no suma (así la policía también le pega al que ya adivinó).
+var multados: Dictionary = {}
 
 
 func preparar(datos: Dictionary) -> void:
@@ -94,7 +97,10 @@ func meter_preso(id: int) -> void:
 	if not multiplayer.is_server() or finalizado or not orden.has(id):
 		return
 	presos[id] = true
+	multados[id] = true
 	_marcar_preso.rpc(id, true)
+	if mesa and mesa.premios:
+		mesa.premios.confiscar(id)
 
 
 ## Host: el preso cumplió (perdió su turno o ya no juega).
@@ -211,6 +217,9 @@ func finalizar(puntos: Dictionary, demora: float = 0.0) -> void:
 		return
 	finalizado = true
 	_marcar_finalizado.rpc()
+	for id in multados:
+		if puntos.has(id):
+			puntos[id] = 0
 	if demora > 0.0:
 		await get_tree().create_timer(demora).timeout
 	Juego.minijuego_terminado(puntos)

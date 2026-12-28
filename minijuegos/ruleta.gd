@@ -26,7 +26,7 @@ const ESCALA_REVOLVER := 1.9   ## tiene que coincidir con personaje.gd ESCALA_RE
 
 const DURACION_ANIM := {           ## cuánto espera el host a que termine cada animación
 	"anteojos": 3.2, "sifon": 3.0, "fernet": 2.6, "esposas": 1.8, "facon": 3.0,
-	"llamada": 4.0, "moneda": 2.4, "mano_larga": 1.6, "empanada": 2.8,
+	"llamada": 4.0, "moneda": 2.4, "mano_larga": 1.8, "empanada": 2.8,
 }
 const ANGULO_ITEM := 0.11
 
@@ -38,7 +38,7 @@ const ITEMS := {
 	"facon": {"nombre": "Facón", "icono": "🔪", "ayuda": "El próximo tiro saca dos vidas"},
 	"llamada": {"nombre": "Llamada anónima", "icono": "📞", "ayuda": "Te dicen qué es una bala de más adelante"},
 	"moneda": {"nombre": "Moneda trucha", "icono": "🪙", "ayuda": "Da vuelta la próxima bala"},
-	"mano_larga": {"nombre": "Mano larga", "icono": "✋", "ayuda": "Le robás un ítem al que mirás y lo usás"},
+	"mano_larga": {"nombre": "Mano larga", "icono": "✋", "ayuda": "Elegís un ítem del que mirás y te lo guardás"},
 	"empanada": {"nombre": "Empanada dudosa", "icono": "🥟", "ayuda": "50%: +2 vidas · 50%: perdés una"},
 }
 
@@ -63,6 +63,7 @@ var _esposas_nodos: Dictionary = {} ## id -> esposas puestas (hasta que pierde e
 var _bala_vista := -1               ## anteojos: lo que me mostraron (solo en mi PC)
 var _cortado := false               ## facón: caño cortado hasta el próximo tiro
 var _cano: MeshInstance3D
+var _punta: Node3D                  ## glb del revólver: la punta del caño (con la mira), se esconde al cortarlo
 var _tambor: MeshInstance3D
 var _item_mirado := -1              ## ítem mío que estoy mirando (en mi turno)
 var _pendiente := -1                ## ítem que espera que elijas a quién (esposas, mano larga)
@@ -245,7 +246,9 @@ func _disparar(tirador: int, blanco: int) -> void:
 		_terminar()
 		return
 	var repite := tirador == blanco and not bala
-	if _cargador.is_empty():
+	if _solo_fogueo():
+		if not _cargador.is_empty():
+			_aviso_todos.rpc("Quedaban solo balas de fogueo: se recarga")
 		await _recargar_y_seguir(repite)
 	else:
 		_siguiente_turno(repite)
@@ -361,19 +364,38 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 				_cargador[0] = not _cargador[0]
 			detalle = "La próxima bala se dio vuelta"
 		"mano_larga":
+			# Robar (pelu, 2026-12-28): la cámara del que roba se pone arriba de los ítems del otro,
+			# elige uno y se lo guarda (no se usa en el momento).
 			var vict := mirando if vivos.has(mirando) and mirando != id and not (items[mirando] as Array).is_empty() else 0
 			if vict != 0:
 				var suyos: Array = items[vict]
-				var vi := randi() % suyos.size()
+				_robo_resp = -2
+				if id == yo():
+					_elegir_robo(vict)
+				elif not Red.es_bot(id):
+					_elegir_robo.rpc_id(id, vict)
+				else:
+					_robo_resp = randi() % suyos.size()
+				var espera := 0.0
+				while _robo_resp == -2 and espera < TIEMPO_ROBO and not finalizado:
+					await get_tree().process_frame
+					espera += get_process_delta_time()
+				if finalizado:
+					return
+				_fin_robo.rpc(restante)
+				var vi := _robo_resp if _robo_resp >= 0 and _robo_resp < suyos.size() else randi() % suyos.size()
 				var robado: String = suyos[vi]
 				suyos.remove_at(vi)
 				extra["victima"] = vict
 				extra["vindice"] = vi
-				_item_usado.rpc(id, item, indice, publico, "", vidas, items, extra)
-				await get_tree().create_timer(1.6).timeout
+				publico = "%s le robó %s a %s" % [nombre, ITEMS[robado].nombre, Red.nombre_de(vict)]
+				detalle = "Se lo guarda para cuando quiera"
+				_item_usado.rpc(id, item, indice, publico, detalle, vidas, items, extra)
+				await get_tree().create_timer(DURACION_ANIM["mano_larga"]).timeout
 				if finalizado:
 					return
-				await _usar_item(id, robado, mirando, -1, vict)
+				(items[id] as Array).append(robado)
+				_set_items.rpc(items)
 				return
 			detalle = "...pero no le robó nada a nadie (mirá a alguien con ítems)"
 		"empanada":
@@ -407,9 +429,131 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 		elif not Red.es_bot(id):
 			_secreto.rpc_id(id, secreto, es_bala, bala_s)
 	await get_tree().create_timer(DURACION_ANIM.get(item, 2.0)).timeout
-	if item == "sifon" and _cargador.is_empty() and not finalizado:
+	# Sifón (sacó la última de verdad) o moneda (la dio vuelta): si ya no queda ninguna de verdad,
+	# seguir jugando no tiene sentido (pelu): se recarga.
+	if item in ["sifon", "moneda"] and _solo_fogueo() and not finalizado:
+		if not _cargador.is_empty():
+			_aviso_todos.rpc("Quedaban solo balas de fogueo: se recarga")
 		fase = "cargando"
 		await _recargar_y_seguir(true)
+
+
+# --- Robo con la mano larga ----------------------------------------------------------------
+
+const TIEMPO_ROBO := 15.0           ## para elegir qué robar; si no, uno al azar
+var _robo_resp := -2                ## host: lo que eligió el que roba (-2 = todavía nada)
+var _robo_vict := 0                 ## en la PC del que roba: a quién le está eligiendo
+var _robo_sel := 0
+var _robo_signo := 1
+var _robo_cam: Camera3D
+
+
+## En la PC del que roba: la cámara va arriba de los ítems del otro.
+@rpc("authority", "call_remote", "reliable")
+func _elegir_robo(vict: int) -> void:
+	_robo_vict = vict
+	_robo_sel = 0
+	var lista: Array = _slots.get(vict, [])
+	if lista.is_empty():
+		return
+	var centro := Vector3.ZERO
+	for n in lista:
+		centro += n.get_meta("base", n.global_position)
+	centro /= float(lista.size())
+	var q = mesa.personaje_de(vict)
+	var hacia_el: Vector3 = (q.global_position - centro) if q else Vector3.FORWARD
+	hacia_el.y = 0.0
+	_robo_cam = Camera3D.new()
+	_robo_cam.fov = 50.0
+	mesa.add_child(_robo_cam)
+	# Arriba y un poco del lado de la mesa (de frente a los ítems, el dueño atrás)
+	_robo_cam.global_position = centro - hacia_el.normalized() * 0.42 + Vector3(0, 0.72, 0)
+	_robo_cam.look_at(centro, Vector3.UP)
+	_robo_cam.make_current()
+	# A/D tienen que ir para el lado que se ve en pantalla (la fila del otro está al revés)
+	_robo_signo = 1
+	if lista.size() > 1:
+		var paso: Vector3 = lista[1].get_meta("base", lista[1].global_position) - lista[0].get_meta("base", lista[0].global_position)
+		if paso.dot(_robo_cam.global_basis.x) < 0.0:
+			_robo_signo = -1
+	Sonidos.tocar("mi_turno", -6.0)
+	_aviso_ruleta("✋ Elegí qué robarle a %s: A/D o ←/→, E para agarrarlo" % Red.nombre_de(vict), TIEMPO_ROBO)
+
+
+@rpc("authority", "call_local", "reliable")
+func _fin_robo(reloj: float) -> void:
+	restante = reloj   # mientras elegía, el reloj del host estaba parado
+	if _robo_vict != 0:
+		for n in _slots.get(absi(_robo_vict), []):
+			if is_instance_valid(n) and n.get_node_or_null("Aro"):
+				n.get_node("Aro").visible = false
+	_robo_vict = 0
+	if is_instance_valid(_robo_cam):
+		_robo_cam.queue_free()
+		if mesa.camara():
+			mesa.camara().make_current()
+	_robo_cam = null
+	_aviso_ruleta("", 0.0)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _srv_robo(indice: int) -> void:
+	if multiplayer.is_server() and quien_llama() == jugador_de_turno() and _robo_resp == -2:
+		_robo_resp = indice
+
+
+@rpc("authority", "call_local", "reliable")
+func _set_items(items_: Dictionary) -> void:
+	items = items_
+	_refrescar_slots()
+	_actualizar_hud()
+
+
+func _input_robo(k: int) -> void:
+	var lista: Array = _slots.get(_robo_vict, [])
+	if lista.is_empty():
+		return
+	if k == KEY_A or k == KEY_LEFT:
+		_robo_sel = (_robo_sel - _robo_signo + lista.size()) % lista.size()
+		Sonidos.tocar("tic", -8.0)
+	elif k == KEY_D or k == KEY_RIGHT:
+		_robo_sel = (_robo_sel + _robo_signo + lista.size()) % lista.size()
+		Sonidos.tocar("tic", -8.0)
+	elif k >= KEY_1 and k <= KEY_6 and k - KEY_1 < lista.size():
+		_robo_sel = k - KEY_1
+		Sonidos.tocar("tic", -8.0)
+	elif k == KEY_E or k == KEY_ENTER or k == KEY_KP_ENTER:
+		_srv_robo.rpc_id(1, _robo_sel)
+		_robo_vict = -_robo_vict   # ya eligió: no más teclas (la cámara vuelve con _fin_robo)
+
+
+func _resaltar_robo() -> void:
+	var vict := absi(_robo_vict)
+	var lista: Array = _slots.get(vict, [])
+	for i in lista.size():
+		var n: Node3D = lista[i]
+		if not is_instance_valid(n) or not n.has_meta("base"):
+			continue
+		var si := i == _robo_sel
+		var aro = n.get_node_or_null("Aro")
+		if aro:
+			aro.visible = si
+		n.global_position = n.global_position.lerp(n.get_meta("base") + Vector3(0, 0.06 if si else 0.0, 0), 0.25)
+		if si and _cartel_item:
+			var clave: String = n.get_meta("clave")
+			_cartel_item.visible = true
+			_cartel_item.global_position = n.get_meta("base") + Vector3(0, 0.17, 0)
+			_cartel_item.text = "%s\n%s" % [ITEMS[clave].nombre, ITEMS[clave].ayuda]
+
+
+## Host: en el tambor no queda ninguna de verdad (o está vacío).
+func _solo_fogueo() -> bool:
+	return not _cargador.has(true)
+
+
+@rpc("authority", "call_local", "reliable")
+func _aviso_todos(texto: String) -> void:
+	_aviso_ruleta(texto, 3.0)
 
 
 func _proximo_vivo(id: int) -> int:
@@ -597,6 +741,7 @@ func _item_usado(id: int, item: String, indice: int, publico: String, detalle: S
 	var victima: int = extra.get("victima", 0)
 	var robado_nodo: Node3D = _sacar_slot(victima, int(extra.get("vindice", -1))) if victima != 0 else null
 	items = items_
+	extra["antes"] = (items.get(id, []) as Array).size()
 	_refrescar_slots()
 	_avisito(publico, detalle)
 	_animar_item(id, item, nodo, extra, robado_nodo, vidas_antes)
@@ -682,6 +827,10 @@ func _a_quien_miro() -> int:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	if _robo_vict > 0:
+		_input_robo(event.keycode)
+		get_viewport().set_input_as_handled()
+		return
 	if fase != "turno" or not es_mi_turno() or finalizado:
 		return
 	var k: int = event.keycode
@@ -743,6 +892,8 @@ func _process(delta: float) -> void:
 		_item_mirado = -1
 		_pendiente = -1
 	_actualizar_resalte()
+	if _robo_vict != 0:
+		_resaltar_robo()
 	# La mano izquierda acompaña al ítem que se está usando
 	for id in _en_mano.keys():
 		var n: Node3D = _en_mano[id]
@@ -794,6 +945,25 @@ func _armar_revolver() -> void:
 	var g := Node3D.new()
 	g.scale = Vector3.ONE * ESCALA_REVOLVER
 	_revolver.add_child(g)
+	var modelo := _glb("revolver")
+	if modelo:
+		g.add_child(modelo)
+		_tambor = modelo.find_child("Tambor", true, false) as MeshInstance3D
+		_cano = modelo.find_child("Cano", true, false) as MeshInstance3D
+		_punta = modelo.find_child("CanoPunta", true, false) as Node3D
+	else:
+		_revolver_a_mano(g, metal, madera)
+	_fogonazo = OmniLight3D.new()
+	_fogonazo.light_color = Color(1.0, 0.75, 0.35)
+	_fogonazo.omni_range = 4.0
+	_fogonazo.light_energy = 0.0
+	mesa.add_child(_fogonazo)
+	_revolver.position = Vector3(0, Bodegon.ALTO_MESA + 0.035, 0)
+	_revolver.rotation = Vector3(0, 0, PI / 2)
+
+
+## El revólver hecho con piezas (si falta el glb).
+func _revolver_a_mano(g: Node3D, metal: Material, madera: Material) -> void:
 	Geo.caja(g, Vector3(0.022, 0.032, 0.07), Vector3(0, 0, 0), metal)                      # armazón
 	_tambor = Geo.cilindro(g, 0.02, 0.02, 0.036, Vector3(0, 0.002, -0.005), metal, Vector3(PI / 2, 0, 0), 6)   # tambor
 	_cano = Geo.cilindro(g, 0.0075, 0.0075, 0.11, Vector3(0, 0.01, -0.085), metal, Vector3(PI / 2, 0, 0), 10) # caño
@@ -802,13 +972,6 @@ func _armar_revolver() -> void:
 	var culata := Geo.caja(g, Vector3(0.024, 0.075, 0.032), Vector3(0, -0.045, 0.045), madera)
 	culata.rotation.x = 0.35
 	Geo.toroide(g, 0.012, 0.016, Vector3(0, -0.022, 0.01), metal, Vector3(0, 0, PI / 2))      # guardamonte
-	_fogonazo = OmniLight3D.new()
-	_fogonazo.light_color = Color(1.0, 0.75, 0.35)
-	_fogonazo.omni_range = 4.0
-	_fogonazo.light_energy = 0.0
-	mesa.add_child(_fogonazo)
-	_revolver.position = Vector3(0, Bodegon.ALTO_MESA + 0.035, 0)
-	_revolver.rotation = Vector3(0, 0, PI / 2)
 
 
 func _mover_revolver(delta: float) -> void:
@@ -902,8 +1065,13 @@ func _mostrar_balas(buenas: int, fogueo: int) -> void:
 		var b := Node3D.new()
 		_balas_mesa.add_child(b)
 		b.position = Vector3((float(i) - (n - 1) / 2.0) * 0.09, Bodegon.ALTO_MESA + 0.02, 0.25)
-		Geo.cilindro(b, 0.016, 0.016, 0.05, Vector3(0, 0.025, 0), roja if i < buenas else gris)
-		Geo.cilindro(b, 0.018, 0.018, 0.012, Vector3(0, 0.006, 0), laton if i < buenas else gris_culo)
+		var m := _glb("bala_verdad" if i < buenas else "bala_fogueo")
+		if m:
+			m.scale = Vector3.ONE * 1.33   # las de la carga se muestran un poco más grandes
+			b.add_child(m)
+		else:
+			Geo.cilindro(b, 0.016, 0.016, 0.05, Vector3(0, 0.025, 0), roja if i < buenas else gris)
+			Geo.cilindro(b, 0.018, 0.018, 0.012, Vector3(0, 0.006, 0), laton if i < buenas else gris_culo)
 		b.scale = Vector3.ONE * 0.01
 		var tw: Tween = b.create_tween()
 		tw.tween_interval(i * 0.12)
@@ -946,6 +1114,12 @@ func _actualizar_marcadores() -> void:
 			t += "♥" if i < n else "♡"
 		l.text = t
 	_refrescar_slots()
+	_actualizar_hud()
+
+
+## Para la interfaz: cuántas vidas me quedan (0 si ya no juego).
+func mis_vidas() -> int:
+	return int(vidas.get(yo(), 0)) if vivos.has(yo()) else 0
 
 
 func _armar_hud() -> void:
@@ -1012,7 +1186,12 @@ func _actualizar_hud() -> void:
 	if not vivos.has(yo()):
 		_hud.text = ""
 		return
-	var t := "Tus ítems%s:\n" % (" (1-6 en tu turno)" if not mios.is_empty() else "")
+	# Tus propias vidas (los corazones de arriba de la cabeza no los ves). Ver mis_vidas().
+	var corazones := ""
+	for i in VIDAS:
+		corazones += "♥" if i < mis_vidas() else "♡"
+	var t := "Tus vidas: %s\n\n" % corazones
+	t += "Tus ítems%s:\n" % (" (1-6 en tu turno)" if not mios.is_empty() else "")
 	if mios.is_empty():
 		t += "  (ninguno)"
 	for i in mios.size():
@@ -1166,10 +1345,34 @@ func _actualizar_resalte() -> void:
 
 # --- Modelos de los ítems --------------------------------------------------------------------
 
+## Modelo hecho en Blender (modelos/ruleta/<nombre>.glb). null si no está.
+func _glb(nombre: String) -> Node3D:
+	var ruta := "res://modelos/ruleta/%s.glb" % nombre
+	if not ResourceLoader.exists(ruta):
+		return null
+	var ps = load(ruta)
+	if ps is PackedScene:
+		var m: Node3D = ps.instantiate()
+		m.name = "Modelo"
+		return m
+	return null
+
+
 func _modelo_item(clave: String) -> Node3D:
 	var n := Node3D.new()
 	n.add_to_group("ruleta_tmp")
 	n.set_meta("clave", clave)
+	var modelo := _glb(clave)
+	if modelo:
+		n.add_child(modelo)
+		if clave == "sifon":
+			n.set_meta("agarre", Vector2(0.075, 0.029))
+		elif clave == "fernet":
+			n.set_meta("agarre", Vector2(0.04, 0.028))
+		var aro_g := Geo.toroide(n, 0.06, 0.068, Vector3(0, 0.002, 0), _material_resalte())
+		aro_g.name = "Aro"
+		aro_g.visible = false
+		return n
 	var metal := Geo.mat(Color(0.75, 0.76, 0.8), 0.25, 0.9)
 	var negro := Geo.mat(Color(0.05, 0.05, 0.06), 0.4)
 	match clave:
@@ -1248,6 +1451,10 @@ func _modelo_item(clave: String) -> Node3D:
 
 
 func _modelo_bala(de_verdad, base: Node3D) -> Node3D:
+	var m := _glb("bala_misterio" if not (de_verdad is bool) else ("bala_verdad" if de_verdad else "bala_fogueo"))
+	if m:
+		base.add_child(m)
+		return m
 	var b := Node3D.new()
 	var color := Color(0.15, 0.15, 0.17)
 	var culo := Geo.mat(Color(0.8, 0.62, 0.25), 0.3, 0.9)
@@ -1308,6 +1515,9 @@ func _pop_texto(donde: Vector3, texto: String, color: Color) -> void:
 
 func _set_cortado(si: bool) -> void:
 	_cortado = si
+	if is_instance_valid(_punta):
+		_punta.visible = not si
+		return
 	if not is_instance_valid(_cano):
 		return
 	# caño entero: largo 0.11 centrado en z -0.085 (de -0.14 a -0.03); cortado queda la mitad de atrás
@@ -1368,9 +1578,13 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 			var tw: Tween = nodo.create_tween().set_parallel()
 			var inclina := 0.9 if p.es_local else 1.5
 			tw.tween_method(func(a: float): nodo.global_basis = b * Basis(Vector3.RIGHT, a) * ESCALA_ITEM, 0.0, inclina, 0.6)
-			var liq = nodo.get_node_or_null("Liquido")
+			var liq = nodo.find_child("Liquido", true, false)
 			if liq:
 				tw.tween_property(liq, "scale:y", 0.05, 0.9).set_delay(0.2)
+			for nom in ["Espuma", "Hielo"]:
+				var extra_n = nodo.find_child(nom, true, false)
+				if extra_n:
+					tw.tween_property(extra_n, "scale", Vector3.ONE * 0.01, 0.5).set_delay(0.5)
 			await _esperar(1.0)
 			Sonidos.tocar_en("sorbo", nodo.global_position, -4.0)
 			p.set_expresion("smile", 2.0)
@@ -1381,7 +1595,7 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 		"empanada":
 			await _ir(nodo, frente, 0.4).finished
 			await _ir(nodo, p.posicion_boca(), 0.45).finished
-			var cuerpo = nodo.get_node_or_null("Cuerpo")
+			var cuerpo = nodo.find_child("Cuerpo", true, false)
 			for k in 2:
 				Sonidos.tocar_en("mordisco", nodo.global_position, 0.0)
 				_chispas(nodo.global_position, Color(0.85, 0.6, 0.25), 10, Vector3.DOWN, 0.6)
@@ -1422,7 +1636,13 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 			var gp := Node3D.new()
 			gp.scale = Vector3.ONE * ESCALA_REVOLVER
 			punta.add_child(gp)
-			Geo.cilindro(gp, 0.0075, 0.0075, 0.055, Vector3.ZERO, Geo.mat(Color(0.12, 0.12, 0.13), 0.35, 0.8), Vector3(PI / 2, 0, 0), 10)
+			if is_instance_valid(_punta):
+				var copia: Node3D = _punta.duplicate()
+				copia.visible = true
+				copia.position = Vector3.ZERO
+				gp.add_child(copia)
+			else:
+				Geo.cilindro(gp, 0.0075, 0.0075, 0.055, Vector3.ZERO, Geo.mat(Color(0.12, 0.12, 0.13), 0.35, 0.8), Vector3(PI / 2, 0, 0), 10)
 			_set_cortado(true)
 			_chispas(punta.global_position, Color(1.0, 0.75, 0.25), 30, Vector3.UP, 2.0)
 			Sonidos.tocar_en("clic_seco", punta.global_position, -2.0)
@@ -1527,11 +1747,11 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 		"llamada":
 			await _ir(nodo, frente, 0.3).finished
 			Sonidos.tocar_en("ring", nodo.global_position, -2.0)
-			var tubo: Node3D = nodo.get_node_or_null("Tubo")
+			var tubo: Node3D = nodo.find_child("Tubo", true, false)
 			await _esperar(0.9)
 			if tubo:
 				var g := tubo.global_transform
-				nodo.remove_child(tubo)
+				tubo.get_parent().remove_child(tubo)
 				mesa.add_child(tubo)
 				tubo.global_transform = g
 				_en_mano[id] = tubo
@@ -1581,7 +1801,23 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 			tw.tween_property(nodo, "global_position", vuelta + Vector3(0, 0.03, 0), 0.6).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(robado_nodo, "global_position", vuelta, 0.6).set_trans(Tween.TRANS_SINE)
 			await tw.finished
-			_robado_nodo = robado_nodo
 			_soltar(id, nodo)
+			# Queda guardado en mi fila: cuando llega la lista nueva del host, se reacomoda en su lugar.
+			if is_instance_valid(robado_nodo):
+				var mios: Array = items.get(id, [])
+				if mios.size() > int(extra.get("antes", 0)):
+					robado_nodo.queue_free()   # ya llegó la lista nueva del host y armó su propio modelo
+				else:
+					if not multiplayer.is_server():
+						mios.append(robado_nodo.get_meta("clave"))   # lo mismo que va a mandar el host
+						items[id] = mios
+					robado_nodo.remove_meta("fuera")
+					robado_nodo.global_basis = _basis_de(id).scaled(Vector3.ONE * ESCALA_ITEM)
+					var fila: Array = _slots.get(id, [])
+					fila.append(robado_nodo)
+					_slots[id] = fila
+					if not multiplayer.is_server():
+						_refrescar_slots()
+						_actualizar_hud()
 		_:
 			_soltar(id, nodo)

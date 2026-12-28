@@ -223,9 +223,15 @@ func set_tecla_ptt(tecla: int) -> void:
 func puede_hablar() -> bool:
 	if not activo or not abierto or muerto:
 		return false
-	if push_to_talk and not Input.is_key_pressed(tecla_ptt):
+	if push_to_talk and (not Input.is_key_pressed(tecla_ptt) or _escribiendo_chat()):
 		return false
 	return true
+
+
+## Mientras escribís en el chat, apretar la tecla de push to talk es una letra, no hablar.
+func _escribiendo_chat() -> bool:
+	var m = Juego.mesa
+	return m != null and m.chat != null and m.chat.escribiendo
 
 
 ## Cuánto abre la boca tu personaje: nada si estás muteado o no te escuchan.
@@ -381,7 +387,7 @@ func _eco_empujar(bytes: PackedByteArray) -> void:
 
 
 func _actualizar_susurro() -> void:
-	var quiere := Input.is_key_pressed(tecla_susurro) and Red.en_partida() and not muerto \
+	var quiere := Input.is_key_pressed(tecla_susurro) and Red.en_partida() and not muerto and not _escribiendo_chat() \
 		and DisplayServer.window_is_focused() and not _escribiendo()
 	var mesa = Juego.mesa
 	if quiere and susurro_a == 0 and mesa and mesa.has_method("vecino_mirado"):
