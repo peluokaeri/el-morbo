@@ -20,6 +20,8 @@ var activo := true          ## micrófono encendido (para la boca)
 var push_to_talk := false   ## solo manda voz mientras apretás la tecla
 var tecla_ptt: int = KEY_V
 var muerto := false         ## en el juego: los muertos no hablan (solo escuchan)
+var preso := false          ## en cana (policía): nadie te escucha hasta que pierdas tu turno
+var _ultima_voz: Dictionary = {}   ## id -> segundo en que llegó su último paquete de voz (no susurro)
 var abierto := true         ## los demás te escuchan (M para mutear)
 var nivel := 0.0            ## 0..1, suavizado
 var hablando := false
@@ -221,7 +223,7 @@ func set_tecla_ptt(tecla: int) -> void:
 
 ## ¿Ahora mismo te pueden escuchar? (micrófono prendido, sin mute, vivo y con la tecla si es push to talk)
 func puede_hablar() -> bool:
-	if not activo or not abierto or muerto:
+	if not activo or not abierto or muerto or preso:
 		return false
 	if push_to_talk and (not Input.is_key_pressed(tecla_ptt) or _escribiendo_chat()):
 		return false
@@ -321,7 +323,7 @@ func _process(delta: float) -> void:
 	_actualizar_susurro()
 	# ¿Mando voz?
 	_sosten = SOSTEN_HABLA if nivel > UMBRAL_HABLA else maxf(_sosten - delta, 0.0)
-	var puede := puede_hablar() or (susurro_a != 0 and activo and abierto and not muerto)
+	var puede := puede_hablar() or (susurro_a != 0 and activo and abierto and not muerto and not preso)
 	var mandar := puede and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
 	if mandar != hablando:
 		hablando = mandar
@@ -423,6 +425,21 @@ func recibir_susurro(id: int, bytes: PackedByteArray) -> void:
 	recibir_voz(id, bytes, 0.35)
 
 
+## En cana: te mutea (y te lo avisa el ícono del micrófono).
+func set_preso(si: bool) -> void:
+	if preso != si:
+		preso = si
+		estado_cambio.emit()
+
+
+## ¿Está hablando ahora? Para la policía: cuenta la voz que de verdad sale (paquetes que llegan),
+## no lo que se mueve la boca. Para uno mismo, si está mandando voz a todos.
+func esta_hablando(id: int) -> bool:
+	if id == Red.mi_id():
+		return hablando and susurro_a == 0 and nivel > UMBRAL_HABLA
+	return Time.get_ticks_msec() / 1000.0 - float(_ultima_voz.get(id, -10.0)) < 0.12
+
+
 ## Llega un paquete de voz de otro jugador.
 func recibir_voz(id: int, bytes: PackedByteArray, boca_k: float = 1.0) -> void:
 	var mesa = Juego.mesa
@@ -440,6 +457,8 @@ func recibir_voz(id: int, bytes: PackedByteArray, boca_k: float = 1.0) -> void:
 		suma += v * v
 	var rms := sqrt(suma / maxf(float(bytes.size()), 1.0))
 	var boca := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -40.0, -12.0, 0.0, 1.0), 0.0, 1.0)
+	if boca_k >= 1.0 and boca > 0.08:   # voz de verdad (no el silencio del final de cada frase)
+		_ultima_voz[id] = Time.get_ticks_msec() / 1000.0
 	p.empujar_voz(frames, boca * boca_k)
 
 

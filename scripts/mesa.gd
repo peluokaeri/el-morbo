@@ -117,6 +117,7 @@ func _aplicar_fase() -> void:
 		limpiar_sangre()
 		premios.limpiar()
 		eventos.limpiar()
+		Micro.set_preso(false)
 		for p in personajes.values():
 			p.visible = false
 		if mesa_central:
@@ -409,6 +410,11 @@ func actualizar_susurros() -> void:
 ## Cartelito "PRESO" que titila azul y rojo arriba de la cabeza hasta que pierde el turno.
 var _presos_lbl: Dictionary = {}
 func marcar_preso(id: int, si: bool) -> void:
+	var pj = personajes.get(id)
+	if pj:
+		pj.poner_esposas(si)
+	if id == Red.mi_id():
+		Micro.set_preso(si)
 	if not si:
 		if _presos_lbl.has(id):
 			if is_instance_valid(_presos_lbl[id]):

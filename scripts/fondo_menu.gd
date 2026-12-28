@@ -13,6 +13,11 @@ var _sentados: Array = []
 var _miradas: Array = []   # [yaw, pitch, objetivo_yaw, objetivo_pitch, espera] por personaje
 
 
+## La pantalla de carga (la dibuja el hilo de la interfaz). Solo la primera vez que se abre el juego.
+const PANTALLA_CARGA := "res://scripts/pantalla_carga.gd"
+static var _ya_cargo := false
+
+
 func _ready() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -21,17 +26,48 @@ func _ready() -> void:
 	_vista.own_world_3d = true
 	_vista.msaa_3d = Viewport.MSAA_2X
 	add_child(_vista)
-	_vista.add_child(Bodegon.new())
-	# Recién ahora, con el bar armado: si los modelos se cargan en otro hilo mientras se arma, a veces se cuelga.
-	Catalogo.precargar()
-	var barman := preload("res://scripts/bartender.gd").new()
-	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
-	_vista.add_child(barman)
-	# Unos cuantos personajes al azar, cada uno en su silla
+	Catalogo.esperar_bar = true
+	_armar()
+
+
+## Arma el bar de a poco, un paso por cuadro, y espera a que cada modelo termine de cargarse en
+## otro hilo antes de sentarlo: así la ventana no se tilda al abrir (pelu, 2026-12-28) y la
+## pantalla de carga puede animarse mientras tanto.
+func _armar() -> void:
+	var carga: Node = null
+	if not _ya_cargo and ResourceLoader.exists(PANTALLA_CARGA):
+		carga = (load(PANTALLA_CARGA) as GDScript).new()
+		get_tree().root.add_child.call_deferred(carga)
+	_ya_cargo = true
 	var claves: Array = Catalogo.ORDEN.duplicate()
 	claves.shuffle()
 	var n := mini(CUANTOS, claves.size())
+	var total := 3.0 + n
+	var hecho := 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_vista.add_child(Bodegon.new())
+	hecho += 1.0
+	_progreso(carga, hecho / total)
+	await get_tree().process_frame
+	# Recién ahora, con el bar armado: si los modelos se cargan en otro hilo mientras se arma, a veces se cuelga.
+	Catalogo.esperar_bar = false
+	Catalogo.precargar()
+	await _esperar_modelo("res://personajes/crazy_music.glb", carga, hecho / total)
+	var barman := preload("res://scripts/bartender.gd").new()
+	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
+	_vista.add_child(barman)
+	hecho += 1.0
+	_progreso(carga, hecho / total)
+	_cam = Camera3D.new()
+	_cam.fov = 46
+	_vista.add_child(_cam)
+	_mover_camara()
+	# Unos cuantos personajes al azar, cada uno en su silla
 	for i in n:
+		await _esperar_modelo(Catalogo.datos(claves[i])["escena"], carga, hecho / total)
+		if not is_inside_tree():
+			break
 		var p = PersonajeScript.new()
 		_vista.add_child(p)
 		var ang := -float(i) * TAU / float(n) + 0.4
@@ -40,10 +76,26 @@ func _ready() -> void:
 		p.configurar(0, "", claves[i], false)
 		_sentados.append(p)
 		_miradas.append([0.0, 0.0, 0.0, 0.0, randf_range(0.5, 3.0)])
-	_cam = Camera3D.new()
-	_cam.fov = 46
-	_vista.add_child(_cam)
-	_mover_camara()
+		hecho += 1.0
+		_progreso(carga, hecho / total)
+	# Unos cuadros más para que se compilen los materiales con todo a la vista, tapado por la carga.
+	for k in 8:
+		await get_tree().process_frame
+	_progreso(carga, 1.0)
+	if carga and is_instance_valid(carga) and carga.has_method("terminar"):
+		carga.terminar()
+
+
+func _esperar_modelo(ruta: String, carga: Node, p: float) -> void:
+	var limite := Time.get_ticks_msec() + 15000
+	while not Catalogo.cargado(ruta) and Time.get_ticks_msec() < limite:
+		_progreso(carga, p)
+		await get_tree().process_frame
+
+
+func _progreso(carga: Node, p: float) -> void:
+	if carga and is_instance_valid(carga) and carga.has_method("poner_progreso"):
+		carga.poner_progreso(p)
 
 
 func _process(delta: float) -> void:
@@ -69,6 +121,8 @@ func _process(delta: float) -> void:
 
 ## Vuelta lenta alrededor de la mesa, a la altura de alguien parado, mirando al centro.
 func _mover_camara() -> void:
+	if _cam == null:
+		return
 	var ang := 0.6 + _t * 0.05
 	var pos := Vector3(sin(ang) * 3.5, 1.95, cos(ang) * 3.3)
 	_cam.transform = Transform3D(Basis(), pos).looking_at(Vector3(0, 0.9, 0), Vector3.UP)

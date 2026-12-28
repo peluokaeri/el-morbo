@@ -248,7 +248,7 @@ func _srv_adivinar(texto: String) -> void:
 	var pendientes_antes := _pendientes()
 	var en_limite := _limite_id == id
 	_ultimo_murio = not ok and quedan <= 0
-	_resultado.rpc(id, _nombres[id] if ok else texto.substr(0, MAX_LETRAS), ok, quedan)
+	_resultado.rpc(id, _nombres[id] if ok else "?", ok, quedan)   # lo que escribió mal no viaja ni se muestra
 	if _ultimo_murio:
 		_quien_era.rpc(id, _nombres[id])
 	if ok and pendientes_antes.size() == 2 and not _mano_a_mano:
@@ -357,7 +357,8 @@ func _resultado(id: int, texto: String, ok: bool, quedan: int) -> void:
 	var p = mesa.personaje_de(id)
 	if ok and not acertaron.has(id):
 		acertaron.append(id)
-		if multiplayer.is_server() and mesa.premios:
+		# El premio es solo para el que ganó el minijuego: el primero que acierta (pelu, 2026-12-28).
+		if multiplayer.is_server() and mesa.premios and acertaron.size() == 1:
 			mesa.premios.gano(id)   # el bartender le lleva cerveza y maníes
 	if p:
 		if texto != "":

@@ -126,7 +126,9 @@ const PERSONAJES := {
 	},
 }
 
-const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "drowned", "gustavo", "marselo", "lil_jirafa"]
+## Los que se juegan (pelu, 2026-12-28). Drowned, Marselo y Lil Jirafa quedan definidos abajo pero fuera
+## del juego: no se eligen, no salen en la galería ni en el menú, y quien los tenía guardados pasa a otro.
+const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "gustavo"]
 
 
 ## Modelos pedidos en segundo plano (ruta -> PackedScene, o null mientras carga).
@@ -135,7 +137,12 @@ static var _modelos := {}
 
 
 ## Empieza a cargar en otro hilo todos los modelos (personajes y bartender). Se llama desde el menú.
+static var esperar_bar := false   ## el fondo del menú lo prende mientras arma el bar (precargar espera)
+
+
 static func precargar() -> void:
+	if esperar_bar:
+		return
 	var rutas: Array = ["res://personajes/crazy_music.glb"]
 	for c in ORDEN:
 		rutas.append(PERSONAJES[c]["escena"])
@@ -153,8 +160,15 @@ static func modelo(ruta: String) -> PackedScene:
 	return load(ruta)
 
 
+## ¿Ya terminó de cargarse en segundo plano? (true también si nunca se pidió: modelo() la carga al toque)
+static func cargado(ruta: String) -> bool:
+	if not _modelos.has(ruta) or _modelos[ruta] != null:
+		return true
+	return ResourceLoader.load_threaded_get_status(ruta) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+
+
 static func existe(clave: String) -> bool:
-	return PERSONAJES.has(clave)
+	return ORDEN.has(clave)
 
 
 static func datos(clave: String) -> Dictionary:

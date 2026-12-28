@@ -44,6 +44,10 @@ var _t_papel := 0.0
 
 # Manos
 const MANO_X := 0.34           ## qué tan abiertas quedan las manos sobre la mesa
+const ESPOSAS_X := 0.055       ## esposado: muñecas a esta distancia del centro
+const ESPOSAS_ESCALA := 1.5    ## el mismo tamaño que el ítem de la ruleta
+var esposado := false
+var _esposas: Node3D
 const DEDOS_MESA := [0.25, 0.3, 0.35, 0.4, 0.15]    ## relajados, apoyados en la mesa
 const DEDOS_PAPEL := [0.55, 0.9, 1.0, 1.1, 0.45]    ## pinza: índice y pulgar agarran la hoja
 const CAMARA_ADELANTE := 0.1
@@ -399,6 +403,7 @@ func agarrar_papel() -> void:
 	_estado_papel = "agarrando"
 	_t_papel = 0.0
 	_lbl_hoja_frente.text = "_"
+	_lbl_hoja_frente.modulate = Color(0.12, 0.1, 0.35)
 	_lbl_hoja_dorso.text = ""
 	_lbl_hoja_dorso.modulate = Color(0.1, 0.1, 0.3)
 	_hoja.visible = true
@@ -413,20 +418,36 @@ func escribir(texto: String) -> void:
 
 ## Resultado con texto (¿Quién soy?): lo ven todos del lado de atrás de la hoja.
 func mostrar_resultado_texto(texto: String, acerto: bool) -> void:
-	var txt := "%s: %s" % [texto, "sí" if acerto else "no"]
+	if not acerto:
+		_mostrar_fallo()
+		return
+	var txt := "%s: sí" % texto
 	_ajustar(_lbl_hoja_dorso, txt, 120, 210, 120)
 	_ajustar(_lbl_hoja_frente, txt, 120, 210, 120)
-	_lbl_hoja_dorso.modulate = Color(0.05, 0.45, 0.1) if acerto else Color(0.75, 0.08, 0.05)
+	_lbl_hoja_dorso.modulate = Color(0.05, 0.45, 0.1)
+	_lbl_hoja_frente.modulate = Color(0.05, 0.45, 0.1)
 	_estado_papel = "mostrando"
 	_t_papel = 0.0
 	_hoja.visible = true
-	if acerto:
-		celebrar()
+	celebrar()
+
+
+## Erró: los demás no ven lo que escribió (pelu, 2026-12-28: "prefiero que no diga nada"). Solo el que
+## escribió ve "No era" en su lado de la hoja; si quiere contar qué puso, lo dice él.
+func _mostrar_fallo() -> void:
+	_lbl_hoja_dorso.text = ""
+	_ajustar(_lbl_hoja_frente, "No era", 120, 210, 120)
+	_lbl_hoja_frente.modulate = Color(0.75, 0.08, 0.05)
+	_estado_papel = "mostrando"
+	_t_papel = 0.0
+	_hoja.visible = true
+	set_expresion("angry" if randf() < 0.5 else "frown", 2.5)
 
 
 ## El impostor: agarra la hoja y la lee. El texto solo lo pone la PC del dueño (los demás ven la hoja en blanco).
 func ver_papel(texto: String, ayuda: String = "[E] / [Esc] dejarla") -> void:
 	agarrar_papel()
+	_lbl_hoja_frente.modulate = Color(0.12, 0.1, 0.35)
 	_ajustar(_lbl_hoja_frente, texto, 120, 210, 120)
 	_lbl_hoja_dorso.text = ""
 	var a := _hoja.get_node_or_null("Ayuda")
@@ -443,18 +464,18 @@ func sostiene_papel() -> bool:
 
 
 func mostrar_resultado(valor: int, acerto: bool) -> void:
-	var txt := "%d: %s" % [valor, "sí" if acerto else "no"]
-	var col := Color(0.05, 0.45, 0.1) if acerto else Color(0.75, 0.08, 0.05)
+	if not acerto:
+		_mostrar_fallo()
+		return
+	var txt := "%d: sí" % valor
 	_lbl_hoja_dorso.text = txt
-	_lbl_hoja_dorso.modulate = col
+	_lbl_hoja_dorso.modulate = Color(0.05, 0.45, 0.1)
 	_lbl_hoja_frente.text = txt
+	_lbl_hoja_frente.modulate = Color(0.05, 0.45, 0.1)
 	_estado_papel = "mostrando"
 	_t_papel = 0.0
 	_hoja.visible = true
-	if acerto:
-		celebrar()
-	else:
-		set_expresion("angry" if randf() < 0.5 else "frown", 2.5)
+	celebrar()
 
 
 func soltar_papel() -> void:
@@ -470,6 +491,7 @@ func explotar() -> void:
 		return
 	_inflando = 0.0
 	soltar_papel()
+	poner_esposas(false)
 	Sonidos.tocar("inflar", -2.0)
 	get_tree().call_group("bodegon", "set_animo", "tension", 6.0)
 
@@ -741,14 +763,20 @@ func _cara(delta: float) -> void:
 
 
 ## Manos quietas sobre la mesa, bien abiertas. Solo la derecha se mueve para agarrar la hoja.
+## Esposado (policía): las muñecas juntas adelante, con las esposas puestas.
 func _gestos(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 6.0)
 	if not explotado:
 		if _estado_papel == "":
-			_mano_r = _mano_r.lerp(_mano_mesa(1.0), k)
+			_mano_r = _mano_r.lerp(_mano_esposada(1.0) if esposado else _mano_mesa(1.0), k)
 			_codo_r = _codo_r.lerp(_codo_mesa(1.0), k)
-		_mano_l = _mano_mesa(-1.0)
+		if esposado:
+			_mano_l = _mano_l.lerp(_mano_esposada(-1.0), k)
+		else:
+			_mano_l = _mano_mesa(-1.0)
 		_codo_l = _codo_mesa(-1.0)
+	if _esposas:
+		_esposas.position = Vector3(0.0, MESA_Y + 0.012, _z_mano + 0.05)
 	if _mod:
 		var sostiene := _estado_papel in ["leyendo", "mostrando"]
 		var con_pinza := sostiene and not _mod.pose_pinza.is_empty()
@@ -1692,6 +1720,25 @@ static func _a_v3(v) -> Vector3:
 		return Vector3(v[0], v[1], v[2])
 	var f := float(v)
 	return Vector3(f * MiradaModifier.FALANGES[0], f * MiradaModifier.FALANGES[1], f * MiradaModifier.FALANGES[2])
+
+
+func _mano_esposada(lado: float) -> Vector3:
+	return Vector3(ESPOSAS_X * lado, MESA_Y, _z_mano + 0.05)
+
+
+## Policía: le pone (o le saca) las esposas. Las ven todos; las manos se juntan sobre la mesa.
+func poner_esposas(si: bool) -> void:
+	esposado = si
+	if si and _esposas == null:
+		var ruta := "res://modelos/ruleta/esposas.glb"
+		if ResourceLoader.exists(ruta):
+			_esposas = (load(ruta) as PackedScene).instantiate()
+			_esposas.scale = Vector3.ONE * ESPOSAS_ESCALA
+			add_child(_esposas)
+			_esposas.position = Vector3(0.0, MESA_Y + 0.012, _z_mano + 0.05)
+	elif not si and _esposas:
+		_esposas.queue_free()
+		_esposas = null
 
 
 func _mano_mesa(lado: float) -> Vector3:

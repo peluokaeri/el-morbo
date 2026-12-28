@@ -15,13 +15,13 @@ const CARTEL_SEG := 2.2             ## cartel con el nombre antes de que arranqu
 const EVENTOS := {
 	"ardillas": {"nombre": "Alvin y las ardillas", "icono": "🐿", "sub": "Todos con voz de ardilla", "dur": 30.0, "color": Color(0.95, 0.6, 0.2)},
 	"atados": {"nombre": "Tres atados por día", "icono": "🚬", "sub": "Todos con voz de fumador", "dur": 30.0, "color": Color(0.6, 0.6, 0.65)},
-	"luz": {"nombre": "La luz se hizo pichí", "icono": "💡", "sub": "Se cortó la luz… a ver quién lee los papeles", "dur": 25.0, "color": Color(1.0, 0.9, 0.3)},
+	# "luz" (apagón) sacado por pelu 2026-12-28: no era divertido. Su código (_luz) queda por si vuelve con otra forma.
 	"tinto": {"nombre": "Se le fue la mano con el tinto", "icono": "🍷", "sub": "%s está en pedo", "dur": 40.0, "color": Color(0.85, 0.15, 0.3)},
 	# Sorpresas: no pasan por el jackpot, caen de golpe.
-	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable más de %d segundos va en cana", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
+	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable de más va en cana y se queda mudo", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
 	"temblor": {"nombre": "¡Temblor!", "icono": "🌋", "sub": "", "dur": 5.0, "color": Color(0.85, 0.6, 0.3), "sorpresa": true},
 }
-const POLICIA_LIMITE := 12.0        ## segundos hablando (en total) durante el allanamiento para ir preso
+const POLICIA_LIMITE := 6.0         ## segundos hablando (en total) durante el allanamiento para ir preso (pelu: menos que 12)
 const POLICIA_LLEGA := 6.0          ## sirena acercándose + frenada antes del cartel
 const UMBRAL_HABLA := 0.15          ## nivel de boca que cuenta como hablar
 const TONO_ARDILLA := 1.75
@@ -307,7 +307,7 @@ func _sorpresa(clave: String, semilla: int, gen: int) -> void:
 		return
 	_hablado.clear()
 	_midiendo = true
-	_mostrar_cartel(ev.nombre, ev.sub % int(POLICIA_LIMITE), ev.color, 3.0)
+	_mostrar_cartel(ev.nombre, ev.sub, ev.color, 3.0)
 	_resta = float(ev.dur)
 	_indicador.visible = true
 	await get_tree().create_timer(float(ev.dur)).timeout
@@ -326,7 +326,7 @@ func _sorpresa(clave: String, semilla: int, gen: int) -> void:
 	if presos.is_empty():
 		_mostrar_cartel("Se fue la policía", "Nadie fue en cana", ev.color, 2.5)
 	else:
-		_mostrar_cartel("Se fue la policía", "En cana: " + ", ".join(presos) + " (pierden el próximo turno)", ev.color, 3.0)
+		_mostrar_cartel("Se fue la policía", "En cana: " + ", ".join(presos) + " (mudos hasta perder su próximo turno)", ev.color, 3.0)
 
 
 ## Host: cuenta los segundos que habla cada uno durante el allanamiento.
@@ -337,7 +337,7 @@ func _medir_charla(delta: float) -> void:
 		var p = mesa.personajes[id]
 		if p.explotado or float(_hablado.get(id, 0.0)) >= POLICIA_LIMITE or Micro.susurrando.has(id):
 			continue   # susurrar no cuenta: la policía no lo escucha   # un solo preso por persona en cada allanamiento
-		if p._boca_voz > UMBRAL_HABLA:
+		if Micro.esta_hablando(id):   # le está llegando su voz (o es el host y está mandando)
 			_hablado[id] = float(_hablado.get(id, 0.0)) + delta
 			if _hablado[id] >= POLICIA_LIMITE:
 				mesa.minijuego.meter_preso(id)
@@ -358,7 +358,7 @@ func _cae_preso(id: int) -> void:
 	Sonidos.tocar("sirena_corta", -4.0)
 	if mesa:
 		if id == Red.mi_id():
-			mesa.aviso_temporal("Hablaste de más: vas en cana (perdés tu próximo turno, y si ganás no hay premio ni puntos)")
+			mesa.aviso_temporal("Hablaste de más: vas en cana. Nadie te escucha hasta que pierdas tu próximo turno, y si ganás no hay premio ni puntos")
 		else:
 			mesa.aviso_temporal("%s habló de más: va en cana" % Red.nombre_de(id))
 
