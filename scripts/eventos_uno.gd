@@ -23,10 +23,18 @@ const GOL_PECHO_FRIO := 30.0
 const PARRILLA_SEG := 25.0
 const VENDEDOR_SEG := 30.0           ## si no le decís que no, se queda hasta acá
 const VENDEDOR_NOES := 3             ## veces que hay que negar con la cabeza
-const VENDEDOR_ESCALA := 1.0
-const VENDEDOR_VEL := 0.5            ## m/s caminando (sin escalar, ver LEEME de la rata)
-const VENDEDOR_VEL_OFENDIDO := 0.79
-const VENDEDOR_PUERTA := Vector3(3.95, 0.0, 1.7)
+const VENDEDOR_ESCALA := 0.2          ## tamaño de rata de verdad: unos 25 cm parada (pelu, 2026-12-28)
+const VENDEDOR_VEL := 0.9            ## m/s por el piso (corre como rata)
+const VENDEDOR_VEL_MESA := 0.35      ## m/s arriba de la mesa
+const VENDEDOR_VEL_OFENDIDO := 1.1
+const VENDEDOR_PUERTA := Vector3(4.3, 0.0, 1.7)
+const VENDEDOR_ADENTRO := Vector3(3.3, 0.0, 1.7)
+const VENDEDOR_ALTO_MESA := 0.775    ## arriba del mantel
+const VENDEDOR_R_PISO := 2.05        ## radio por el que rodea la mesa (afuera de las sillas)
+const VENDEDOR_R_BORDE := 1.0        ## donde cae al subirse (borde del mantel)
+const VENDEDOR_R_PARADA := 0.74      ## frente al que le vende: entre la comida (< 0.62) y las manos
+const VENDEDOR_ENTRE_SILLAS := 0.42  ## radianes al costado de la víctima por donde se mete
+const VENDEDOR_SALTO := 0.45         ## segundos que dura el salto a la mesa
 const NEGAR_AMPLITUD := 0.14         ## radianes de ida y vuelta que cuentan como "no"
 
 var mesa: Node3D
@@ -69,7 +77,10 @@ var _rata_anim: AnimationPlayer
 var _rata_ruta: PackedVector3Array = PackedVector3Array()
 var _rata_vel := 0.0
 var _rata_llego := false
-var _rata_cara: Node3D               ## solo el que le tocó: la rata en la cara
+var _rata_salto := -1.0             ## >= 0 mientras salta (0 a 1)
+var _rata_desde := Vector3.ZERO
+var _rata_volver: PackedVector3Array = PackedVector3Array()   ## el mismo camino al revés
+var _rata_parada := Vector3.ZERO
 var _noes := 0
 var _neg_dir := 0
 var _neg_ext := 0.0
@@ -681,13 +692,15 @@ func _parrilla_paso(delta: float) -> void:
 
 
 # --- El vendedor (sorpresa: suena la puerta y entra la rata) -----------------------------
+# Rata chiquita (pelu): entra por la puerta, corre por el piso, se sube a la mesa de un salto y
+# se para frente al que le quiere vender, con la valija abierta. Todos la ven igual.
 
 func _vendedor_host(gen: int, id: int) -> void:
 	_noes = 0
 	_vendedor_inicio.rpc(id)
 	if Red.es_bot(id):
 		for i in VENDEDOR_NOES:
-			get_tree().create_timer(randf_range(9.0, 14.0) + i * randf_range(1.5, 3.5)).timeout.connect(func():
+			get_tree().create_timer(randf_range(14.0, 18.0) + i * randf_range(1.5, 3.5)).timeout.connect(func():
 				if gen == _gen and corriendo == "vendedor":
 					_srv_no(id))
 	var hasta := _ahora() + VENDEDOR_SEG
@@ -698,7 +711,12 @@ func _vendedor_host(gen: int, id: int) -> void:
 		if not Red.jugadores.has(id) or (mesa.personaje_de(id) and mesa.personaje_de(id).explotado):
 			break
 	_vendedor_se_va.rpc()
-	await _esperar(7.0)
+	# Hasta que salga por la puerta (o un tope, por las dudas).
+	var tope := _ahora() + 25.0
+	while is_instance_valid(_rata) and _ahora() < tope:
+		await _esperar(0.25)
+		if gen != _gen:
+			return
 	if gen == _gen:
 		_vendedor_fin.rpc()
 
@@ -717,6 +735,35 @@ func _srv_no(de: int) -> void:
 	_vendedor_no.rpc(_noes)
 
 
+## El camino: puerta, alrededor de la mesa por afuera, entre dos sillas, salto, y sobre la mesa.
+func _camino_rata(p: Node3D) -> PackedVector3Array:
+	var ap := atan2(p.global_position.x, p.global_position.z)
+	var a0 := atan2(VENDEDOR_ADENTRO.x, VENDEDOR_ADENTRO.z)
+	# Se mete por el lado de la víctima que queda más cerca de la puerta.
+	var lado := signf(wrapf(a0 - ap, -PI, PI))
+	if lado == 0.0:
+		lado = 1.0
+	var a1 := ap + lado * VENDEDOR_ENTRE_SILLAS
+	var r := PackedVector3Array([VENDEDOR_ADENTRO])
+	var da := wrapf(a1 - a0, -PI, PI)
+	var pasos := maxi(int(absf(da) / 0.25), 1)
+	for i in range(1, pasos + 1):
+		var a := a0 + da * float(i) / pasos
+		r.append(Vector3(sin(a), 0, cos(a)) * VENDEDOR_R_PISO)
+	var entre := Vector3(sin(a1), 0, cos(a1))
+	r.append(entre * (VENDEDOR_R_BORDE + 0.18))                                   # al pie de la mesa
+	r.append(entre * VENDEDOR_R_BORDE + Vector3(0, VENDEDOR_ALTO_MESA, 0))        # salto
+	# Sobre la mesa: por el anillo libre hasta quedar frente a la víctima.
+	var b0 := a1
+	var pasos_m := 4
+	for i in range(1, pasos_m + 1):
+		var k := float(i) / pasos_m
+		var a := lerpf(b0, ap, k)
+		var rr := lerpf(VENDEDOR_R_BORDE - 0.12, VENDEDOR_R_PARADA, k)
+		r.append(Vector3(sin(a), 0, cos(a)) * rr + Vector3(0, VENDEDOR_ALTO_MESA, 0))
+	return r
+
+
 @rpc("authority", "call_local", "reliable")
 func _vendedor_inicio(id: int) -> void:
 	corriendo = "vendedor"
@@ -725,6 +772,7 @@ func _vendedor_inicio(id: int) -> void:
 	_neg_dir = 0
 	_neg_medias = 0
 	_rata_llego = false
+	_rata_salto = -1.0
 	_sacar_rata()
 	var p = mesa.personaje_de(id)
 	if p == null:
@@ -736,22 +784,23 @@ func _vendedor_inicio(id: int) -> void:
 		return
 	mesa.add_child(_rata)
 	_rata.global_position = VENDEDOR_PUERTA
-	# Entra por la puerta, rodea la mesa por afuera y se para al lado del que le tocó.
-	var dest_dir := Vector3(p.global_position.x, 0, p.global_position.z).normalized()
-	var a1 := atan2(dest_dir.x, dest_dir.z) + 0.38
-	var entrada := Vector3(2.7, 0, 1.7)
-	var a0 := atan2(entrada.x, entrada.z)
-	var r := 2.15
-	_rata_ruta = PackedVector3Array([entrada])
-	var da := wrapf(a1 - a0, -PI, PI)
-	var pasos := maxi(int(absf(da) / 0.3), 1)
-	for i in range(1, pasos + 1):
-		var a := a0 + da * float(i) / pasos
-		_rata_ruta.append(Vector3(sin(a), 0, cos(a)) * r)
-	_rata_vel = VENDEDOR_VEL * VENDEDOR_ESCALA * 1.6
-	_rata_anim_play("caminar", 1.6)
+	_rata.rotation.y = atan2(VENDEDOR_ADENTRO.x - VENDEDOR_PUERTA.x, VENDEDOR_ADENTRO.z - VENDEDOR_PUERTA.z)
+	_rata_ruta = _camino_rata(p)
+	_rata_parada = _rata_ruta[_rata_ruta.size() - 1]
+	_rata_volver = _rata_ruta.duplicate()
+	_rata_volver.reverse()
+	_rata_volver.remove_at(0)
+	_rata_volver.append(VENDEDOR_PUERTA)
+	_rata_vel = VENDEDOR_VEL
+	_rata_anim_play("caminar", _vel_anim(VENDEDOR_VEL, VENDEDOR_VEL))
 	if id == _yo():
 		eventos.poner_indicador("Se te acerca un vendedor…", 0.0)
+
+
+## Velocidad de la animación para que los pies no patinen (la animación camina a 0,5 m/s sin escalar).
+func _vel_anim(vel: float, base_anim: float) -> float:
+	var base := (0.5 if base_anim == VENDEDOR_VEL else 0.79) * VENDEDOR_ESCALA
+	return clampf(vel / base, 0.5, 12.0)
 
 
 func _cargar_rata() -> Node3D:
@@ -784,20 +833,27 @@ func _cara_rata(forma: String, v: float) -> void:
 
 func _vendedor_paso(delta: float) -> void:
 	var p = mesa.personaje_de(_de)
-	# Camina por la ruta.
-	if _rata_ruta.size() > 0:
+	if _rata_salto >= 0.0:
+		_saltar(delta)
+	elif _rata_ruta.size() > 0:
 		var obj := _rata_ruta[0]
+		if absf(obj.y - _rata.global_position.y) > 0.3:
+			# Cambio de altura: salto corto (sube a la mesa o baja al piso).
+			_rata_salto = 0.0
+			_rata_desde = _rata.global_position
+			_rata_anim_play("parado_idle", 1.0)
+			return
 		var d := obj - _rata.global_position
 		d.y = 0.0
-		var paso := _rata_vel * delta
+		var vel := _rata_vel if _rata.global_position.y < 0.3 else minf(_rata_vel, VENDEDOR_VEL_MESA)
+		var paso := vel * delta
 		if d.length() <= paso:
 			_rata.global_position = obj
 			_rata_ruta.remove_at(0)
 		else:
 			_rata.global_position += d.normalized() * paso
-		if d.length() > 0.01:
-			var mira := atan2(d.x, d.z)   # la rata mira a +Z
-			_rata.rotation.y = lerp_angle(_rata.rotation.y, mira, minf(delta * 8.0, 1.0))
+		if d.length() > 0.005:
+			_rata.rotation.y = lerp_angle(_rata.rotation.y, atan2(d.x, d.z), minf(delta * 10.0, 1.0))   # la rata mira a +Z
 		if _rata_ruta.is_empty():
 			if corriendo == "vendedor" and not _rata_llego:
 				_al_llegar()
@@ -805,21 +861,30 @@ func _vendedor_paso(delta: float) -> void:
 				_sacar_rata()
 				return
 	elif p and corriendo == "vendedor":
-		# Parada al lado, mirando al que le quiere vender.
-		var a: Vector3 = p.global_position - _rata.global_position
+		# Parada frente a la víctima, mirándola.
+		var a: Vector3 = p.posicion_ojos() - _rata.global_position
 		_rata.rotation.y = lerp_angle(_rata.rotation.y, atan2(a.x, a.z), minf(delta * 5.0, 1.0))
-	# En la cara del que le tocó: lo sigue a donde mire.
-	if is_instance_valid(_rata_cara):
-		var cam := get_viewport().get_camera_3d()
-		if cam:
-			var adelante := -cam.global_basis.z
-			adelante.y = 0.0
-			adelante = adelante.normalized()
-			var pos := cam.global_position + adelante * (0.95 - 0.12 * _noes)
-			pos.y = cam.global_position.y - 1.16 * VENDEDOR_ESCALA
-			_rata_cara.global_position = pos
-			_rata_cara.rotation.y = atan2(-adelante.x, -adelante.z)
 		_negar(delta)
+
+
+## Un salto en arco de una altura a la otra.
+func _saltar(delta: float) -> void:
+	var obj := _rata_ruta[0]
+	_rata_salto = minf(_rata_salto + delta / VENDEDOR_SALTO, 1.0)
+	var k := _rata_salto
+	var pos := _rata_desde.lerp(obj, k)
+	pos.y = lerpf(_rata_desde.y, obj.y, k) + sin(k * PI) * 0.18
+	_rata.global_position = pos
+	var d := obj - _rata_desde
+	_rata.rotation.y = atan2(d.x, d.z)
+	if k >= 1.0:
+		_rata_salto = -1.0
+		_rata_ruta.remove_at(0)
+		Sonidos.tocar_en("mani_cae", obj, -10.0)
+		var vel := _rata_vel if obj.y < 0.3 else minf(_rata_vel, VENDEDOR_VEL_MESA)
+		_rata_anim_play("caminar_ofendido" if corriendo != "vendedor" else "caminar", _vel_anim(vel, VENDEDOR_VEL if corriendo == "vendedor" else VENDEDOR_VEL_OFENDIDO))
+		if _rata_ruta.is_empty() and corriendo == "vendedor" and not _rata_llego:
+			_al_llegar()
 
 
 func _al_llegar() -> void:
@@ -828,19 +893,8 @@ func _al_llegar() -> void:
 		_rata_anim.play("abrir_valija", 0.18)
 		_rata_anim.queue("ofrecer")
 	_cara_rata("smile", 0.8)
+	Sonidos.tocar_en("hum_si", _rata.global_position + Vector3(0, 0.2, 0), -4.0)
 	if _de == _yo():
-		# El que le tocó la ve en la cara; la de al lado de la silla la ven los demás.
-		_rata.visible = false
-		_rata_cara = _cargar_rata()
-		if _rata_cara:
-			mesa.add_child(_rata_cara)
-			_rata_anim = _rata_cara.find_child("AnimationPlayer", true, false)
-			_rata_anim.play("abrir_valija", 0.18)
-			_rata_anim.queue("ofrecer")
-			for m in _rata_cara.find_children("*", "MeshInstance3D", true, false):
-				var i: int = m.find_blend_shape_by_name("smile")
-				if i >= 0:
-					m.set_blend_shape_value(i, 0.8)
 		eventos.poner_indicador("Negá con la cabeza para que se vaya", 0.0)
 		_neg_ext = mesa._yaw
 	else:
@@ -870,47 +924,42 @@ func _negar(_delta: float) -> void:
 @rpc("authority", "call_local", "reliable")
 func _vendedor_no(n: int) -> void:
 	_noes = n
-	if n >= VENDEDOR_NOES:
+	if n >= VENDEDOR_NOES or not is_instance_valid(_rata):
 		return
-	# Cada "no" se acerca un paso más.
-	for r in [_rata, _rata_cara]:
-		if is_instance_valid(r):
-			var ap: AnimationPlayer = r.find_child("AnimationPlayer", true, false)
-			if ap and ap.has_animation("insistir"):
-				ap.play("insistir", 0.18)
+	# Cada "no" insiste un paso más cerca.
+	_rata_anim_play("insistir")
 	_cara_rata("eyes_wide", 0.8)
 	_cara_rata("sad", 0.5)
-	if is_instance_valid(_rata) and mesa.personaje_de(_de):
-		var hacia: Vector3 = mesa.personaje_de(_de).global_position - _rata.global_position
+	var p = mesa.personaje_de(_de)
+	if p and _rata_ruta.is_empty():
+		var hacia: Vector3 = p.global_position - _rata.global_position
 		hacia.y = 0.0
-		_rata.global_position += hacia.normalized() * 0.15
-	Sonidos.tocar_en("hum_que", _rata.global_position + Vector3(0, 1.1, 0) if is_instance_valid(_rata) else Vector3.ZERO, -2.0)
+		_rata.global_position += hacia.normalized() * 0.05
+	Sonidos.tocar_en("hum_que", _rata.global_position + Vector3(0, 0.2, 0), -2.0)
 
 
 @rpc("authority", "call_local", "reliable")
 func _vendedor_se_va() -> void:
 	corriendo = "vendedor_sale"
 	eventos.poner_indicador("", 0.0)
-	if is_instance_valid(_rata_cara):
-		_rata_cara.queue_free()
-	_rata_cara = null
 	if not is_instance_valid(_rata):
 		return
-	_rata.visible = true
-	_rata_anim = _rata.find_child("AnimationPlayer", true, false)
 	_cara_rata("smile", 0.0)
 	_cara_rata("sad", 0.0)
+	_cara_rata("eyes_wide", 0.0)
 	_cara_rata("angry", 0.8)
 	_cara_rata("frown", 1.0)
-	Sonidos.tocar_en("hum_no", _rata.global_position + Vector3(0, 1.1, 0), 0.0)
+	Sonidos.tocar_en("hum_no", _rata.global_position + Vector3(0, 0.2, 0), 0.0)
 	if _rata_anim:
 		_rata_anim.play("ofendido", 0.18)
 	await _esperar(2.5)
 	if not is_instance_valid(_rata):
 		return
-	_rata_ruta = PackedVector3Array([Vector3(2.7, 0, 1.7), VENDEDOR_PUERTA])
-	_rata_vel = VENDEDOR_VEL_OFENDIDO * VENDEDOR_ESCALA * 1.4
-	_rata_anim_play("caminar_ofendido", 1.4)
+	# Vuelve por donde vino: desde donde esté parada hasta la puerta.
+	_rata_ruta = _rata_volver.duplicate()
+	_rata_salto = -1.0
+	_rata_vel = VENDEDOR_VEL_OFENDIDO
+	_rata_anim_play("caminar_ofendido", _vel_anim(VENDEDOR_VEL_MESA, VENDEDOR_VEL_OFENDIDO))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -925,7 +974,5 @@ func _sacar_rata() -> void:
 	if is_instance_valid(_rata):
 		_rata.queue_free()
 	_rata = null
-	if is_instance_valid(_rata_cara):
-		_rata_cara.queue_free()
-	_rata_cara = null
 	_rata_ruta = PackedVector3Array()
+	_rata_salto = -1.0
