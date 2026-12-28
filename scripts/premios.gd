@@ -4,14 +4,13 @@ extends Node
 ## - El host decide el orden (cola) y avisa a todos; cada PC anima al bartender con el mismo
 ##   recorrido y los mismos tiempos, así todos lo ven igual.
 ## - Cerveza: mirarla + E = un sorbo (SORBOS por vaso). Al terminarla quedás en pedo un rato y,
-##   después de RECARGA_SEG, el bartender te trae otra (los ganadores nuevos van primero).
+##   no hay otra hasta que vuelvas a ganar.
 ## - Maníes: infinitos, pero de a MANIES_CARGA; tirás con clic izquierdo mirando a alguien y
 ##   después hay que esperar RECARGA_MANI_SEG a que se recarguen.
 ## Todo se borra al terminar la partida (lobby o ronda nueva).
 
 const SORBOS := 3
 const PEDO_CERVEZA_SEG := 12.0      ## en pedo al terminar el vaso
-const RECARGA_SEG := 60.0           ## espera entre vasos
 const MANIES_CARGA := 10
 const PAUSA_MANI_SEG := 0.35        ## entre maní y maní
 const RECARGA_MANI_SEG := 15.0      ## cuando te quedás sin maníes
@@ -172,13 +171,8 @@ func _srv_tomar() -> void:
 	_tomando.erase(id)
 	if quedan <= 0:
 		_en_pedo.rpc(id, PEDO_CERVEZA_SEG)
-		await get_tree().create_timer(RECARGA_SEG).timeout
-		if gen != _gen:
-			return
-		var p = mesa.personaje_de(id)
-		if p and not p.explotado:
-			_cola.append({"id": id, "tipo": "recarga"})
-			_despachar()
+		# Ya no te trae otra sola: el bartender lleva algo únicamente cuando ganás el minijuego
+		# que se está jugando (pelu, 2026-12-28).
 
 
 @rpc("authority", "call_local", "reliable")

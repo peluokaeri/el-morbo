@@ -138,6 +138,16 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.30
+
+Correcciones de la primera partida con amigos:
+- Ruleta: a veces el juego disparaba solo por alguien y su cámara y su personaje temblaban. Era que el número de jugador que le tocó a esa persona caía en la zona reservada para los bots de prueba, y el host jugaba por ella. Los bots ahora usan números que nadie de verdad puede tener.
+- Impostor: el cartel "SOS EL IMPOSTOR" (y el de tu famoso) ya no desaparece enseguida.
+- Gestos: mirando muy al costado o muy arriba/abajo, los brazos ya no se van para cualquier lado (el gesto sigue a la cabeza hasta cierto ángulo).
+- Bartender: ya no te trae otra cerveza sola. Solo trae cuando ganás el minijuego que se está jugando.
+- Ruleta: los números de tus ítems ya no quedan metidos abajo de la mesa. Las balas de fogueo son todas grises.
+- Personajes: bocas corregidas (el labio de abajo ya no se despega al girar la cabeza), dorso de las manos sin pozo, corbata de Baby Cacapoop de una pieza.
+
 ## Alfa 0.1.29
 
 - Cuando le explota la cabeza a alguien, el cuello ya no queda estirado como un embudo con la textura corrida: lo que quedaba de la cabeza se mete adentro del cuello y el muñón de sangre tapa el corte.

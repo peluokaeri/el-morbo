@@ -13,6 +13,7 @@ extends Minijuego
 const VIDAS := 3
 const ITEMS_POR_CARGA := 2
 const MAX_ITEMS := 6
+const GRIS_FOGUEO := Color(0.56, 0.56, 0.57)  ## balas de fogueo: todas grises
 const TIEMPO_TURNO := 60.0          ## si se te acaba, te disparás a vos
 const MOSTRAR_BALAS_SEG := 4.5
 const BALAS_MIN := 2
@@ -893,7 +894,8 @@ func _mostrar_balas(buenas: int, fogueo: int) -> void:
 	_balas_mesa = Node3D.new()
 	mesa.add_child(_balas_mesa)
 	var roja := Geo.mat(Color(0.75, 0.06, 0.05), 0.4, 0.2)
-	var gris := Geo.mat(Color(0.55, 0.6, 0.7), 0.5, 0.1)
+	var gris := Geo.mat(GRIS_FOGUEO, 0.5, 0.1)
+	var gris_culo := Geo.mat(GRIS_FOGUEO * 0.85, 0.45, 0.5)
 	var laton := Geo.mat(Color(0.8, 0.62, 0.25), 0.3, 0.9)
 	var n := buenas + fogueo
 	for i in n:
@@ -901,7 +903,7 @@ func _mostrar_balas(buenas: int, fogueo: int) -> void:
 		_balas_mesa.add_child(b)
 		b.position = Vector3((float(i) - (n - 1) / 2.0) * 0.09, Bodegon.ALTO_MESA + 0.02, 0.25)
 		Geo.cilindro(b, 0.016, 0.016, 0.05, Vector3(0, 0.025, 0), roja if i < buenas else gris)
-		Geo.cilindro(b, 0.018, 0.018, 0.012, Vector3(0, 0.006, 0), laton)
+		Geo.cilindro(b, 0.018, 0.018, 0.012, Vector3(0, 0.006, 0), laton if i < buenas else gris_culo)
 		b.scale = Vector3.ONE * 0.01
 		var tw: Tween = b.create_tween()
 		tw.tween_interval(i * 0.12)
@@ -1107,7 +1109,11 @@ func _refrescar_slots() -> void:
 					l.pixel_size = 0.001
 					l.outline_size = 8
 					l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-					l.position = Vector3(0.0, 0.004, 0.055)
+					# Antes estaba casi al ras de la mesa y, como mira a la cámara, la mitad quedaba
+					# metida abajo del mantel. Ahora flota adelante del ítem y la mesa no lo tapa.
+					l.no_depth_test = true
+					l.render_priority = 2
+					l.position = Vector3(0.0, 0.03, 0.06)
 					n.add_child(l)
 				l.text = str(i + 1)
 
@@ -1258,11 +1264,14 @@ func _modelo_item(clave: String) -> Node3D:
 func _modelo_bala(de_verdad, base: Node3D) -> Node3D:
 	var b := Node3D.new()
 	var color := Color(0.15, 0.15, 0.17)
+	var culo := Geo.mat(Color(0.8, 0.62, 0.25), 0.3, 0.9)
 	if de_verdad is bool:
-		color = Color(0.85, 0.06, 0.05) if de_verdad else Color(0.6, 0.65, 0.75)
+		color = Color(0.85, 0.06, 0.05) if de_verdad else GRIS_FOGUEO
+		if not de_verdad:
+			culo = Geo.mat(GRIS_FOGUEO * 0.85, 0.45, 0.5)   # la de fogueo, toda gris (pelu)
 	Geo.cilindro(b, 0.012, 0.012, 0.04, Vector3(0, 0.02, 0), Geo.mat(color, 0.4, 0.2))
 	Geo.esfera(b, 0.012, Vector3(0, 0.04, 0), Geo.mat(color, 0.4, 0.2), Vector3(1, 0.9, 1))
-	Geo.cilindro(b, 0.014, 0.014, 0.008, Vector3(0, 0.004, 0), Geo.mat(Color(0.8, 0.62, 0.25), 0.3, 0.9))
+	Geo.cilindro(b, 0.014, 0.014, 0.008, Vector3(0, 0.004, 0), culo)
 	base.add_child(b)
 	return b
 

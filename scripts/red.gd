@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.29"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.30"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MORBO-"
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -342,8 +342,11 @@ func _estado_susurro(a: int) -> void:
 
 # --- Bots (para probar solo) ---------------------------------------------------
 ## Jugadores de mentira que maneja el host: ocupan una silla y juegan lo básico.
-## Sus ids están muy arriba de los de ENet, así nunca chocan con alguien de verdad.
-const BOT_BASE := 2000000000
+## Sus ids están por encima del máximo que puede tener alguien de verdad: Godot (ENet y Epic) da
+## ids al azar entre 2 y 2147483647. Antes era 2000000000 y a veces a un amigo le tocaba un id más
+## alto: el host lo tomaba por bot, jugaba por él (disparaba solo en la ruleta) y le pisaba la
+## mirada 10 veces por segundo (la cámara y el personaje temblaban). Partida de 2026-12-28.
+const BOT_BASE := 3000000000
 
 
 ## Solo para pelu, que prueba desde el editor de Godot: en el juego exportado (el .exe
@@ -353,7 +356,7 @@ func bots_permitidos() -> bool:
 
 
 func es_bot(id: int) -> bool:
-	return id >= BOT_BASE
+	return id >= BOT_BASE and bots_permitidos()
 
 
 func bots() -> Array:
@@ -408,6 +411,8 @@ func enviar_estado_bot(id: int, yaw: float, pitch: float) -> void:
 
 @rpc("authority", "call_local", "unreliable")
 func _estado_bot(id: int, yaw: float, pitch: float) -> void:
+	if id < BOT_BASE:
+		return   # nunca pisar la mirada de alguien de verdad
 	var mesa = Juego.mesa
 	if mesa != null:
 		mesa.recibir_estado(id, yaw, pitch, 0.0)

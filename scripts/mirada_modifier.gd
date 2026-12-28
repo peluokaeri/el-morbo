@@ -88,7 +88,7 @@ func _process_modification() -> void:
 		_girar(sk, _huesos["neck"], 0.0, -0.4 * desplome)
 	var y_cabeza := clampf(yaw, -1.3, 1.3)
 	var extra := clampf(giro_torso, 0.0, 1.0) * 0.5
-	_girar(sk, _huesos["chest"], clampf(yaw, -1.6, 1.6) * (0.22 + extra), pitch * 0.1)
+	_girar(sk, _huesos["chest"], clampf(yaw, -1.6, 1.6) * 0.22 + clampf(yaw, -1.2, 1.2) * extra, pitch * 0.1)
 	_girar(sk, _huesos["neck"], y_cabeza * (0.4 - extra), pitch * 0.4)
 	_girar(sk, _huesos["head"], y_cabeza * 0.5, pitch * 0.55)
 	if sin_cabeza or escala_cabeza != Vector3.ONE:

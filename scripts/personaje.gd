@@ -67,6 +67,7 @@ var _mirada_obj := Vector2.ZERO
 # Los dedos parten estirados (no de la pose de la mesa). abre = separa el dedo hacia el meñique (negativo: hacia el pulgar).
 const GESTO_SEG := 2.8
 const PUNIO := [1.45, 1.55, 1.1]
+const GESTO_YAW_MAX := 1.2   ## hasta dónde (radianes a cada lado) el gesto sigue a la cabeza
 const GESTOS := {
 	"fuck": {"nombre": "Fuck you",
 		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
@@ -817,7 +818,10 @@ func _aplicar_gesto(delta: float) -> void:
 	var peso := clampf(_t_gesto / 0.25, 0.0, 1.0) * clampf((GESTO_SEG - _t_gesto) / 0.3, 0.0, 1.0)
 	peso = peso * peso * (3.0 - 2.0 * peso)
 	var g: Dictionary = GESTOS[_gesto]
-	var giro := Basis(Vector3.UP, _mirada.x) * Basis(Vector3.RIGHT, _mirada.y)
+	# El gesto sigue a la mirada solo hasta cierto punto: mirando muy al costado (hasta 120°) o muy arriba/abajo,
+	# los brazos tenían que cruzar el cuerpo o ir atrás de la cabeza y se rompían (partida 2026-12-28).
+	var mira := Vector2(clampf(_mirada.x, -GESTO_YAW_MAX, GESTO_YAW_MAX), clampf(_mirada.y, -0.8, 0.5))
+	var giro := Basis(Vector3.UP, mira.x) * Basis(Vector3.RIGHT, mira.y)
 	var der := giro * Vector3.RIGHT
 	var arr := giro * Vector3.UP
 	var ade := giro * Vector3.FORWARD
@@ -828,7 +832,7 @@ func _aplicar_gesto(delta: float) -> void:
 	_mod.giro_torso = peso
 	# Hombros girados con el pecho (aproximado), para calcular hasta dónde llega el brazo
 	_hombros_actuales()
-	var giro_pecho := Basis(Vector3.UP, clampf(_mirada.x, -1.6, 1.6) * (0.22 + 0.5 * peso))
+	var giro_pecho := Basis(Vector3.UP, clampf(_mirada.x, -1.6, 1.6) * 0.22 + mira.x * 0.5 * peso)   # igual que MiradaModifier
 	var centro_h: Vector3 = (_hombros["r"] + _hombros["l"]) * 0.5
 	var hombros := {"r": centro_h + giro_pecho * (_hombros["r"] - centro_h), "l": centro_h + giro_pecho * (_hombros["l"] - centro_h)}
 	# Dónde se hace el gesto. El que lo hace (primera persona) lo ve entero adelante de la cámara, mirando al
@@ -837,7 +841,7 @@ func _aplicar_gesto(delta: float) -> void:
 	var centro: Vector3
 	var a_vista: Callable = a_pers
 	if not es_local:
-		var vista := Basis(Vector3.UP, _mirada.x) * Basis(Vector3.RIGHT, clampf(_mirada.y, -0.4, 0.4) * 0.35)
+		var vista := Basis(Vector3.UP, mira.x) * Basis(Vector3.RIGHT, clampf(mira.y, -0.4, 0.4) * 0.35)
 		var vd := vista * Vector3.RIGHT
 		var vu := vista * Vector3.UP
 		var vf := vista * Vector3.FORWARD

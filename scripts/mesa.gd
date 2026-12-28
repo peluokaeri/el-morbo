@@ -1111,13 +1111,16 @@ func mostrar_rol(arriba: String, nombre: String, abajo: String, color: Color, re
 	n.add_theme_font_size_override("font_size", 64 if nombre.length() <= 14 else (52 if nombre.length() <= 20 else 42))
 	(_cartel_rol.find_child("Abajo", true, false) as Label).text = abajo
 	set_reloj_rol(reloj)
+	# Siempre cancela lo que estuviera pasando: si la explicación del minijuego se estaba yendo
+	# (se termina justo cuando llega tu papel), antes el fundido de salida seguía y te borraba
+	# "SOS EL IMPOSTOR" en 0,3 s.
+	if _rol_tw:
+		_rol_tw.kill()
 	if not _cartel_rol.visible:
 		_cartel_rol.visible = true
 		_cartel_rol.modulate.a = 0.0
-		if _rol_tw:
-			_rol_tw.kill()
-		_rol_tw = _cartel_rol.create_tween()
-		_rol_tw.tween_property(_cartel_rol, "modulate:a", 1.0, 0.25)
+	_rol_tw = _cartel_rol.create_tween()
+	_rol_tw.tween_property(_cartel_rol, "modulate:a", 1.0, 0.25)
 
 
 func set_reloj_rol(texto: String) -> void:
