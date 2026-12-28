@@ -140,6 +140,17 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.33
+
+- Personajes: quedan El Tano, Don Mono, Beto, Baby Cacapoop, Trapstar, Gustavo y Tito (nuevo, el oso). Drowned, Marselo y Lil Jirafa salen del juego (los modelos quedan en la carpeta). Se pueden repetir personajes.
+- Modelos nuevos: la ropa (cuellos, corbata, capucha) sigue al cuerpo; al morir, cuello cortado con su ancho real en vez del punto y el óvalo rojo, y los brazos quedan apoyados sobre la mesa.
+- El mozo le lleva el premio solo al que gana el minijuego (en número y ¿quién soy?, el primero que acierta).
+- Si errás, los demás no ven lo que escribiste; vos ves "No era".
+- Policía: 6 segundos de voz (medida con la voz que de verdad sale), el preso queda mudo hasta perder su próximo turno y con esposas puestas. Medidor de voz en lugar de números.
+- Sin la noche completa ni el evento del apagón.
+- Pantalla de carga al abrir: el bar se arma de a poco detrás, sin tildarse.
+- Gestos: la muñeca ya no se retuerce al mirar muy de costado.
+
 ## Alfa 0.1.32
 
 - Interfaz nueva en todo el juego: menú, opciones, lobby, turnos, reglas, papel del impostor, sorteo de eventos, gestos, puntos y pausa con el volumen de cada jugador.

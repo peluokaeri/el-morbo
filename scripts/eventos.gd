@@ -354,7 +354,7 @@ func _medir_charla(delta: float) -> void:
 				_cae_preso.rpc(id)
 	_envio_t -= delta
 	if _envio_t <= 0.0:
-		_envio_t = 0.5
+		_envio_t = 0.2
 		_charla.rpc(_hablado)
 
 

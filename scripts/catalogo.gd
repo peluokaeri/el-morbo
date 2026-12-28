@@ -98,6 +98,19 @@ const PERSONAJES := {
 		"color": Color(0.45, 0.7, 0.35),
 		"silla": 0.11,
 	},
+	"tito": {
+		"nombre": "Tito",
+		"descripcion": "Oso marrón re buena onda. Gorra para atrás y remera amarilla.",
+		"escena": "res://personajes/tito.glb",
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.24,
+		"papel": Vector3(0, 0.33, 0.21),
+		"papel_giro": -0.1,
+		"ojos": Vector3(0, 0.23, 0.1),
+		"color": Color(0.45, 0.27, 0.15),
+	},
 	"marselo": {
 		"nombre": "Marselo",
 		"descripcion": "Carpincho barril con cara de Chad, rastas rubias y cadena AURA.",
@@ -128,7 +141,7 @@ const PERSONAJES := {
 
 ## Los que se juegan (pelu, 2026-12-28). Drowned, Marselo y Lil Jirafa quedan definidos abajo pero fuera
 ## del juego: no se eligen, no salen en la galería ni en el menú, y quien los tenía guardados pasa a otro.
-const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "gustavo"]
+const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "gustavo", "tito"]
 
 
 ## Modelos pedidos en segundo plano (ruta -> PackedScene, o null mientras carga).

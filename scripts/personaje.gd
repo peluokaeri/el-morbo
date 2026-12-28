@@ -44,6 +44,7 @@ var _t_papel := 0.0
 
 # Manos
 const MANO_X := 0.34           ## qué tan abiertas quedan las manos sobre la mesa
+const MANO_MUERTO_X := 0.40   ## muerto sobre la mesa: qué tan abiertas quedan las manos
 const ESPOSAS_X := 0.055       ## esposado: muñecas a esta distancia del centro
 const ESPOSAS_ESCALA := 1.5    ## el mismo tamaño que el ítem de la ruleta
 var esposado := false
@@ -178,6 +179,8 @@ var explotado := false
 var _escala_base := 1.0
 var _t_muerto := 0.0
 var _munon: MeshInstance3D = null      ## el cuello cortado (cuando le explota la cabeza)
+var _munon_modelo := false             ## el glb trae su propio cuello cortado (Z_munon)
+var _tapados: Array = []               ## [malla, superficie, material que tenía] de la cabeza oculta
 var _chorro: GPUParticles3D = null     ## sangre que sale del cuello
 var _anclas: Dictionary = {}           ## hueso -> BoneAttachment3D para las manchas
 var _manchas_propias: Array = []
@@ -229,13 +232,47 @@ func modo_foto(si: bool) -> void:
 		mt.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_DISABLED if si else BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 
 
+## Esconde (o vuelve a mostrar) las superficies de la cabeza: materiales que terminan en "__cabeza".
+func _tapar_cabeza(si: bool) -> void:
+	if not si:
+		for t in _tapados:
+			if is_instance_valid(t[0]):
+				(t[0] as MeshInstance3D).set_surface_override_material(t[1], t[2])
+		_tapados.clear()
+		return
+	if _modelo == null or not _tapados.is_empty():
+		return
+	var nada := StandardMaterial3D.new()
+	nada.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	nada.alpha_scissor_threshold = 0.5
+	nada.albedo_color = Color(0, 0, 0, 0)
+	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or mi == _munon:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i)
+			if base and "__cabeza" in base.resource_name:
+				_tapados.append([mi, i, mi.get_surface_override_material(i)])
+				mi.set_surface_override_material(i, nada)
+
+
+static var _gris_munon: StandardMaterial3D
+static func _mat_munon_gris() -> StandardMaterial3D:
+	if _gris_munon == null:
+		_gris_munon = StandardMaterial3D.new()
+		_gris_munon.albedo_color = Color(0.12, 0.1, 0.1)
+		_gris_munon.roughness = 0.9
+	return _gris_munon
+
+
 func _cuerpo_primera_persona() -> void:
 	if _modelo == null or _modelo.has_meta("primera_persona"):
 		return
 	_modelo.set_meta("primera_persona", true)
 	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
-		if mi.mesh == null:
+		if mi.mesh == null or mi.name == "Z_munon":
 			continue
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.get_active_material(i)
@@ -508,6 +545,7 @@ func revivir() -> void:
 		_mod.desplome = 0.0
 	if _munon:
 		_munon.visible = false
+	_tapar_cabeza(false)
 	if _chorro:
 		_chorro.emitting = false
 	for m in _manchas_propias:
@@ -566,8 +604,12 @@ func _reventar() -> void:
 	_inflando = -1.0
 	explotado = true
 	_t_muerto = 0.0
-	_mod.sin_cabeza = true
+	# Con el cuello cortado del modelo la cabeza no se achica (eso juntaba el cuello en un punto):
+	# se esconden sus materiales (los que terminan en "__cabeza").
+	_mod.sin_cabeza = not _munon_modelo
 	_mod.escala_cabeza = Vector3.ONE
+	if _munon_modelo:
+		_tapar_cabeza(true)
 	_papel.visible = false
 	_lbl_nombre.visible = false
 	_hoja.visible = false
@@ -582,7 +624,11 @@ func _reventar() -> void:
 	var n_sangre := Gore.nivel()
 	if _munon:
 		_munon.visible = true
-		(_munon.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.02, 0.03) if n_sangre < 2 else Color(0.12, 0.1, 0.1)
+		if _munon_modelo:
+			# Sangre "Nada": el corte gris oscuro, sin carne.
+			_munon.material_override = _mat_munon_gris() if n_sangre >= 2 else null
+		else:
+			(_munon.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.02, 0.03) if n_sangre < 2 else Color(0.12, 0.1, 0.1)
 	if _chorro and n_sangre < 2:
 		_chorro.amount = 220 if n_sangre == 0 else 50
 		_chorro.restart()
@@ -984,6 +1030,14 @@ const ABRE_MUERTO := [0.08, 0.0, 0.06, 0.14, 0.35]
 func _manos_muerto(delta: float) -> void:
 	_mod.giro_torso = move_toward(_mod.giro_torso, 0.0, delta * 4.0)
 	var w := clampf(_t_muerto / 0.5, 0.0, 1.0)
+	# Brazos del que se desplomó: las manos abiertas sobre el mantel, a los costados de donde cae el
+	# pecho, y los codos afuera, a la altura de la mesa. Con los codos de estar sentado (abajo, junto a
+	# la cadera) quedaban debajo del mantel y los antebrazos salían sueltos (partida de 2026-12-28).
+	var k := 1.0 - exp(-delta * 5.0)
+	_mano_r = _mano_r.lerp(Vector3(MANO_MUERTO_X, MESA_Y + 0.01, _z_mano - 0.02), k)
+	_mano_l = _mano_l.lerp(Vector3(-MANO_MUERTO_X, MESA_Y + 0.01, _z_mano - 0.02), k)
+	_codo_r = _codo_r.lerp(Vector3(0.75, MESA_Y + 0.12, _z_mano + 0.15), k)
+	_codo_l = _codo_l.lerp(Vector3(-0.75, MESA_Y + 0.12, _z_mano + 0.15), k)
 	for lado in ["r", "l"]:
 		var signo := 1.0 if lado == "r" else -1.0
 		# Los dedos para adelante y un poco hacia afuera, pegados al mantel; la palma mira a la mesa.
@@ -1833,8 +1887,9 @@ func _cargar_modelo() -> void:
 	_z_pecho = float(d.get("pecho_z", -0.22))
 	_skeleton = _modelo.find_child("Skeleton3D", true, false)
 	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
-		_malla = m
-		break
+		if m.name != "Z_munon":
+			_malla = m
+			break
 	_formas.clear()
 	if _malla and _malla.mesh:
 		for i in _malla.mesh.get_blend_shape_count():
@@ -1863,13 +1918,19 @@ func _cargar_modelo() -> void:
 		var cuello := BoneAttachment3D.new()
 		cuello.bone_name = "neck"
 		_skeleton.add_child(cuello)
-		_munon = Gore.munon()
+		# Cuello cortado: los modelos nuevos lo traen (Z_munon, con el ancho real del cuello). Si no,
+		# el disco viejo de Gore.
+		_munon = _modelo.find_child("Z_munon", true, false) as MeshInstance3D
+		_munon_modelo = _munon != null
+		_tapados.clear()
+		if _munon == null:
+			_munon = Gore.munon()
+			cuello.add_child(_munon)
+			# Arriba del cuello, no a una altura fija: en los de cuello largo (Lil Jirafa) quedaba adentro.
+			var i_cab := _skeleton.find_bone("head")
+			if i_cab >= 0 and _skeleton.get_bone_parent(i_cab) == _skeleton.find_bone("neck"):
+				_munon.position.y = maxf(0.07, _skeleton.get_bone_rest(i_cab).origin.length() * 0.9)
 		_munon.visible = false
-		cuello.add_child(_munon)
-		# Arriba del cuello, no a una altura fija: en los de cuello largo (Lil Jirafa) quedaba adentro.
-		var i_cab := _skeleton.find_bone("head")
-		if i_cab >= 0 and _skeleton.get_bone_parent(i_cab) == _skeleton.find_bone("neck"):
-			_munon.position.y = maxf(0.07, _skeleton.get_bone_rest(i_cab).origin.length() * 0.9)
 		_chorro = Gore.chorro()
 		cuello.add_child(_chorro)
 		_anclas.clear()

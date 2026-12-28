@@ -191,7 +191,40 @@ func _orientar(sk: Skeleton3D, hueso: String, a_skel: Basis, orient: Basis, peso
 	var gp := sk.get_bone_global_pose(i)
 	var actual := gp.basis.orthonormalized()
 	var obj := (a_skel.orthonormalized() * orient).orthonormalized()
+	obj = _limitar_muneca(actual, obj)
 	sk.set_bone_global_pose(i, Transform3D(actual.slerp(obj, clampf(peso, 0.0, 1.0)), gp.origin))
+
+
+## Una muñeca de verdad no gira más que esto respecto del antebrazo. Sin límite, al mirar muy
+## de costado el gesto pedía media vuelta de mano y la piel de la muñeca quedaba como un hilo
+## (Gustavo saludando hacia la derecha, partida de 2026-12-28).
+const TORSION_MAX := 0.8     ## giro sobre el eje del antebrazo (rad)
+const DOBLEZ_MAX := 1.3      ## doblar la mano para arriba/abajo/los costados (rad)
+
+func _limitar_muneca(actual: Basis, obj: Basis) -> Basis:
+	var q := Quaternion(obj * actual.inverse()).normalized()
+	if q.w < 0.0:
+		q = -q
+	var eje := actual.y.normalized()   # el hueso de la mano apunta por Y (hacia los dedos)
+	var v := Vector3(q.x, q.y, q.z)
+	var p := eje * v.dot(eje)
+	var torsion := Quaternion(p.x, p.y, p.z, q.w)
+	if torsion.length_squared() < 1e-8:
+		torsion = Quaternion()
+	torsion = torsion.normalized()
+	var doblez := (q * torsion.inverse()).normalized()
+	torsion = _recortar(torsion, TORSION_MAX)
+	doblez = _recortar(doblez, DOBLEZ_MAX)
+	return (Basis(doblez * torsion) * actual).orthonormalized()
+
+
+func _recortar(q: Quaternion, maximo: float) -> Quaternion:
+	if q.w < 0.0:
+		q = -q
+	var ang := 2.0 * acos(clampf(q.w, -1.0, 1.0))
+	if ang <= maximo or ang < 1e-5:
+		return q
+	return Quaternion(q.get_axis().normalized(), maximo)
 
 
 ## Punta aproximada de un dedo derecho (espacio del esqueleto).

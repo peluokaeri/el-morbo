@@ -38,22 +38,32 @@ func _armar() -> void:
 	if not _ya_cargo and ResourceLoader.exists(PANTALLA_CARGA):
 		carga = (load(PANTALLA_CARGA) as GDScript).new()
 		get_tree().root.add_child.call_deferred(carga)
+		# Si se sale del menú antes de terminar (entrar directo a una sala), la carga se cierra igual.
+		tree_exiting.connect(func():
+			if is_instance_valid(carga) and carga.has_method("terminar"):
+				carga.terminar())
 	_ya_cargo = true
+	var arbol := get_tree()
 	var claves: Array = Catalogo.ORDEN.duplicate()
 	claves.shuffle()
 	var n := mini(CUANTOS, claves.size())
 	var total := 3.0 + n
 	var hecho := 0.0
-	await get_tree().process_frame
-	await get_tree().process_frame
+	await arbol.process_frame
+	await arbol.process_frame
+	if not is_inside_tree():
+		Catalogo.esperar_bar = false
+		return
 	_vista.add_child(Bodegon.new())
 	hecho += 1.0
 	_progreso(carga, hecho / total)
-	await get_tree().process_frame
+	await arbol.process_frame
 	# Recién ahora, con el bar armado: si los modelos se cargan en otro hilo mientras se arma, a veces se cuelga.
 	Catalogo.esperar_bar = false
 	Catalogo.precargar()
 	await _esperar_modelo("res://personajes/crazy_music.glb", carga, hecho / total)
+	if not is_inside_tree():
+		return
 	var barman := preload("res://scripts/bartender.gd").new()
 	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
 	_vista.add_child(barman)
@@ -80,17 +90,20 @@ func _armar() -> void:
 		_progreso(carga, hecho / total)
 	# Unos cuadros más para que se compilen los materiales con todo a la vista, tapado por la carga.
 	for k in 8:
-		await get_tree().process_frame
+		await arbol.process_frame
+	if not is_inside_tree():
+		return
 	_progreso(carga, 1.0)
 	if carga and is_instance_valid(carga) and carga.has_method("terminar"):
 		carga.terminar()
 
 
 func _esperar_modelo(ruta: String, carga: Node, p: float) -> void:
+	var arbol := get_tree()
 	var limite := Time.get_ticks_msec() + 15000
-	while not Catalogo.cargado(ruta) and Time.get_ticks_msec() < limite:
+	while arbol and not Catalogo.cargado(ruta) and Time.get_ticks_msec() < limite:
 		_progreso(carga, p)
-		await get_tree().process_frame
+		await arbol.process_frame
 
 
 func _progreso(carga: Node, p: float) -> void:

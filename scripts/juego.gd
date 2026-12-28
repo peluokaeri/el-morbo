@@ -184,26 +184,8 @@ func fin_de_minijuego() -> void:
 	iniciar_minijuego(_noche_cola.pop_front(), _noche_opciones)
 
 
-## Solo el host: arranca la noche completa. Orden: los de preguntas mezclados y la ruleta de cierre.
-func iniciar_noche(opciones: Dictionary = {}) -> void:
-	if not Red.soy_host() or en_minijuego or Red.jugadores.size() < 2:
-		return
-	var cola := ["numero", "quien"]
-	if Red.jugadores.size() >= int(MINIJUEGOS["impostor"]["minimo"]):
-		cola.append("impostor")
-	cola.shuffle()
-	cola.append("ruleta")
-	_noche_cola = cola
-	_noche_opciones = opciones
-	noche_activa = true
-	noche_total = cola.size()
-	noche_n = 1
-	puntos_noche = {}
-	for id in Red.jugadores:
-		puntos_noche[id] = 0
-	_set_noche.rpc(true, noche_n, noche_total, puntos_noche)
-	iniciar_minijuego(_noche_cola.pop_front(), opciones)
-
+## La noche completa se sacó (pelu, 2026-12-28: "es medio bodrio jugarla toda"). Lo que queda de
+## noche_activa nunca se prende; la foto grupal (_foto_final / mesa.foto_grupal) se guarda para otro lugar.
 
 ## [[id, puntos], ...] de mayor a menor.
 func _ranking_noche() -> Array:
