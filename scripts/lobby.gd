@@ -466,7 +466,7 @@ func _armar_partida() -> void:
 	izq.add_child(_caja_cats)
 	_caja_cats.add_child(Tema.negrita("De qué salen los famosos"))
 	var grilla := GridContainer.new()
-	grilla.columns = 3
+	grilla.columns = 4
 	grilla.add_theme_constant_override("h_separation", 22)
 	grilla.add_theme_constant_override("v_separation", 2)
 	_caja_cats.add_child(grilla)

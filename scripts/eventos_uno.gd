@@ -64,12 +64,12 @@ var _velas := 0
 var _soplo := 0.0
 var _toques := 0
 var _tortazo: Node3D
-var _crema: ColorRect
+var _crema: UiCrema
 
 # Gol
 var _festejaron: Array = []
 var _gol_abierto := false
-var _pechos: Dictionary = {}        ## id -> Label3D
+var _pechos: Dictionary = {}        ## id -> cartelito 3D
 
 # Vendedor
 var _rata: Node3D
@@ -87,7 +87,7 @@ var _neg_ext := 0.0
 var _neg_medias := 0
 
 # Parrilla
-var _humo_ui: ColorRect
+var _humo_ui: UiHumo
 var _humo := 0.0
 var _humo_3d: CPUParticles3D
 
@@ -488,15 +488,10 @@ func _cumple_fin(id: int, soplo: bool) -> void:
 		Sonidos.tocar_en("risa", p.posicion_ojos(), -6.0)
 	if id == _yo():
 		mesa.aviso_temporal("¡Tortazo!")
-		_crema = ColorRect.new()
-		_crema.color = Color(0.98, 0.94, 0.86, 0.97)
-		_crema.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_crema.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_crema = UiCrema.new()
 		mesa.ui_lienzo().add_child(_crema)
 		mesa.ui_lienzo().move_child(_crema, 0)
-		var tw := _crema.create_tween()
-		tw.tween_interval(CUMPLE_TORTAZO - 2.5)
-		tw.tween_property(_crema, "color:a", 0.0, 2.5)
+		_crema.tirar(CUMPLE_TORTAZO)
 	elif p and p._cabeza_att and ResourceLoader.exists("res://modelos/eventos/tortazo.glb"):
 		mesa.aviso_temporal("Tortazo para %s" % Red.nombre_de(id))
 		_tortazo = (load("res://modelos/eventos/tortazo.glb") as PackedScene).instantiate()
@@ -583,13 +578,12 @@ func _poner_pecho(id: int) -> void:
 	var p = mesa.personaje_de(id)
 	if p == null or _pechos.has(id):
 		return
-	var l := Label3D.new()
-	l.text = "Pecho frío"
-	l.font_size = 56
-	l.outline_size = 12
-	l.modulate = Color(0.6, 0.85, 1.0)
+	var l := Sprite3D.new()
+	l.texture = preload("res://datos/ui/pecho_frio.png")
+	l.pixel_size = 0.00085
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = false
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	l.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
 	mesa.add_child(l)
 	_pechos[id] = l
 	l.visible = id != _yo()
@@ -598,7 +592,7 @@ func _poner_pecho(id: int) -> void:
 func _mover_pechos() -> void:
 	for id in _pechos:
 		var p = mesa.personaje_de(id)
-		var l: Label3D = _pechos[id]
+		var l: Sprite3D = _pechos[id]
 		if p and is_instance_valid(l):
 			l.global_position = p.posicion_ojos() + Vector3(0, 0.42, 0)
 
@@ -637,7 +631,8 @@ func _parrilla_local(si: bool) -> void:
 			_humo_3d.scale_amount_min = 0.6
 			_humo_3d.scale_amount_max = 1.6
 			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.45, 0.43, 0.42, 0.22)
+			m.albedo_color = Color(0.45, 0.43, 0.42, 0.3)
+			m.albedo_texture = _bocanada()
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -651,14 +646,9 @@ func _parrilla_local(si: bool) -> void:
 		if _humo_3d:
 			_humo_3d.emitting = true
 		if _humo_ui == null and mesa:
-			_humo_ui = ColorRect.new()
-			_humo_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_humo_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			_humo_ui.color = Color(0.55, 0.53, 0.5, 0.0)
+			_humo_ui = UiHumo.new()
 			mesa.ui_lienzo().add_child(_humo_ui)
 			mesa.ui_lienzo().move_child(_humo_ui, 0)
-		if _humo_ui:
-			_humo_ui.visible = true
 		_humo = 0.001
 		eventos.poner_indicador("Se quema la parrilla: mové el mouse o soplá para sacarte el humo", 0.0)
 	else:
@@ -666,8 +656,7 @@ func _parrilla_local(si: bool) -> void:
 			_humo_3d.emitting = false
 		_humo = 0.0
 		if _humo_ui:
-			_humo_ui.visible = false
-			_humo_ui.color.a = 0.0
+			_humo_ui.poner(0.0)
 		if eventos:
 			eventos.poner_indicador("", 0.0)
 
@@ -675,12 +664,26 @@ func _parrilla_local(si: bool) -> void:
 var _mouse_humo := Vector2.ZERO
 
 
+## Una bocanada redonda y difusa para las partículas del humo.
+static func _bocanada() -> GradientTexture2D:
+	var g := GradientTexture2D.new()
+	g.gradient = Gradient.new()
+	g.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	g.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	g.width = 128
+	g.height = 128
+	return g
+
+
 func _parrilla_paso(delta: float) -> void:
 	if corriendo != "parrilla":
 		return
 	var yo = mesa.personaje_de(_yo())
 	if yo == null or yo.explotado:
-		_humo_ui.color.a = 0.0
+		_humo_ui.poner(0.0)
 		return
 	_humo = clampf(_humo + delta * 0.08, 0.0, 1.0)
 	var mov := Input.get_last_mouse_velocity().length()
@@ -688,7 +691,7 @@ func _parrilla_paso(delta: float) -> void:
 		_humo = maxf(_humo - delta * mov * 0.00012, 0.0)
 	if Micro.hablando and Micro.nivel > 0.25:
 		_humo = maxf(_humo - delta * 0.5, 0.0)
-	_humo_ui.color.a = _humo * 0.88
+	_humo_ui.poner(_humo)
 
 
 # --- El vendedor (sorpresa: suena la puerta y entra la rata) -----------------------------
