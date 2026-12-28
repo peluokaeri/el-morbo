@@ -140,6 +140,11 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.32
+
+- Interfaz nueva en todo el juego: menú, opciones, lobby, turnos, reglas, papel del impostor, sorteo de eventos, gestos, puntos y pausa con el volumen de cada jugador.
+- Chat en papelitos, vidas de la ruleta en fósforos, etiquetas nuevas en los ítems.
+
 ## Alfa 0.1.31
 
 - Ruleta: "Mano larga" ahora te pone la cámara sobre los ítems del otro; elegís con A/D o ←/→ y E, y el ítem se guarda (no se usa al instante).
