@@ -140,6 +140,10 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.36
+- El vendedor ahora es una rata de tamaño real: entra por la puerta, rodea la mesa por el piso, se sube de un salto entre dos sillas y se para sobre la mesa frente al que le quiere vender, con la valija abierta. Al negarle 3 veces con la cabeza, se va ofendida por el mismo camino. Todos la ven igual.
+- Interfaz (hilo de la interfaz): crema que chorrea en el tortazo, humo con forma en la parrilla, cartel de "Pecho frío" dibujado y la opción del ñaca ñaca con el estilo de la sala.
+
 ## Alfa 0.1.35
 - Eventos nuevos en el sorteo: **Modorra** (se te cierran los ojos; mové el mouse o te dormís sobre la mesa roncando 8 s), **La silla coja** (equilibrio con A y D; si te caés mirás desde el piso 10 s) y **Feliz cumpleaños** (soplá las 5 velitas con el micrófono o con Espacio en 12 s, o tortazo en la cara).
 - Sorpresas nuevas: **Gol** (la radio canta un gol; el que no festeja en 5 s con un gesto o hablando lleva "Pecho frío" 30 s), **Se quema la parrilla** (sale humo de la cocina y te tapa la vista; mové el mouse o soplá) y **El vendedor** (suena la puerta, entra la rata y te pone las medias en la cara hasta que niegues con la cabeza 3 veces).
