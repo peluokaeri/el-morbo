@@ -191,10 +191,12 @@ func _siguiente_turno(repite: bool) -> void:
 			_esposas_sueltas.rpc(id)
 			continue
 		_sin_items = 0
-		if presos.has(id):
+		if presos.has(id) or salteados.has(id):
+			var cana := presos.has(id)
 			soltar_preso(id)
+			salteados.erase(id)
 			_sin_items = id
-			_preso_sin_items.rpc(id)
+			_preso_sin_items.rpc(id, cana)
 		_set_fase.rpc("turno", vidas, vivos)
 		_set_turno.rpc(idx)
 		return
@@ -1140,11 +1142,14 @@ func _armar_hud() -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _preso_sin_items(id: int) -> void:
+func _preso_sin_items(id: int, cana := true) -> void:
+	var por := "Estás en cana" if cana else "Estás castigado"
 	if id == yo():
-		_aviso_ruleta("Estás en cana: este turno no podés usar objetos", 3.5)
-	else:
+		_aviso_ruleta("%s: este turno no podés usar objetos" % por, 3.5)
+	elif cana:
 		_aviso_ruleta("%s está en cana: este turno sin objetos" % Red.nombre_de(id), 3.0)
+	else:
+		_aviso_ruleta("%s: este turno sin objetos" % Red.nombre_de(id), 3.0)
 
 
 func _aviso_ruleta(texto: String, seg: float = 2.6) -> void:

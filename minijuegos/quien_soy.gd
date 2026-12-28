@@ -357,8 +357,8 @@ func _resultado(id: int, texto: String, ok: bool, quedan: int) -> void:
 	var p = mesa.personaje_de(id)
 	if ok and not acertaron.has(id):
 		acertaron.append(id)
-		# El premio es solo para el que ganó el minijuego: el primero que acierta (pelu, 2026-12-28).
-		if multiplayer.is_server() and mesa.premios and acertaron.size() == 1:
+		# Premio para todos los que aciertan en este minijuego, y para nadie más (pelu, 2026-12-28).
+		if multiplayer.is_server() and mesa.premios:
 			mesa.premios.gano(id)   # el bartender le lleva cerveza y maníes
 	if p:
 		if texto != "":

@@ -29,7 +29,9 @@ var _boton_apretado := false   ## ya lo apretaron en este turno (esperando que p
 var presos: Dictionary = {}
 ## Los que fueron en cana en este minijuego (solo host). Si ganan, no hay premio del bartender y lo que
 ## ganaron en este minijuego no suma (así la policía también le pega al que ya adivinó).
+const PRESO_SIN_TURNO_SEG := 30.0   ## preso que ya no tiene turnos: mudo este tiempo
 var multados: Dictionary = {}
+var salteados: Dictionary = {}     ## pierden el próximo turno sin quedar mudos (La cuenta, Lavar los platos)
 
 
 func preparar(datos: Dictionary) -> void:
@@ -101,6 +103,17 @@ func meter_preso(id: int) -> void:
 	_marcar_preso.rpc(id, true)
 	if mesa and mesa.premios:
 		mesa.premios.confiscar(id)
+	# El que ya ganó (o ya no juega) no vuelve a tener turno para "perderlo": queda mudo un rato fijo.
+	get_tree().create_timer(PRESO_SIN_TURNO_SEG).timeout.connect(func():
+		if is_instance_valid(self) and not finalizado and presos.has(id) and not puede_jugar(id):
+			soltar_preso(id))
+
+
+## Host: pierde su próximo turno, sin mutearlo (eventos La cuenta y Lavar los platos).
+func castigar_turno(id: int) -> void:
+	if not multiplayer.is_server() or finalizado or not orden.has(id):
+		return
+	salteados[id] = true
 
 
 ## Host: el preso cumplió (perdió su turno o ya no juega).
@@ -184,6 +197,15 @@ func avisar(texto: String) -> void:
 		_aviso.rpc(texto)
 
 
+@rpc("authority", "call_local", "reliable")
+func _noticia_salteado(id: int) -> void:
+	if mesa:
+		if id == yo():
+			mesa.aviso_temporal("Perdés este turno")
+		else:
+			mesa.aviso_temporal("%s pierde el turno" % Red.nombre_de(id))
+
+
 ## Solo host: pasa al próximo jugador que pueda jugar (sentido horario).
 func pasar_turno() -> void:
 	if not multiplayer.is_server() or finalizado:
@@ -198,12 +220,19 @@ func pasar_turno() -> void:
 		var id: int = orden[idx]
 		if not puede_jugar(id):
 			soltar_preso(id)
+			salteados.erase(id)
 			continue
 		# El preso pierde este turno (salvo que sea el único que puede jugar).
 		if presos.has(id) and libres > 0:
 			soltar_preso(id)
+			salteados.erase(id)
 			_noticia_preso.rpc(id)
 			continue
+		if salteados.has(id) and libres > 1:
+			salteados.erase(id)
+			_noticia_salteado.rpc(id)
+			continue
+		salteados.erase(id)
 		soltar_preso(id)
 		_set_turno.rpc(idx)
 		return

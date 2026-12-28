@@ -349,6 +349,11 @@ func _guardar_foto(img: Image) -> String:
 	return ruta if img.save_png(ruta) == OK else ""
 
 
+## El lienzo de la interfaz de la mesa (para los platos y los párpados de los eventos).
+func ui_lienzo() -> Control:
+	return _ui
+
+
 ## Susurro: a quién le hablás bajito. Es el vecino de asiento (izquierda o derecha)
 ## que te queda más para el lado que estás mirando.
 func vecino_mirado() -> int:
@@ -780,6 +785,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 		if event is InputEventMouseMotion:
 			return
+	# Eventos entre todos: G pasa la cuenta, Espacio saca platos (no mientras escribís).
+	if event is InputEventKey and event.pressed and not event.echo and eventos and eventos.juntos \
+			and not (minijuego and "_escribiendo" in minijuego and minijuego._escribiendo):
+		if event.keycode == KEY_G and eventos.juntos.intentar_pasar():
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_SPACE and eventos.juntos.intentar_platos():
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.keycode == KEY_T and not event.echo:
 		if event.pressed and _puede_gesticular():
 			_ruleta.abrir()
@@ -834,6 +848,8 @@ func _gesto(clave: String) -> void:
 	var p = personaje_de(id)
 	if p != null and not p.explotado:
 		p.hacer_gesto(clave)
+		if multiplayer.is_server() and eventos and eventos.juntos:
+			eventos.juntos.al_gesto(id, clave)   # "El último paga"
 
 
 func _notification(what: int) -> void:

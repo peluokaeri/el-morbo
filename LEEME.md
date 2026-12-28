@@ -140,6 +140,14 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.34
+- Eventos nuevos en el sorteo: **La cuenta, por favor** (la carpetita anda por la mesa; G se la pasa al vecino que mirás; el que la tiene al final pierde su próximo turno, en la ruleta ese turno no usa objetos; salen los que ya ganaron; una vez por minijuego como mucho), **A lavar los platos** (te tapan la vista y se te escucha bajito; Espacio para sacarlos; si te llega el turno con platos, lo perdés) y **El último paga** (todos hacen el gesto que aparece; el último o el que no lo hace escucha apagado 30 s).
+- Los eventos tienen distinta probabilidad (peso en EVENTOS). La cuenta y los platos no salen en el Impostor.
+- El mesero premia a todos los que adivinan en el número y en ¿Quién soy?.
+- El preso que ya ganó queda mudo 30 s y se suelta.
+- Personajes mejorados sin pelos ni plumas.
+- Interfaz: naipes, gesto grande, párpados y platos (hilo de la interfaz).
+
 ## Alfa 0.1.33
 
 - Personajes: quedan El Tano, Don Mono, Beto, Baby Cacapoop, Trapstar, Gustavo y Tito (nuevo, el oso). Drowned, Marselo y Lil Jirafa salen del juego (los modelos quedan en la carpeta). Se pueden repetir personajes.

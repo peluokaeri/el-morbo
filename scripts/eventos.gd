@@ -16,6 +16,10 @@ const EVENTOS := {
 	"ardillas": {"nombre": "Alvin y las ardillas", "icono": "🐿", "sub": "Todos con voz de ardilla", "dur": 30.0, "color": Color(0.95, 0.6, 0.2)},
 	"atados": {"nombre": "Tres atados por día", "icono": "🚬", "sub": "Todos con voz de fumador", "dur": 30.0, "color": Color(0.6, 0.6, 0.65)},
 	# "luz" (apagón) sacado por pelu 2026-12-28: no era divertido. Su código (_luz) queda por si vuelve con otra forma.
+	# Los que se juegan entre todos (scripts/eventos_juntos.gd). "peso" = qué tan seguido salen.
+	"cuenta": {"nombre": "La cuenta, por favor", "icono": "🧾", "sub": "Pasala: el que la tenga al final pierde el turno", "color": Color(0.9, 0.8, 0.55), "juntos": true, "peso": 1.0},
+	"platos": {"nombre": "A lavar los platos", "icono": "🍽", "sub": "Sacátelos de encima antes de que te toque", "color": Color(0.75, 0.85, 0.9), "juntos": true, "peso": 2.0},
+	"ultimo": {"nombre": "El último paga", "icono": "✋", "sub": "Hagan el gesto. El último escucha mal", "color": Color(0.95, 0.75, 0.3), "juntos": true, "peso": 3.0},
 	"tinto": {"nombre": "Se le fue la mano con el tinto", "icono": "🍷", "sub": "%s está en pedo", "dur": 40.0, "color": Color(0.85, 0.15, 0.3)},
 	# Sorpresas: no pasan por el jackpot, caen de golpe.
 	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable de más va en cana y se queda mudo", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
@@ -56,6 +60,9 @@ var _cartel: Label
 var _sub: Label
 var _indicador: Label
 var _medidor: UiMedidorVoz
+var _lienzo: Control
+var juntos: Node                     ## scripts/eventos_juntos.gd
+var _cuenta_ya := false             ## La cuenta sale una vez por minijuego como mucho
 
 
 static var _fuente_emoji: Font = null
@@ -75,9 +82,30 @@ static func fuente_con_emoji() -> Font:
 
 func _ready() -> void:
 	_armar_ui()
+	juntos = preload("res://scripts/eventos_juntos.gd").new()
+	juntos.name = "Juntos"
+	juntos.eventos = self
+	add_child(juntos)
+
+
+func _set_mesa_juntos() -> void:
+	if juntos and juntos.mesa != mesa:
+		juntos.mesa = mesa
+
+
+## Para los eventos de Juntos: el lienzo de los carteles y el texto chico de abajo.
+func lienzo() -> Control:
+	return _lienzo
+
+
+func poner_indicador(texto: String, _seg: float) -> void:
+	if _indicador:
+		_indicador.text = texto
+		_indicador.visible = texto != ""
 
 
 func _process(delta: float) -> void:
+	_set_mesa_juntos()
 	if activo != "" and _resta > 0.0:
 		_resta -= delta
 		_indicador.text = "" if activo == "policia" else "%s: %d s" % [EVENTOS[activo].nombre, ceili(maxf(_resta, 0.0))]
@@ -124,9 +152,18 @@ func _lanzar(clave: String = "") -> void:
 			claves.erase("policia")
 		if _temblo:
 			claves.erase("temblor")
-		clave = claves[randi() % claves.size()]
+		if _cuenta_ya:
+			claves.erase("cuenta")
+		for c in claves.duplicate():
+			if EVENTOS[c].get("juntos", false) and not juntos.admite(c):
+				claves.erase(c)
+		clave = _sortear(claves)
 	elif clave == "policia" and not mesa.minijuego.admite_policia():
 		return
+	elif EVENTOS.get(clave, {}).get("juntos", false) and not juntos.admite(clave):
+		return
+	if clave == "cuenta":
+		_cuenta_ya = true
 	_ultimo = clave
 	_cuantos += 1
 	_prox = -1.0
@@ -140,6 +177,19 @@ func _lanzar(clave: String = "") -> void:
 		objetivo = vivos[randi() % vivos.size()]
 	var semilla := randi()
 	_evento.rpc(clave, objetivo, mapa, semilla)
+
+
+## Al azar según el "peso" de cada uno (2 si no dice nada).
+func _sortear(claves: Array) -> String:
+	var total := 0.0
+	for c in claves:
+		total += float(EVENTOS[c].get("peso", 2.0))
+	var r := randf() * total
+	for c in claves:
+		r -= float(EVENTOS[c].get("peso", 2.0))
+		if r <= 0.0:
+			return c
+	return claves[-1]
 
 
 ## Para probar: el host puede forzar uno (F9 en el host, ver mesa).
@@ -169,6 +219,13 @@ func _evento(clave: String, objetivo: int, mapa: Dictionary, semilla: int) -> vo
 	await _jackpot(clave, semilla, sub)
 	if gen != _gen:
 		return
+	if ev.get("juntos", false):
+		# Dura lo que dure: lo maneja el host y avisa cuando termina.
+		if multiplayer.is_server():
+			await juntos.correr(clave)
+			if gen == _gen:
+				_termino_juntos.rpc()
+		return
 	_aplicar(clave, objetivo, mapa, true)
 	_resta = float(ev.dur)
 	_indicador.visible = true
@@ -176,6 +233,12 @@ func _evento(clave: String, objetivo: int, mapa: Dictionary, semilla: int) -> vo
 	if gen != _gen:
 		return
 	_aplicar(clave, objetivo, mapa, false)
+	activo = ""
+	_indicador.visible = false
+
+
+@rpc("authority", "call_local", "reliable")
+func _termino_juntos() -> void:
 	activo = ""
 	_indicador.visible = false
 
@@ -242,6 +305,9 @@ func limpiar() -> void:
 			var b := _bodegon()
 			if b:
 				b.policia(false)
+	if juntos:
+		juntos.limpiar()
+	_cuenta_ya = false
 	_midiendo = false
 	_hablado.clear()
 	_gen += 1
@@ -485,6 +551,7 @@ func _armar_ui() -> void:
 	add_child(_capa)
 	var lienzo := Lienzo.new()
 	_capa.add_child(lienzo)
+	_lienzo = lienzo
 
 	# La tragamonedas de "La suerte del bodegón"
 	var eje := Control.new()

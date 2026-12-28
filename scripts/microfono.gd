@@ -27,6 +27,7 @@ var nivel := 0.0            ## 0..1, suavizado
 var hablando := false
 var ganancia := 1.0         ## volumen de tu micrófono (0 a 2): lo que les llega a los demás
 var _morir_n := 0
+var atenuar: Dictionary = {}       ## evento "Lavar los platos": id -> cuánto se le escucha (0 a 1)
 var redireccion: Dictionary = {}   ## evento "Teléfono descompuesto": id -> id del personaje por donde sale su voz
 ## Susurro: mantenés la tecla y tu voz le llega solo al de al lado (al que estás mirando).
 var tecla_susurro: int = KEY_B
@@ -451,9 +452,10 @@ func recibir_voz(id: int, bytes: PackedByteArray, boca_k: float = 1.0) -> void:
 	var frames := PackedVector2Array()
 	frames.resize(bytes.size())
 	var suma := 0.0
+	var k := float(atenuar.get(id, 1.0))
 	for i in bytes.size():
 		var v := _ulaw_dec[bytes[i]]
-		frames[i] = Vector2(v, v)
+		frames[i] = Vector2(v, v) * k
 		suma += v * v
 	var rms := sqrt(suma / maxf(float(bytes.size()), 1.0))
 	var boca := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -40.0, -12.0, 0.0, 1.0), 0.0, 1.0)
