@@ -46,7 +46,7 @@ const MODOS := [
 		"resumen": "Todos los juegos seguidos, con un puntaje de la noche. Gana el que más suma y al final hay foto grupal.",
 		"texto": """• El número, ¿Quién soy? y el Impostor (si son 3 o más) en orden al azar, y la ruleta rusa cierra la noche.
 • Cada juego reparte sus puntos de siempre y se van sumando. Entre juego y juego aparece la tabla de cómo va la noche.
-• Al final todos vuelven a la mesa (los que explotaron también), miran a la cámara y se saca la foto grupal con el ganador coronado. La foto se guarda en Imágenes/El Morbo.""",
+• Al final todos vuelven a la mesa (los que explotaron también), miran a la cámara y se saca la foto grupal con el ganador coronado. La foto se guarda en Imágenes/La cuenta, por favor.""",
 	},
 ]
 
@@ -100,7 +100,7 @@ func _ready() -> void:
 	izq.custom_minimum_size.x = 360
 	izq.add_theme_constant_override("separation", 12)
 	fila.add_child(izq)
-	var logo := Tema.titulo("EL MORBO", 76)
+	var logo := Tema.titulo("LA CUENTA, POR FAVOR", 60)
 	izq.add_child(logo)
 	var sub := Tema.label("bodegón de minijuegos  ·  alfa 0.1." + Red.VERSION.get_slice(".", 2), 18, Color(1, 0.9, 0.75, 0.7))
 	izq.add_child(sub)
@@ -177,7 +177,7 @@ func _panel_jugar() -> Control:
 	fila.add_theme_constant_override("separation", 8)
 	caja.add_child(fila)
 	_codigo = LineEdit.new()
-	_codigo.placeholder_text = "Código de la sala (MORBO-1234)"
+	_codigo.placeholder_text = "Código de la sala (MESA-1234)"
 	_codigo.secret = true   # no se ve en pantalla (por si estás transmitiendo)
 	_codigo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_codigo.text_submitted.connect(func(_t): _on_unirse_codigo())
@@ -393,7 +393,7 @@ func _on_unirse_codigo() -> void:
 		return
 	var codigo := Red.normalizar_codigo(_codigo.text)
 	if codigo == "":
-		mostrar_estado("Poné el código de la sala (MORBO-1234, o solo los 4 números).")
+		mostrar_estado("Poné el código de la sala (MESA-1234, o solo los 4 números).")
 		_codigo.grab_focus()
 		return
 	_codigo.text = codigo

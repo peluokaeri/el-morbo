@@ -220,7 +220,7 @@ func foto_grupal(ranking: Array, segundos: float) -> void:
 		corona.global_position = personajes[ganador].posicion_ojos() + Vector3(0, 0.42, 0)
 	_actualizar_controles()
 	var titulo := "¡GANÓ %s!" % Red.nombre_de(ganador).to_upper() if ganador != 0 else "FIN DE LA NOCHE"
-	var pie := "EL MORBO  ·  %s  ·  Ganó %s con %d pts" % [Time.get_date_string_from_system(), Red.nombre_de(ganador), int(ranking[0][1]) if ganador != 0 else 0]
+	var pie := "LA CUENTA, POR FAVOR  ·  %s  ·  Ganó %s con %d pts" % [Time.get_date_string_from_system(), Red.nombre_de(ganador), int(ranking[0][1]) if ganador != 0 else 0]
 	# Capa de la foto: cuenta regresiva, flash y la foto como polaroid
 	_foto_ui = Control.new()
 	_foto_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -279,7 +279,7 @@ func foto_grupal(ranking: Array, segundos: float) -> void:
 	col.add_child(tr)
 	var donde := ""
 	if ruta != "":
-		donde = "\nGuardada en Imágenes/El Morbo" if ruta.begins_with(OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)) and OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) != "" else "\nGuardada: " + ruta.get_file()
+		donde = "\nGuardada en Imágenes/La cuenta, por favor" if ruta.begins_with(OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)) and OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) != "" else "\nGuardada: " + ruta.get_file()
 	var lbl := Tema.label(pie + donde, 18, Color(0.15, 0.1, 0.08))
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(lbl)
@@ -328,12 +328,12 @@ func _mirar_a_la_camara() -> void:
 		p.set_mirada(yaw, pitch)
 
 
-## Guarda la foto en Imágenes/El Morbo (o en la carpeta del juego si no se puede).
+## Guarda la foto en Imágenes/La cuenta, por favor (o en la carpeta del juego si no se puede).
 func _guardar_foto(img: Image) -> String:
 	var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
 	if dir == "":
 		dir = OS.get_user_data_dir()
-	dir = dir.path_join("El Morbo")
+	dir = dir.path_join("La cuenta, por favor")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var nombre := "noche_%s.png" % Time.get_datetime_string_from_system().replace(":", "-").replace("T", "_")
 	var ruta := dir.path_join(nombre)

@@ -16,6 +16,16 @@ const SANGRES := ["Mucha", "Poca", "Nada (polvo en vez de sangre)"]
 var sangre := 0
 
 
+## El juego se llamaba "El Morbo" y Godot guarda las opciones en una carpeta con el nombre del juego.
+## Al cambiarlo a "La cuenta, por favor" (2026-12-28), la primera vez se copian las opciones viejas.
+func _init() -> void:
+	if FileAccess.file_exists("user://config.cfg"):
+		return
+	var viejo := OS.get_user_data_dir().get_base_dir().path_join("El Morbo").path_join("config.cfg")
+	if FileAccess.file_exists(viejo):
+		DirAccess.copy_absolute(viejo, OS.get_user_data_dir().path_join("config.cfg"))
+
+
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)

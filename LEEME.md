@@ -1,4 +1,6 @@
-# El Morbo
+# La cuenta, por favor
+
+(Antes se llamaba El Morbo. El repositorio y las carpetas siguen con el nombre viejo.)
 
 Party game de minijuegos en un bodegón argentino. Godot 4.8, multijugador host + amigos (sin servidores propios: salas con código por Epic Online Services, o por IP).
 
@@ -16,7 +18,7 @@ Al apretar F5 se abren 3 ventanas: en una abrís **Avanzado: jugar por IP** y to
 
 ## Jugar con amigos por internet: sala con código (Epic Online Services)
 
-1. El host toca **Crear sala**. Arriba a la izquierda del lobby aparece el código, tipo **MORBO-4821** (click para copiarlo).
+1. El host toca **Crear sala**. Arriba a la izquierda del lobby aparece el código, tipo **MESA-4821** (click para copiarlo).
 2. Los demás lo escriben (alcanza con los 4 números) y tocan **Entrar**.
 
 No hace falta Tailscale ni abrir puertos: se conectan P2P y, si el router no deja, por los relays de Epic.
@@ -44,7 +46,7 @@ Sin ese archivo el juego anda igual, pero solo por IP.
 2. **Proyecto → Exportar…** → ya está el preset **Windows** → **Exportar proyecto** (sacale el tilde a *Exportar con depuración*).
    Ya viene apuntando a la carpeta `exportar/` del proyecto (existe siempre): dejá la ruta como está y dale Guardar.
    Si preferís otra carpeta, elegila con el botón **Examinar** (la carpeta tiene que existir).
-3. Quedan `ElMorbo.exe` + `EOSSDK-Win64-Shipping.dll`, `libeosg...dll` y `xaudio2_9redist.dll`. Pasá **toda la carpeta** en un zip.
+3. Quedan `LaCuentaPorFavor.exe` + `EOSSDK-Win64-Shipping.dll`, `libeosg...dll` y `xaudio2_9redist.dll`. Pasá **toda la carpeta** en un zip.
 4. Para una versión nueva: subí `Red.VERSION` y `config/version`, exportá de nuevo y reemplazá el zip en el link de descarga.
 
 ### Por IP (Tailscale o misma red), como antes
@@ -113,7 +115,7 @@ Controles:
 ## Para jugar en stream (alfa 0.1.11)
 
 - La IP no aparece nunca en pantalla. Por IP, el host la copia con un botón en el lobby y se la pasa por privado; el campo para escribirla sale tapado.
-- El código de sala sale tapado (MORBO-••••): click lo copia, el ojito lo muestra 3 segundos. También se copia desde la pausa. El campo para escribirlo sale tapado.
+- El código de sala sale tapado (MESA-••••): click lo copia, el ojito lo muestra 3 segundos. También se copia desde la pausa. El campo para escribirlo sale tapado.
 - Con Epic todo pasa por los servidores de Epic (relay forzado, `HP2P.set_relay_control(ForceRelays)` en `red.gd`): nadie ve la IP de otro jugador.
 - No hay lista de teclas en pantalla: están en la pausa (ESC). Cada tecla aparece cuando sirve ("E: tomar", "[E] Pasar turno"...). Arriba a la derecha solo queda el estado del micrófono cuando importa.
 
@@ -145,7 +147,8 @@ Correcciones de la primera partida con amigos:
 - Impostor: el cartel "SOS EL IMPOSTOR" (y el de tu famoso) ya no desaparece enseguida.
 - Gestos: mirando muy al costado o muy arriba/abajo, los brazos ya no se van para cualquier lado (el gesto sigue a la cabeza hasta cierto ángulo).
 - Bartender: ya no te trae otra cerveza sola. Solo trae cuando ganás el minijuego que se está jugando.
-- Ruleta: los números de tus ítems ya no quedan metidos abajo de la mesa. Las balas de fogueo son todas grises.
+- El juego se llama **La cuenta, por favor**. El código de sala ahora es MESA-1234. Las opciones guardadas se mantienen.
+- Ruleta: se sacaron los números de abajo de tus ítems (se eligen mirándolos + E, o con su tecla de la lista de abajo a la izquierda). Las balas de fogueo son todas grises.
 - Personajes: bocas corregidas (el labio de abajo ya no se despega al girar la cabeza), dorso de las manos sin pozo, corbata de Baby Cacapoop de una pieza.
 
 ## Alfa 0.1.29
@@ -189,7 +192,7 @@ Correcciones de la primera partida con amigos:
 ## Alfa 0.1.22
 
 - **Noche completa** (nuevo botón en el lobby, lo elige el host): el número, ¿Quién soy? y el Impostor (si son 3 o más) en orden al azar, y la **ruleta rusa cierra la noche**. Cada juego reparte sus puntos de siempre y se suman en un puntaje de la noche. Entre juego y juego aparece la tabla "Así va la noche" unos segundos y el próximo arranca solo. Si el host vuelve al lobby desde la pausa, la noche se corta.
-- **Foto grupal** al final de la noche: todos vuelven a la mesa (los que explotaron también), miran a una cámara alta en la esquina del salón y sonríen, el ganador con corona 👑 y papelitos. Cuenta 3, 2, 1, flash, y la foto queda en pantalla como polaroid con la fecha y el ganador. Se guarda en cada PC en **Imágenes/El Morbo**. Durante la cuenta se pueden hacer gestos con la T.
+- **Foto grupal** al final de la noche: todos vuelven a la mesa (los que explotaron también), miran a una cámara alta en la esquina del salón y sonríen, el ganador con corona 👑 y papelitos. Cuenta 3, 2, 1, flash, y la foto queda en pantalla como polaroid con la fecha y el ganador. Se guarda en cada PC en **Imágenes/La cuenta, por favor**. Durante la cuenta se pueden hacer gestos con la T.
 
 ## Alfa 0.1.21
 

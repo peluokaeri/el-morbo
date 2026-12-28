@@ -2,7 +2,7 @@ extends Node
 ## Red: conexión host/cliente. El host es la autoridad de todo: decide números, turnos y puntajes.
 ## Dos formas de entrar:
 ##  - Sala con código (Epic Online Services, plugin EOSG): login anónimo por Device ID, el host crea
-##    una sala MORBO-1234 y los demás la buscan por el código. Conecta P2P (o por relay de Epic).
+##    una sala MESA-1234 y los demás la buscan por el código. Conecta P2P (o por relay de Epic).
 ##  - Por IP (ENet), para Tailscale/ZeroTier o la misma PC.
 
 signal conectado                      ## Entré a la mesa (como host o cliente aceptado).
@@ -16,7 +16,7 @@ const PUERTO := 7777
 const MAX_JUGADORES := 8
 const VERSION := "0.10.30"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
-const PREFIJO_CODIGO := "MORBO-"
+const PREFIJO_CODIGO := "MESA-"   ## antes MORBO- (el bucket de Epic sigue siendo "elmorbo")
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
 const ARCHIVO_CRED := "res://eos_credenciales.cfg"
 
@@ -119,7 +119,7 @@ func unirse_codigo(texto: String, nombre: String) -> void:
 		return
 	var codigo := normalizar_codigo(texto)
 	if codigo == "":
-		error_conexion.emit("El código tiene que ser tipo MORBO-1234.")
+		error_conexion.emit("El código tiene que ser tipo MESA-1234.")
 		return
 	cerrar()
 	mi_nombre = nombre
@@ -158,7 +158,7 @@ func unirse_codigo(texto: String, nombre: String) -> void:
 		error_conexion.emit("No pude entrar a la sala (%s)." % EOS.result_str(HMultiplayer.last_result))
 
 
-## "4821", "morbo 4821" o "MORBO-4821" -> "MORBO-4821". Vacío si no sirve.
+## "4821", "mesa 4821", "MESA-4821" (o el viejo "MORBO-4821") -> "MESA-4821". Vacío si no sirve.
 static func normalizar_codigo(texto: String) -> String:
 	var digitos := ""
 	for c in texto:
@@ -202,7 +202,7 @@ func _credenciales():
 			c.set(k, String(cfg.get_value("epic", k, "")).strip_edges())
 	else:
 		c = HCredentials.from_project_settings()
-	c.product_name = "El Morbo"
+	c.product_name = "La cuenta, por favor"
 	c.product_version = VERSION
 	if c.product_id == "" or c.sandbox_id == "" or c.deployment_id == "" or c.client_id == "" or c.client_secret == "":
 		return null

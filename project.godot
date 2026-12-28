@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="El Morbo"
+config/name="La cuenta, por favor"
 config/description="Party game de minijuegos en un bodegón."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")

@@ -1100,22 +1100,8 @@ func _refrescar_slots() -> void:
 			tw.tween_property(n, "global_position", destino, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			tw.tween_property(n, "scale", Vector3.ONE * ESCALA_ITEM, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			n.set_meta("base", destino)
-			if id == yo():
-				var l: Label3D = n.get_node_or_null("Numero")
-				if l == null:
-					l = Label3D.new()
-					l.name = "Numero"
-					l.font_size = 28
-					l.pixel_size = 0.001
-					l.outline_size = 8
-					l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-					# Antes estaba casi al ras de la mesa y, como mira a la cámara, la mitad quedaba
-					# metida abajo del mantel. Ahora flota adelante del ítem y la mesa no lo tapa.
-					l.no_depth_test = true
-					l.render_priority = 2
-					l.position = Vector3(0.0, 0.03, 0.06)
-					n.add_child(l)
-				l.text = str(i + 1)
+			# Sin número abajo de cada ítem (pelu, 2026-12-28): se elige mirándolo (se marca con el aro)
+			# + E, o con su tecla de la lista de abajo a la izquierda.
 
 
 func _material_resalte() -> StandardMaterial3D:

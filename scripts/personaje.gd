@@ -694,7 +694,7 @@ func reaccionar(tipo: String, donde: Vector3) -> void:
 	_sobresalto_dir = Vector2(lado * 0.22, 0.16)
 	set_expresion("eyes_wide", 1.1 + fuerza * 0.6)
 	if tipo == "explosion":
-		# Después del susto: asco o risa (es El Morbo)
+		# Después del susto: asco o risa (es La cuenta, por favor)
 		_expresion_luego = ["angry", "smile", "sad", "smile"][randi() % 4]
 		_expresion_luego_t = 1.4 + randf() * 0.6
 	else:
