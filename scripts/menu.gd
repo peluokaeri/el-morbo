@@ -38,15 +38,8 @@ const MODOS := [
 		"resumen": "Un revólver, balas de verdad y de fogueo, 3 vidas. Gana el último que queda.",
 		"texto": """• Al cargar se ve cuántas balas son de verdad y cuántas de fogueo. Entran mezcladas: tenés que acordarte.
 • En tu turno: mirás a alguien y E para dispararle, o F para dispararte a vos. Si te tirás a vos y era de fogueo, seguís jugando.
-• Cada uno tiene 3 vidas (los corazones arriba de la cabeza). Si te quedan, caés sobre la mesa y te levantás. Con la última, te explota la cabeza.
+• Cada uno tiene 3 vidas (los fósforos arriba de la cabeza). Si te quedan, caés sobre la mesa y te levantás. Con la última, te explota la cabeza.
 • Con cada carga se reparten 2 ítems (1-6 para usarlos): anteojos, sifón, fernet, esposas, facón, llamada anónima, moneda trucha, mano larga y empanada dudosa.""",
-	},
-	{
-		"nombre": "Noche completa",
-		"resumen": "Todos los juegos seguidos, con un puntaje de la noche. Gana el que más suma y al final hay foto grupal.",
-		"texto": """• El número, ¿Quién soy? y el Impostor (si son 3 o más) en orden al azar, y la ruleta rusa cierra la noche.
-• Cada juego reparte sus puntos de siempre y se van sumando. Entre juego y juego aparece la tabla de cómo va la noche.
-• Al final todos vuelven a la mesa (los que explotaron también), miran a la cámara y se saca la foto grupal con el ganador coronado. La foto se guarda en Imágenes/La cuenta, por favor.""",
 	},
 ]
 
@@ -87,7 +80,10 @@ func _ready() -> void:
 
 	var lienzo := Lienzo.new()
 	add_child(lienzo)
-	lienzo.add_child(_logo())
+	var logo := Logo.new()
+	logo.position.x = 450
+	logo.chapa.rotation_degrees = -1.2
+	lienzo.add_child(logo)
 
 	# El pizarrón con las opciones
 	var pizarron := Tema.pizarron(34, 26)
@@ -135,37 +131,6 @@ func _ready() -> void:
 	Red.error_conexion.connect(_on_error)
 	Red.progreso.connect(mostrar_estado)
 	Red.version_distinta.connect(_on_version_distinta)
-
-
-## El cartel fileteado colgado del techo.
-func _logo() -> Control:
-	var todo := Control.new()
-	todo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for x in [204, 690]:
-		var cadena := ColorRect.new()
-		cadena.color = Color("#5a5247")
-		cadena.position = Vector2(x, -10)
-		cadena.size = Vector2(6, 90)
-		cadena.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		todo.add_child(cadena)
-	var chapa := TextureRect.new()
-	chapa.texture = preload("res://datos/ui/chapa.png")
-	chapa.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	chapa.position = Vector2(70, 54)
-	chapa.size = Vector2(760, 287)
-	chapa.pivot_offset = chapa.size / 2.0
-	chapa.rotation_degrees = -1.2
-	chapa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	todo.add_child(chapa)
-	var arriba := Tema.titulo("La cuenta,", 92, Tema.DORADO)
-	arriba.position = Vector2(0, 60)
-	var abajo := Tema.titulo("por favor", 62, Color("#fff1cf"))
-	abajo.position = Vector2(0, 152)
-	for l in [arriba, abajo]:
-		l.size.x = 760
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		chapa.add_child(l)
-	return todo
 
 
 ## Un renglón del pizarrón: nombre, puntitos y una acotación. El elegido va en amarillo.

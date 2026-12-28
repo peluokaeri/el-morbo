@@ -55,6 +55,7 @@ var _papel: PanelContainer
 var _cartel: Label
 var _sub: Label
 var _indicador: Label
+var _medidor: UiMedidorVoz
 
 
 static var _fuente_emoji: Font = null
@@ -79,13 +80,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if activo != "" and _resta > 0.0:
 		_resta -= delta
-		_indicador.text = "%s: %d s" % [EVENTOS[activo].nombre, ceili(maxf(_resta, 0.0))]
-		if activo == "policia" and _midiendo:
-			var yo := Red.mi_id()
-			if float(_hablado.get(yo, 0.0)) >= POLICIA_LIMITE:
-				_indicador.text += "\nVas en cana"
-			elif mesa and mesa.personaje_de(yo) and not mesa.personaje_de(yo).explotado:
-				_indicador.text += "\nHablaste %d de %d s" % [int(_hablado.get(yo, 0.0)), int(POLICIA_LIMITE)]
+		_indicador.text = "" if activo == "policia" else "%s: %d s" % [EVENTOS[activo].nombre, ceili(maxf(_resta, 0.0))]
+	_actualizar_medidor()
 	if _temblo and mesa and mesa.en_lobby():
 		_temblo = false
 		var b := _bodegon()
@@ -329,6 +325,20 @@ func _sorpresa(clave: String, semilla: int, gen: int) -> void:
 		_mostrar_cartel("Se fue la policía", "En cana: " + ", ".join(presos) + " (pierden el próximo turno)", ev.color, 3.0)
 
 
+## El medidor de voz del allanamiento: solo el tuyo, y solo si seguís vivo.
+func _actualizar_medidor() -> void:
+	var yo := Red.mi_id()
+	var mio = mesa.personaje_de(yo) if mesa and _midiendo else null
+	var se_ve: bool = mio != null and not mio.explotado
+	if se_ve and not _medidor.visible:
+		_medidor.reiniciar()
+	_medidor.visible = se_ve
+	if se_ve:
+		var p := float(_hablado.get(yo, 0.0)) / POLICIA_LIMITE
+		_medidor.poner(p)
+		_medidor.set_preso(p >= 1.0)
+
+
 ## Host: cuenta los segundos que habla cada uno durante el allanamiento.
 func _medir_charla(delta: float) -> void:
 	if mesa == null or mesa.minijuego == null:
@@ -568,3 +578,14 @@ func _armar_ui() -> void:
 	_indicador.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_indicador.visible = false
 	lienzo.add_child(_indicador)
+
+	_medidor = UiMedidorVoz.new()
+	_medidor.anchor_left = 1.0
+	_medidor.anchor_right = 1.0
+	_medidor.offset_left = -44 - UiMedidorVoz.ANCHO
+	_medidor.offset_right = -44
+	_medidor.offset_top = 150
+	_medidor.offset_bottom = 150 + UiMedidorVoz.ALTO
+	_medidor.visible = false
+	Tema.torcer(_medidor, 0.8)
+	lienzo.add_child(_medidor)
