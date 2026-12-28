@@ -23,6 +23,7 @@ var ocultar_cabeza := false
 ## Muerte: la cabeza se hincha (escala), después desaparece y el cuerpo se desploma sobre la mesa.
 var escala_cabeza := Vector3.ONE
 var sin_cabeza := false
+const BAJA_CORTE := 0.35    ## sin cabeza: dónde queda lo que era la cabeza (0 = base del cuello, 1 = arriba)
 var desplome := 0.0            ## 0 = sentado derecho, 1 = tirado sobre la mesa
 
 ## Objetivos de las muñecas y de los codos (espacio del personaje).
@@ -92,8 +93,14 @@ func _process_modification() -> void:
 	_girar(sk, _huesos["head"], y_cabeza * 0.5, pitch * 0.55)
 	if sin_cabeza or escala_cabeza != Vector3.ONE:
 		var gh := sk.get_bone_global_pose(_huesos["head"])
+		# Sin cabeza: antes se achicaba a un punto arriba del cuello y los vértices del cuello que también
+		# siguen a la cabeza se estiraban hasta ahí (un embudo con la textura estirada). Ahora el punto va
+		# adentro del cuello: esos vértices se meten para adentro y el muñón de sangre tapa el agujero.
 		var esc := Vector3.ONE * 0.001 if sin_cabeza else escala_cabeza
-		sk.set_bone_global_pose(_huesos["head"], Transform3D(gh.basis * Basis.from_scale(esc), gh.origin))
+		var donde := gh.origin
+		if sin_cabeza and _huesos.get("neck", -1) >= 0:
+			donde = sk.get_bone_global_pose(_huesos["neck"]).origin.lerp(gh.origin, BAJA_CORTE)
+		sk.set_bone_global_pose(_huesos["head"], Transform3D(gh.basis * Basis.from_scale(esc), donde))
 	if usar_ik and personaje != null:
 		var a_skel := sk.global_transform.affine_inverse() * personaje.global_transform
 		var final_r := _brazo(sk, "R", a_skel * mano_r, a_skel * codo_r)

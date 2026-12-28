@@ -138,6 +138,11 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.29
+
+- Cuando le explota la cabeza a alguien, el cuello ya no queda estirado como un embudo con la textura corrida: lo que quedaba de la cabeza se mete adentro del cuello y el muñón de sangre tapa el corte.
+- En Lil Jirafa el muñón ahora queda arriba de su cuello largo (antes quedaba escondido adentro).
+
 ## Alfa 0.1.28
 
 - Cuando te morís, las manos quedan flojas sobre el mantel, con la palma para abajo y los dedos apenas doblados (antes quedaban en garra y con las muñecas hundidas en la mesa).

@@ -1815,6 +1815,10 @@ func _cargar_modelo() -> void:
 		_munon = Gore.munon()
 		_munon.visible = false
 		cuello.add_child(_munon)
+		# Arriba del cuello, no a una altura fija: en los de cuello largo (Lil Jirafa) quedaba adentro.
+		var i_cab := _skeleton.find_bone("head")
+		if i_cab >= 0 and _skeleton.get_bone_parent(i_cab) == _skeleton.find_bone("neck"):
+			_munon.position.y = maxf(0.07, _skeleton.get_bone_rest(i_cab).origin.length() * 0.9)
 		_chorro = Gore.chorro()
 		cuello.add_child(_chorro)
 		_anclas.clear()
