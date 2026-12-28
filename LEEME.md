@@ -140,6 +140,9 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.37
+- La rata vendedora ya no atraviesa la mesa: salta desde afuera del mantel, sube primero y después entra; al irse sale al borde y recién ahí cae al piso. Camina apenas arriba de la tela.
+
 ## Alfa 0.1.36
 - El vendedor ahora es una rata de tamaño real: entra por la puerta, rodea la mesa por el piso, se sube de un salto entre dos sillas y se para sobre la mesa frente al que le quiere vender, con la valija abierta. Al negarle 3 veces con la cabeza, se va ofendida por el mismo camino. Todos la ven igual.
 - Interfaz (hilo de la interfaz): crema que chorrea en el tortazo, humo con forma en la parrilla, cartel de "Pecho frío" dibujado y la opción del ñaca ñaca con el estilo de la sala.

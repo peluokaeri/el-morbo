@@ -29,12 +29,14 @@ const VENDEDOR_VEL_MESA := 0.35      ## m/s arriba de la mesa
 const VENDEDOR_VEL_OFENDIDO := 1.1
 const VENDEDOR_PUERTA := Vector3(4.3, 0.0, 1.7)
 const VENDEDOR_ADENTRO := Vector3(3.3, 0.0, 1.7)
-const VENDEDOR_ALTO_MESA := 0.775    ## arriba del mantel
+const VENDEDOR_ALTO_MESA := 0.785    ## arriba del mantel (la tela está a 0,782)
 const VENDEDOR_R_PISO := 2.05        ## radio por el que rodea la mesa (afuera de las sillas)
 const VENDEDOR_R_BORDE := 1.0        ## donde cae al subirse (borde del mantel)
 const VENDEDOR_R_PARADA := 0.74      ## frente al que le vende: entre la comida (< 0.62) y las manos
 const VENDEDOR_ENTRE_SILLAS := 0.42  ## radianes al costado de la víctima por donde se mete
-const VENDEDOR_SALTO := 0.45         ## segundos que dura el salto a la mesa
+const VENDEDOR_SALTO := 0.6          ## segundos que dura el salto a la mesa
+const VENDEDOR_R_PIE := 1.38         ## desde dónde salta: afuera del mantel, que cuelga hasta 1,21
+const VENDEDOR_R_MANTEL := 1.24      ## radio que no se puede cruzar por debajo de la tapa
 const NEGAR_AMPLITUD := 0.14         ## radianes de ida y vuelta que cuentan como "no"
 
 var mesa: Node3D
@@ -754,7 +756,7 @@ func _camino_rata(p: Node3D) -> PackedVector3Array:
 		var a := a0 + da * float(i) / pasos
 		r.append(Vector3(sin(a), 0, cos(a)) * VENDEDOR_R_PISO)
 	var entre := Vector3(sin(a1), 0, cos(a1))
-	r.append(entre * (VENDEDOR_R_BORDE + 0.18))                                   # al pie de la mesa
+	r.append(entre * VENDEDOR_R_PIE)                                              # al pie de la mesa, afuera del mantel
 	r.append(entre * VENDEDOR_R_BORDE + Vector3(0, VENDEDOR_ALTO_MESA, 0))        # salto
 	# Sobre la mesa: por el anillo libre hasta quedar frente a la víctima.
 	var b0 := a1
@@ -875,8 +877,26 @@ func _saltar(delta: float) -> void:
 	var obj := _rata_ruta[0]
 	_rata_salto = minf(_rata_salto + delta / VENDEDOR_SALTO, 1.0)
 	var k := _rata_salto
-	var pos := _rata_desde.lerp(obj, k)
-	pos.y = lerpf(_rata_desde.y, obj.y, k) + sin(k * PI) * 0.18
+	# Subiendo: primero para arriba (afuera del mantel) y después para adentro.
+	# Bajando: primero para afuera y después cae. Así nunca cruza la mesa.
+	var sube := obj.y > _rata_desde.y
+	var h: float
+	var v: float
+	if sube:
+		v = sin(clampf(k / 0.55, 0.0, 1.0) * PI * 0.5)
+		h = smoothstep(0.45, 1.0, k)
+	else:
+		h = smoothstep(0.0, 0.5, k)
+		var c := clampf((k - 0.45) / 0.55, 0.0, 1.0)
+		v = c * c
+	var pos := _rata_desde.lerp(obj, h)
+	pos.y = lerpf(_rata_desde.y, obj.y, v) + sin(k * PI) * 0.06
+	# Seguro: mientras está más abajo que la tapa, no entra al radio del mantel.
+	var plano := Vector2(pos.x, pos.z)
+	if pos.y < VENDEDOR_ALTO_MESA - 0.01 and plano.length() < VENDEDOR_R_MANTEL:
+		plano = plano.normalized() * VENDEDOR_R_MANTEL
+		pos.x = plano.x
+		pos.z = plano.y
 	_rata.global_position = pos
 	var d := obj - _rata_desde
 	_rata.rotation.y = atan2(d.x, d.z)
