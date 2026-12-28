@@ -24,18 +24,19 @@ var _aviso_temp_t := 0.0
 var espectador := false          ## muerto: mira con 4 cámaras (la 4 es el director)
 var _toma := 0
 var _director = null
-var _cartel_camara: Label = null
+var _cartel_camara: Control = null
+var _lbl_camara: Label
 const NOMBRES_TOMAS := ["Desde arriba", "Puerta", "Barra", "Director (sigue la acción)"]
 var _manchas_cam: Control
 var _cartel_final: PanelContainer
-var _cartel_rol: PanelContainer   ## impostor: tu papel, en el medio de la pantalla (solo en tu PC)
+var _cartel_rol: UiRol            ## impostor: tu papel, en el medio de la pantalla (solo en tu PC)
 var _rol_tw: Tween
 var lobby: Node3D = null         ## mientras están en el lobby (antes de sentarse)
 var boton: Node3D = null         ## botón rojo de turno (sobre la mesa)
 var premios: Node = null         ## cerveza y maníes del ganador (scripts/premios.gd)
 var eventos: Node = null         ## eventos random con jackpot (scripts/eventos.gd)
 var _sacudon := 0.0              ## sacudón de cámara (te pegó un maní)
-var _turno_panel: PanelContainer ## "TE TOCA 0:45" arriba al medio
+var _turno_panel: UiTurno        ## "Te toca 0:45", comanda arriba al medio
 
 var _camara: Camera3D
 var _yaw := 0.0
@@ -45,15 +46,16 @@ var _ojos := Vector3(0, 1.27, 1.5)
 var _envio := 0.0
 
 # UI mínima
-var _ui: Control
+var _ui: Lienzo
 var _ruleta: Control
-var _controles: Label
-var _ayuda_inicio := 20.0   ## segundos que se ve "ESC: pausa y controles" al sentarte
+var _controles: Control   ## arriba a la derecha: micrófono y avisos
+var _lbl_controles: Label
+var _ico_mic: TextureRect
+var _ayuda_inicio := 20.0   ## segundos que se ve "Esc para la pausa y las teclas" al sentarte
 var _tabla: PanelContainer
-var _lbl_tabla: Label
-var _pausa: PanelContainer
+var _filas_tabla: VBoxContainer
+var _pausa: UiPausa
 var _opciones: PanelContainer
-var _chk_abierto: CheckBox
 
 
 func _ready() -> void:
@@ -208,27 +210,22 @@ func foto_grupal(ranking: Array, segundos: float) -> void:
 		p.set_expresion("smile", segundos)
 		if id == ganador:
 			p.celebrar()
-	var corona: Label3D = null
+	var corona: Node3D = null
 	if personajes.has(ganador):
-		corona = Label3D.new()
-		corona.text = "👑"
-		corona.font = preload("res://scripts/eventos.gd").fuente_con_emoji()
-		corona.font_size = 120
-		corona.pixel_size = 0.0022
-		corona.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		corona = _hacer_corona()
 		add_child(corona)
-		corona.global_position = personajes[ganador].posicion_ojos() + Vector3(0, 0.42, 0)
+		corona.global_position = personajes[ganador].posicion_ojos() + Vector3(0, 0.36, 0)
 	_actualizar_controles()
-	var titulo := "¡GANÓ %s!" % Red.nombre_de(ganador).to_upper() if ganador != 0 else "FIN DE LA NOCHE"
-	var pie := "LA CUENTA, POR FAVOR  ·  %s  ·  Ganó %s con %d pts" % [Time.get_date_string_from_system(), Red.nombre_de(ganador), int(ranking[0][1]) if ganador != 0 else 0]
+	var titulo := "¡Ganó %s!" % Red.nombre_de(ganador) if ganador != 0 else "Fin de la noche"
+	var pie := "La cuenta, por favor  ·  %s  ·  Ganó %s con %d pts" % [Time.get_date_string_from_system(), Red.nombre_de(ganador), int(ranking[0][1]) if ganador != 0 else 0]
 	# Capa de la foto: cuenta regresiva, flash y la foto como polaroid
 	_foto_ui = Control.new()
 	_foto_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_foto_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_foto_ui)
-	var cuenta := Tema.label("", 64, Tema.CREMA)
-	cuenta.add_theme_constant_override("outline_size", 12)
-	cuenta.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	var cuenta := Tema.titulo("", 72, Tema.DORADO)
+	cuenta.add_theme_color_override("font_outline_color", Color("#2a0705"))
+	cuenta.add_theme_constant_override("outline_size", 14)
 	cuenta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cuenta.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	cuenta.offset_left = -600
@@ -236,7 +233,7 @@ func foto_grupal(ranking: Array, segundos: float) -> void:
 	cuenta.offset_top = 40
 	cuenta.offset_bottom = 260
 	_foto_ui.add_child(cuenta)
-	cuenta.text = titulo + "\nFOTO GRUPAL: ¡miren a la cámara!"
+	cuenta.text = titulo + "\nMiren a la cámara"
 	await get_tree().create_timer(2.5).timeout
 	for n in [3, 2, 1]:
 		if not _foto:
@@ -261,26 +258,20 @@ func foto_grupal(ranking: Array, segundos: float) -> void:
 	flash.create_tween().tween_property(flash, "modulate:a", 0.0, 0.6)
 	# Polaroid
 	var marco := PanelContainer.new()
-	var caja := StyleBoxFlat.new()
-	caja.bg_color = Color(0.97, 0.95, 0.9)
-	caja.set_content_margin_all(14)
-	caja.content_margin_bottom = 12
-	caja.shadow_color = Color(0, 0, 0, 0.5)
-	caja.shadow_size = 18
-	marco.add_theme_stylebox_override("panel", caja)
+	marco.add_theme_stylebox_override("panel", Tema.estilo_papelito(22, 20))
 	var col := VBoxContainer.new()
 	marco.add_child(col)
 	var tr := TextureRect.new()
 	tr.texture = ImageTexture.create_from_image(img)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var vp := get_viewport().get_visible_rect().size
+	var vp := _ui.size
 	tr.custom_minimum_size = vp * 0.55
 	col.add_child(tr)
 	var donde := ""
 	if ruta != "":
 		donde = "\nGuardada en Imágenes/La cuenta, por favor" if ruta.begins_with(OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)) and OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) != "" else "\nGuardada: " + ruta.get_file()
-	var lbl := Tema.label(pie + donde, 18, Color(0.15, 0.1, 0.08))
+	var lbl := Tema.mano(pie + donde, 28)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(lbl)
 	_foto_ui.add_child(marco)
@@ -296,6 +287,19 @@ func foto_grupal(ranking: Array, segundos: float) -> void:
 	if is_instance_valid(corona):
 		corona.queue_free()
 	terminar_foto()
+
+
+## Coronita dorada para el que ganó la noche.
+func _hacer_corona() -> Node3D:
+	var c := Node3D.new()
+	var oro := Geo.mat(Color(0.95, 0.7, 0.2), 0.25, 0.7)
+	var rubi := Geo.mat(Color(0.7, 0.05, 0.08), 0.2, 0.2)
+	Geo.cilindro(c, 0.105, 0.095, 0.05, Vector3.ZERO, oro, Vector3.ZERO, 24)
+	for i in 7:
+		var d := Vector3(cos(TAU * i / 7.0), 0, sin(TAU * i / 7.0)) * 0.095
+		Geo.cilindro(c, 0.002, 0.026, 0.08, d + Vector3(0, 0.06, 0), oro, Vector3.ZERO, 4)
+		Geo.esfera(c, 0.011, d + Vector3(0, 0.104, 0), rubi)
+	return c
 
 
 func terminar_foto() -> void:
@@ -374,7 +378,7 @@ func vecino_mirado() -> int:
 	return izq if mira.normalized().dot(hacia_izq.normalized()) >= mira.normalized().dot(hacia_der.normalized()) else der
 
 
-## 🤫 arriba de la cabeza del que está susurrando (lo ven todos, menos él mismo).
+## "psst…" arriba de la cabeza del que está susurrando (lo ven todos, menos él mismo).
 var _susurro_lbl: Dictionary = {}
 func actualizar_susurros() -> void:
 	for id in _susurro_lbl.keys():
@@ -386,9 +390,10 @@ func actualizar_susurros() -> void:
 		if id == Red.mi_id() or _susurro_lbl.has(id) or not personajes.has(id):
 			continue
 		var l := Label3D.new()
-		l.text = "🤫"
-		l.font = preload("res://scripts/eventos.gd").fuente_con_emoji()
+		l.text = "psst…"
+		l.font = Tema.MANUSCRITA
 		l.font_size = 72
+		l.outline_size = 18
 		l.pixel_size = 0.0022
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.no_depth_test = true
@@ -464,17 +469,22 @@ func mirando_boton() -> bool:
 	return a_boton < 0.2
 
 
+## Mientras haya otro papel encima, la comanda del turno no se ve (sigue contando).
+var _tapan_turno: Dictionary = {}
+func tapar_turno(quien: Object, si: bool) -> void:
+	if si:
+		_tapan_turno[quien] = true
+	else:
+		_tapan_turno.erase(quien)
+	if _turno_panel:
+		_turno_panel.modulate.a = 1.0 if _tapan_turno.is_empty() else 0.0
+
+
 ## Cartel de turno arriba al medio. titulo vacío = se esconde.
 func set_turno_grande(titulo: String, sub: String = "", urgente: bool = false) -> void:
 	if _turno_panel == null:
 		return
-	_turno_panel.visible = titulo != ""
-	var t: Label = _turno_panel.find_child("Titulo", true, false)
-	var st: Label = _turno_panel.find_child("Sub", true, false)
-	t.text = titulo
-	t.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25) if urgente else Tema.DORADO)
-	st.text = sub
-	st.visible = sub != ""
+	_turno_panel.poner(titulo, sub, urgente)
 
 
 func celebrar(id: int) -> void:
@@ -488,7 +498,7 @@ func salpicar_camara(fuerza: float) -> void:
 		return
 	if Gore.nivel() == 1:
 		fuerza *= 0.4
-	var tam := get_viewport().get_visible_rect().size
+	var tam := _ui.size
 	for i in int(3 + fuerza * 5):
 		var r := TextureRect.new()
 		r.texture = Gore.textura_mancha()
@@ -564,6 +574,7 @@ func cartel_final(titulo: String, subtitulo: String, segundos: float) -> void:
 	var st: Label = _cartel_final.find_child("Sub", true, false)
 	t.text = titulo
 	st.text = subtitulo
+	st.visible = subtitulo != ""
 	_cartel_final.visible = true
 	_cartel_final.modulate.a = 0.0
 	var tw := _cartel_final.create_tween()
@@ -811,12 +822,12 @@ func _notification(what: int) -> void:
 func _capturar_mouse(capturar: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capturar else Input.MOUSE_MODE_VISIBLE
 	if _pausa:
-		_pausa.visible = not capturar
+		if capturar:
+			_pausa.visible = false
+		elif not _pausa.visible:
+			_pausa.abrir()
 	if _opciones and capturar:
 		_opciones.visible = false
-	if _volumenes and capturar:
-		_volumenes.queue_free()
-		_volumenes = null
 
 
 func _empezar_ronda() -> void:
@@ -832,10 +843,7 @@ func _empezar_ronda() -> void:
 func _armar_ui() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
-	_ui = Control.new()
-	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.theme = Tema.obtener()
+	_ui = Lienzo.new()
 	capa.add_child(_ui)
 
 	_ruleta = RuletaGestos.new()
@@ -850,267 +858,139 @@ func _armar_ui() -> void:
 	_manchas_cam.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_manchas_cam)
 
-	_cartel_final = PanelContainer.new()
+	# Avisos grandes (quién ganó, cuántas balas hay): una comanda en el medio
+	_cartel_final = Tema.comanda()
 	_cartel_final.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_cartel_final.offset_top = -120
+	_cartel_final.offset_bottom = -120
 	_cartel_final.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_cartel_final.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_cartel_final.visible = false
 	_cartel_final.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Tema.torcer(_cartel_final, -1.0)
+	Tema.a_medida(_cartel_final)
 	_ui.add_child(_cartel_final)
-	var cf := VBoxContainer.new()
-	cf.alignment = BoxContainer.ALIGNMENT_CENTER
-	cf.custom_minimum_size = Vector2(520, 0)
+	var cf := Tema.columna(2)
+	cf.custom_minimum_size.x = 700
 	_cartel_final.add_child(cf)
-	var tit := Tema.titulo("", 44)
+	var tit := Tema.titulo("", 58)
 	tit.name = "Titulo"
-	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tit.autowrap_mode = TextServer.AUTOWRAP_WORD
-	cf.add_child(tit)
-	var sub := Tema.label("", 20)
+	var sub := Tema.mano("", 34)
 	sub.name = "Sub"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD
-	cf.add_child(sub)
-
-	# Turno: arriba al medio, grande
-	_turno_panel = PanelContainer.new()
-	_turno_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_turno_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_turno_panel.position.y = 14
-	_turno_panel.visible = false
-	_turno_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_turno_panel)
-	var ctp := VBoxContainer.new()
-	ctp.alignment = BoxContainer.ALIGNMENT_CENTER
-	ctp.add_theme_constant_override("separation", 2)
-	_turno_panel.add_child(ctp)
-	var ttp := Tema.titulo("", 34)
-	ttp.name = "Titulo"
-	ttp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ctp.add_child(ttp)
-	var stp := Tema.label("", 16)
-	stp.name = "Sub"
-	stp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stp.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stp.custom_minimum_size.x = 620
-	ctp.add_child(stp)
-
-	# Impostor: "tu famoso es..." / "sos el impostor", en el medio de la pantalla
-	_cartel_rol = PanelContainer.new()
-	_cartel_rol.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_cartel_rol.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_cartel_rol.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_cartel_rol.visible = false
-	_cartel_rol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(_cartel_rol)
-	var cr := VBoxContainer.new()
-	cr.alignment = BoxContainer.ALIGNMENT_CENTER
-	cr.add_theme_constant_override("separation", 6)
-	cr.custom_minimum_size = Vector2(600, 0)
-	_cartel_rol.add_child(cr)
-	for d in [["Arriba", 22, false], ["Nombre", 64, true], ["Abajo", 18, false], ["Reloj", 15, false]]:
-		var l: Label = Tema.titulo("", d[1]) if d[2] else Tema.label("", d[1])
-		l.name = d[0]
+	for l in [tit, sub]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 560
-		cr.add_child(l)
+		l.custom_minimum_size.x = 700
+		cf.add_child(l)
 
-	# Espectador: qué cámara estás viendo y cómo se cambia (abajo al medio)
-	_cartel_camara = Tema.label("", 20, Color(1, 0.95, 0.85, 0.95))
-	_cartel_camara.add_theme_constant_override("outline_size", 6)
-	_cartel_camara.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_cartel_camara.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_turno_panel = UiTurno.new()
+	_turno_panel.visible = false
+	_ui.add_child(_turno_panel)
+
+	# Reglas de cada juego y "tu famoso es..." / "sos el impostor", en el medio de la pantalla
+	_cartel_rol = UiRol.new()
+	_cartel_rol.visible = false
+	_ui.add_child(_cartel_rol)
+
+	# Espectador: qué cámara estás viendo y cómo se cambia (abajo a la izquierda)
+	_cartel_camara = Tema.columna(8)
 	_cartel_camara.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_cartel_camara.offset_left = 24
-	_cartel_camara.offset_right = 700
-	_cartel_camara.offset_top = -78
-	_cartel_camara.offset_bottom = -18
+	_cartel_camara.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_cartel_camara.position += Vector2(48, -46)
 	_cartel_camara.visible = false
 	_ui.add_child(_cartel_camara)
+	_lbl_camara = Tema.suelto("", 30)
+	_cartel_camara.add_child(_lbl_camara)
+	var teclas_cam := Tema.fila(8)
+	for k in ["1", "2", "3"]:
+		teclas_cam.add_child(Tema.tecla(k))
+	teclas_cam.add_child(Tema.ayuda_tecla("4", "Cambiar de cámara", 26))
+	_cartel_camara.add_child(teclas_cam)
 
-	_controles = Tema.label("", 15, Color(1, 0.95, 0.85, 0.8))
-	_controles.add_theme_font_override("font", preload("res://scripts/eventos.gd").fuente_con_emoji())
-	_controles.add_theme_constant_override("outline_size", 5)
-	_controles.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	_controles.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_controles.anchor_left = 1.0
-	_controles.anchor_right = 1.0
-	_controles.offset_left = -560
-	_controles.offset_right = -14
-	_controles.offset_top = 10
-	_ui.add_child(_controles)
+	# Arriba a la derecha: el micrófono y, si hace falta, algún aviso
+	var arriba := Tema.fila(14)
+	arriba.alignment = BoxContainer.ALIGNMENT_END
+	arriba.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arriba.anchor_left = 1.0
+	arriba.anchor_right = 1.0
+	arriba.offset_left = -640
+	arriba.offset_right = -44
+	arriba.offset_top = 32
+	_ui.add_child(arriba)
+	_lbl_controles = Tema.suelto("", 26)
+	_lbl_controles.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_controles.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	arriba.add_child(_lbl_controles)
+	_ico_mic = Tema.icono("mic", 34)
+	_ico_mic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	arriba.add_child(_ico_mic)
+	_controles = arriba
 
 	# Puntos (solo mientras mantenés TAB)
-	_tabla = PanelContainer.new()
+	_tabla = Tema.comanda()
 	_tabla.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_tabla.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_tabla.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_tabla.visible = false
+	Tema.torcer(_tabla, 0.8)
+	Tema.a_medida(_tabla)
 	_ui.add_child(_tabla)
-	var ct := VBoxContainer.new()
+	var ct := Tema.columna(6)
+	ct.custom_minimum_size.x = 560
 	_tabla.add_child(ct)
-	ct.add_child(Tema.titulo("Puntos de la noche", 24))
-	_lbl_tabla = Tema.label("", 18)
-	ct.add_child(_lbl_tabla)
+	ct.add_child(Tema.titulo("Puntos de la noche", 48))
+	ct.add_child(HSeparator.new())
+	_filas_tabla = Tema.columna(2)
+	ct.add_child(_filas_tabla)
 
-	# Pausa (ESC)
-	_pausa = PanelContainer.new()
-	_pausa.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_pausa.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_pausa.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Pausa (ESC), con los volúmenes de cada uno a la vista
+	_pausa = UiPausa.new()
 	_pausa.visible = false
+	_pausa.seguir.connect(_capturar_mouse.bind(true))
+	_pausa.opciones.connect(_abrir_opciones)
 	_ui.add_child(_pausa)
-	var cp := VBoxContainer.new()
-	cp.add_theme_constant_override("separation", 8)
-	cp.custom_minimum_size.x = 320
-	_pausa.add_child(cp)
-	cp.add_child(Tema.titulo("Pausa", 26))
-	var seguir := Button.new()
-	seguir.text = "Seguir"
-	seguir.pressed.connect(_capturar_mouse.bind(true))
-	cp.add_child(seguir)
-	_chk_abierto = CheckBox.new()
-	_chk_abierto.text = "Que me escuchen  [M]"
-	_chk_abierto.button_pressed = Micro.abierto
-	_chk_abierto.toggled.connect(Micro.set_abierto)
-	cp.add_child(_chk_abierto)
-	var vol := Button.new()
-	vol.text = "Volumen de cada uno (y de tu micrófono)"
-	vol.pressed.connect(_abrir_volumenes)
-	cp.add_child(vol)
-	var opciones := Button.new()
-	opciones.text = "Opciones (volumen, push to talk)"
-	opciones.pressed.connect(_abrir_opciones)
-	cp.add_child(opciones)
-	var volver := Button.new()
-	volver.text = "Volver al lobby (host)"
-	volver.name = "Volver"
-	volver.pressed.connect(Juego.volver_al_lobby)
-	cp.add_child(volver)
-	var salir := Button.new()
-	salir.text = "Salir de la mesa"
-	salir.pressed.connect(Red.salir)
-	cp.add_child(salir)
-	if Red.codigo_sala != "":
-		var cod := Button.new()
-		cod.text = "Copiar el código de la sala (no se muestra)"
-		cod.pressed.connect(func():
-			DisplayServer.clipboard_set(Red.codigo_sala)
-			cod.text = "¡Copiado!"
-			get_tree().create_timer(1.5).timeout.connect(func():
-				if is_instance_valid(cod):
-					cod.text = "Copiar el código de la sala (no se muestra)"))
-		cp.add_child(cod)
-	cp.add_child(HSeparator.new())
-	cp.add_child(Tema.titulo("Controles", 20))
-	cp.add_child(Tema.label("Mouse: mirar   ·   clic derecho: zoom\nE: usar lo que mirás (anotador, botón, vaso, ítem...)\nT (mantener): gestos   ·   clic izquierdo: tirar maní\nB (mantener): susurrarle al de al lado (el que mirás)\nM: mutear   ·   TAB: puntos   ·   ESC: pausa\nF11: pantalla completa", 15, Color(1, 0.95, 0.85, 0.8)))
-
-
-var _volumenes: PanelContainer
-
-
-## Volumen de tu micrófono (lo que les llega a los demás) y de la voz de cada jugador de la sala.
-func _abrir_volumenes() -> void:
-	if _volumenes:
-		_volumenes.queue_free()
-	_volumenes = PanelContainer.new()
-	_volumenes.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_volumenes.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_volumenes.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_ui.add_child(_volumenes)
-	var c := VBoxContainer.new()
-	c.add_theme_constant_override("separation", 8)
-	c.custom_minimum_size.x = 460
-	_volumenes.add_child(c)
-	c.add_child(Tema.titulo("Volumen de las voces", 24))
-	c.add_child(Tema.label("Se guarda para la próxima (por nombre de jugador).", 14, Color(1, 0.95, 0.85, 0.6)))
-	_fila_volumen(c, "Tu micrófono", Micro.ganancia, func(v: float): Micro.set_ganancia(v))
-	var hay := false
-	for id in personajes:
-		if id == Red.mi_id():
-			continue
-		hay = true
-		var nombre := Red.nombre_de(id)
-		_fila_volumen(c, nombre, Micro.volumen_jugador(nombre), func(v: float): Micro.set_volumen_jugador(id, nombre, v))
-	if not hay:
-		c.add_child(Tema.label("(Todavía no hay nadie más en la mesa)", 16))
-	var listo := Button.new()
-	listo.text = "Listo"
-	listo.pressed.connect(func():
-		_volumenes.queue_free()
-		_volumenes = null
-		_pausa.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
-	c.add_child(listo)
-	_pausa.visible = false
-
-
-func _fila_volumen(c: Control, texto: String, valor: float, al_cambiar: Callable) -> void:
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 12)
-	c.add_child(fila)
-	var l := Tema.label(texto, 18)
-	l.custom_minimum_size.x = 150
-	l.clip_text = true
-	fila.add_child(l)
-	var sl := HSlider.new()
-	sl.min_value = 0.0
-	sl.max_value = 2.0
-	sl.step = 0.05
-	sl.value = valor
-	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sl.custom_minimum_size.x = 200
-	fila.add_child(sl)
-	var pct := Tema.label("%d%%" % int(round(valor * 100)), 16)
-	pct.custom_minimum_size.x = 52
-	fila.add_child(pct)
-	sl.value_changed.connect(func(v: float):
-		pct.text = "%d%%" % int(round(v * 100))
-		al_cambiar.call(v))
+	_pausa.visibility_changed.connect(func(): _controles.visible = not _pausa.visible)
+	for p in [_pausa, _cartel_rol]:
+		p.visibility_changed.connect(func(): tapar_turno(p, p.visible))
 
 
 func _abrir_opciones() -> void:
 	if _opciones == null:
-		_opciones = PanelContainer.new()
+		_opciones = preload("res://scripts/panel_opciones.gd").new()
 		_opciones.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 		_opciones.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_opciones.grow_vertical = Control.GROW_DIRECTION_BOTH
-		var po = preload("res://scripts/panel_opciones.gd").new()
-		po.cerrar.connect(func():
+		_opciones.cerrar.connect(func():
 			_opciones.visible = false
-			_pausa.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
-		_opciones.add_child(po)
+			if mouse_libre():
+				_pausa.abrir())
 		_ui.add_child(_opciones)
+		_opciones.visibility_changed.connect(func(): tapar_turno(_opciones, _opciones.visible))
+		tapar_turno(_opciones, true)
 	_opciones.visible = true
 	_pausa.visible = false
 
 
-## Cartel del medio de la pantalla con tu papel (impostor). Solo lo ve este jugador.
-## reloj = texto chico de abajo (cuenta regresiva o cómo volver a verlo).
 ## Explicación corta antes de cada minijuego (el host espera estos segundos para arrancar).
 func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float, arriba: String = "") -> void:
-	var lineas := PackedStringArray()
-	for r in reglas:
-		lineas.append("•  " + String(r))
-	mostrar_rol(arriba if arriba != "" else "RONDA %d  ·  CÓMO SE JUEGA" % ronda, nombre.to_upper(), "\n".join(lineas), Tema.DORADO)
+	_cartel_rol.reglas(arriba if arriba != "" else "Ronda %d" % ronda, nombre, reglas)
+	_mostrar_papel()
 	_intro_t = segundos
-	(_cartel_rol.find_child("Abajo", true, false) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	set_reloj_rol("Arranca en %d" % ceili(segundos))
 
 
+## Tu papel del impostor, en una hoja. Solo lo ve este jugador.
+## reloj = texto chico de abajo (cuenta regresiva o cómo volver a verlo).
 func mostrar_rol(arriba: String, nombre: String, abajo: String, color: Color, reloj: String = "") -> void:
 	if _cartel_rol == null:
 		return
 	_intro_t = 0.0
-	(_cartel_rol.find_child("Abajo", true, false) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var n: Label = _cartel_rol.find_child("Nombre", true, false)
-	(_cartel_rol.find_child("Arriba", true, false) as Label).text = arriba
-	n.text = nombre
-	n.add_theme_color_override("font_color", color)
-	# Los nombres largos más chicos, para que no se corten
-	n.add_theme_font_size_override("font_size", 64 if nombre.length() <= 14 else (52 if nombre.length() <= 20 else 42))
-	(_cartel_rol.find_child("Abajo", true, false) as Label).text = abajo
+	_cartel_rol.papel(arriba, nombre, abajo, color.r > color.g * 2.0)
 	set_reloj_rol(reloj)
+	_mostrar_papel()
+
+
+func _mostrar_papel() -> void:
 	# Siempre cancela lo que estuviera pasando: si la explicación del minijuego se estaba yendo
 	# (se termina justo cuando llega tu papel), antes el fundido de salida seguía y te borraba
 	# "SOS EL IMPOSTOR" en 0,3 s.
@@ -1125,7 +1005,7 @@ func mostrar_rol(arriba: String, nombre: String, abajo: String, color: Color, re
 
 func set_reloj_rol(texto: String) -> void:
 	if _cartel_rol:
-		(_cartel_rol.find_child("Reloj", true, false) as Label).text = texto
+		_cartel_rol.reloj(texto)
 
 
 func ocultar_rol() -> void:
@@ -1167,49 +1047,54 @@ func _actualizar_controles() -> void:
 		if espectador:
 			var nombre: String = NOMBRES_TOMAS[_toma]
 			if _toma == 3 and _director != null:
-				nombre = "Director · %s" % _director.descripcion()
-			_cartel_camara.text = "CÁMARA %d · %s\nClick o 1 2 3 4: cambiar de cámara" % [_toma + 1, nombre]
+				nombre = "el director, %s" % _director.descripcion()
+			_lbl_camara.text = "Cámara %d: %s" % [_toma + 1, nombre]
 	var lineas: Array = []
 	if espectador:
-		lineas.append("ESPECTADOR: escuchás pero no hablás")
+		lineas.append("Estás mirando de afuera: escuchás, pero no te escuchan")
 	if Red.soy_host() and minijuego == null and not Juego.en_lobby and not Juego.noche_activa and not _foto:
-		lineas.append("R: nueva ronda")
-	if Micro.muerto:
-		lineas.append("Los muertos no hablan")
-	elif not Micro.activo:
-		lineas.append("Micrófono apagado")
-	elif not Micro.abierto:
-		lineas.append("🔇 MUTEADO  (M)")
-	elif Micro.push_to_talk:
-		lineas.append("● hablando" if Micro.hablando else "Hablar: mantené " + OS.get_keycode_string(Micro.tecla_ptt))
+		lineas.append("R para otra ronda")
+	var mudo := Micro.muerto or not Micro.activo or not Micro.abierto
+	if not Micro.muerto:
+		if not Micro.activo:
+			lineas.append("Micrófono apagado")
+		elif not Micro.abierto:
+			lineas.append("Estás muteado (M)")
+		elif Micro.push_to_talk and not Micro.hablando:
+			lineas.append("Mantené %s para hablar" % OS.get_keycode_string(Micro.tecla_ptt))
+	_ico_mic.texture = preload("res://datos/ui/mic_no.png") if mudo else preload("res://datos/ui/mic.png")
+	_ico_mic.modulate = Color(1, 0.55, 0.45) if mudo else (Color(0.7, 1.0, 0.6) if Micro.hablando else Color(1, 1, 1, 0.75))
 	var yo_id := Red.mi_id()
 	if Micro.susurro_a != 0:
-		lineas.append("🤫 Le susurrás a %s" % Red.nombre_de(Micro.susurro_a))
+		lineas.append("Le susurrás a %s" % Red.nombre_de(Micro.susurro_a))
 	for quien in Micro.susurrando:
 		if Micro.susurrando[quien] == yo_id:
-			lineas.append("🤫 %s te está susurrando" % Red.nombre_de(quien))
+			lineas.append("%s te está susurrando" % Red.nombre_de(quien))
 	if _aviso != "":
 		lineas.append(_aviso)
 	if _aviso_temp != "":
 		lineas.append(_aviso_temp)
 	if _ayuda_inicio > 0.0:
-		lineas.append("ESC: pausa y controles")
-	_controles.text = "\n".join(PackedStringArray(lineas))
-	if _chk_abierto:
-		_chk_abierto.set_pressed_no_signal(Micro.abierto)
-	var volver := _pausa.find_child("Volver", true, false) if _pausa else null
-	if volver:
-		volver.visible = Red.soy_host()
+		lineas.append("Esc para la pausa y las teclas")
+	_lbl_controles.text = "\n".join(PackedStringArray(lineas))
+	if _pausa:
+		_pausa.actualizar()
 
 
 func _actualizar_tabla() -> void:
-	if _lbl_tabla == null:
+	if _filas_tabla == null:
 		return
 	var ids := Red.ids_por_asiento()
 	ids.sort_custom(func(a, b): return Juego.puntajes.get(a, 0) > Juego.puntajes.get(b, 0))
-	var lineas: Array = []
+	for f in _filas_tabla.get_children():
+		_filas_tabla.remove_child(f)
+		f.queue_free()
 	for id in ids:
-		var vos := "  (vos)" if id == Red.mi_id() else ""
-		lineas.append("%d   %s%s" % [Juego.puntajes.get(id, 0), Red.nombre_de(id), vos])
-	lineas.append("\nRonda %d" % Juego.ronda)
-	_lbl_tabla.text = "\n".join(PackedStringArray(lineas))
+		var fila := Tema.fila(14)
+		fila.add_child(Tema.cara(Red.personaje_de(id), 52))
+		var nom := Tema.mano(Red.nombre_de(id), 32, Tema.ROJO if id == Red.mi_id() else Tema.BIROME)
+		nom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fila.add_child(nom)
+		fila.add_child(Tema.negrita(str(Juego.puntajes.get(id, 0)), 36))
+		_filas_tabla.add_child(fila)
+	_filas_tabla.add_child(Tema.label("Ronda %d" % Juego.ronda, 24))

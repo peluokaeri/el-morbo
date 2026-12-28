@@ -50,9 +50,10 @@ var _temblo := false                ## el temblor pasa una sola vez por noche (l
 
 # UI
 var _capa: CanvasLayer
-var _maquina: PanelContainer
-var _rodillos: Array[Label] = []
+var _maquina: Control
+var _rodillos: Array[TextureRect] = []
 var _palanca: Control
+var _papel: PanelContainer
 var _cartel: Label
 var _sub: Label
 var _indicador: Label
@@ -80,7 +81,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if activo != "" and _resta > 0.0:
 		_resta -= delta
-		_indicador.text = "%s %s  ·  %d s" % [EVENTOS[activo].icono, EVENTOS[activo].nombre, ceili(maxf(_resta, 0.0))]
+		_indicador.text = "%s: %d s" % [EVENTOS[activo].nombre, ceili(maxf(_resta, 0.0))]
 		if activo == "policia" and _midiendo:
 			var yo := Red.mi_id()
 			if float(_hablado.get(yo, 0.0)) >= POLICIA_LIMITE:
@@ -274,8 +275,7 @@ func limpiar() -> void:
 	_resta = 0.0
 	if _maquina:
 		_maquina.visible = false
-		_cartel.visible = false
-		_sub.visible = false
+		_papel.visible = false
 		_indicador.visible = false
 
 
@@ -378,27 +378,40 @@ func _cae_preso(id: int) -> void:
 	Sonidos.tocar("sirena_corta", -4.0)
 	if mesa:
 		if id == Red.mi_id():
-			mesa.aviso_temporal("🚔 Hablaste de más: vas en cana (perdés tu próximo turno)")
+			mesa.aviso_temporal("Hablaste de más: vas en cana (perdés tu próximo turno)")
 		else:
-			mesa.aviso_temporal("🚔 %s habló de más: va en cana" % Red.nombre_de(id))
+			mesa.aviso_temporal("%s habló de más: va en cana" % Red.nombre_de(id))
 
 
 ## Cartel grande sin la máquina (para las sorpresas).
 func _mostrar_cartel(titulo: String, sub: String, color: Color, seg: float) -> void:
 	_maquina.visible = false
-	_cartel.text = titulo.to_upper()
-	_cartel.add_theme_color_override("font_color", color)
-	_sub.text = sub
-	_cartel.visible = true
-	_sub.visible = sub != ""
-	_cartel.pivot_offset = _cartel.size / 2.0
-	_cartel.scale = Vector2(0.3, 0.3)
-	create_tween().tween_property(_cartel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_ver_cartel(titulo, sub, ALTO_SOLO)
 	var gen := _gen
 	await get_tree().create_timer(seg).timeout
 	if gen == _gen and _maquina.visible == false:
-		_cartel.visible = false
-		_sub.visible = false
+		_papel.visible = false
+
+
+const ALTO_MAQUINA := 286.0   ## el papel queda enganchado abajo de la máquina
+const ALTO_SOLO := 160.0      ## abajo de la comanda del turno
+
+
+func _ver_cartel(titulo: String, sub: String, y: float) -> void:
+	_cartel.text = titulo
+	_sub.text = sub
+	_sub.visible = sub != ""
+	_papel.offset_top = y
+	_papel.offset_bottom = y
+	_papel.reset_size()
+	_papel.visible = true
+	_papel.scale = Vector2(0.3, 0.3)
+	create_tween().tween_property(_papel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+static func _naipe(clave: String) -> Texture2D:
+	var ruta := "res://datos/ui/naipe_%s.png" % clave
+	return load(ruta if ResourceLoader.exists(ruta) else "res://datos/ui/naipe_dorso.png")
 
 
 # --- Jackpot -----------------------------------------------------------------------
@@ -410,13 +423,12 @@ func _jackpot(clave: String, semilla: int, sub: String) -> void:
 	var iconos: Array = []
 	for k in EVENTOS:
 		if not EVENTOS[k].get("sorpresa", false):
-			iconos.append(EVENTOS[k].icono)
-	var final: String = EVENTOS[clave].icono
+			iconos.append(_naipe(k))
+	var final := _naipe(clave)
 	_maquina.visible = true
 	_maquina.modulate = Color(1, 1, 1, 0)
 	_maquina.scale = Vector2(0.7, 0.7)
-	_cartel.visible = false
-	_sub.visible = false
+	_papel.visible = false
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_maquina, "modulate:a", 1.0, 0.2)
 	tw.tween_property(_maquina, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -442,11 +454,11 @@ func _jackpot(clave: String, semilla: int, sub: String) -> void:
 				continue
 			if t >= paradas[r]:
 				parado[r] = true
-				_rodillos[r].text = final
+				_rodillos[r].texture = final
 				_rodillos[r].position.y = 0.0
 				var tb := create_tween()
 				_rodillos[r].pivot_offset = _rodillos[r].size / 2.0
-				tb.tween_property(_rodillos[r], "scale", Vector2(1.3, 1.3), 0.08)
+				tb.tween_property(_rodillos[r], "scale", Vector2(1.12, 1.12), 0.08)
 				tb.tween_property(_rodillos[r], "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK)
 				Sonidos.tocar("click", 0.0)
 				continue
@@ -455,20 +467,13 @@ func _jackpot(clave: String, semilla: int, sub: String) -> void:
 				var lento := clampf(t / paradas[r], 0.0, 1.0)
 				proximo[r] = lerpf(0.045, 0.16, lento * lento)
 				idx[r] = (idx[r] + 1) % iconos.size()
-				_rodillos[r].text = iconos[idx[r]]
+				_rodillos[r].texture = iconos[idx[r]]
 				_rodillos[r].position.y = -30.0
 				create_tween().tween_property(_rodillos[r], "position:y", 0.0, proximo[r] * 0.9)
 				if r == 0:
 					Sonidos.tocar("tic", -12.0)
 	Sonidos.tocar("jackpot", -1.0)
-	_cartel.text = EVENTOS[clave].nombre.to_upper()
-	_cartel.add_theme_color_override("font_color", EVENTOS[clave].color)
-	_sub.text = sub
-	_cartel.visible = true
-	_sub.visible = true
-	_cartel.pivot_offset = _cartel.size / 2.0
-	_cartel.scale = Vector2(0.3, 0.3)
-	create_tween().tween_property(_cartel, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_ver_cartel(EVENTOS[clave].nombre, sub, ALTO_MAQUINA)
 	# Titila el marco
 	var tf := create_tween().set_loops(4)
 	tf.tween_property(_maquina, "self_modulate", Color(1.6, 1.4, 0.8), 0.12)
@@ -480,129 +485,106 @@ func _jackpot(clave: String, semilla: int, sub: String) -> void:
 	tout.tween_property(_maquina, "modulate:a", 0.0, 0.3)
 	await tout.finished
 	_maquina.visible = false
-	_cartel.visible = false
-	_sub.visible = false
+	_papel.visible = false
 
 
+## Arriba al medio, para no tapar la mesa mientras se sortea: la cámara queda libre.
 func _armar_ui() -> void:
 	_capa = CanvasLayer.new()
 	_capa.layer = 8
 	add_child(_capa)
-	var centro := CenterContainer.new()
-	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
-	centro.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_capa.add_child(centro)
-	var col := VBoxContainer.new()
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 10)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	centro.add_child(col)
+	var lienzo := Lienzo.new()
+	_capa.add_child(lienzo)
 
-	_maquina = PanelContainer.new()
-	var caja := StyleBoxFlat.new()
-	caja.bg_color = Color(0.35, 0.05, 0.06, 0.96)
-	caja.border_color = Color(1.0, 0.78, 0.25)
-	caja.set_border_width_all(6)
-	caja.set_corner_radius_all(22)
-	caja.set_content_margin_all(18)
-	caja.shadow_color = Color(0, 0, 0, 0.6)
-	caja.shadow_size = 14
-	_maquina.add_theme_stylebox_override("panel", caja)
+	# La tragamonedas de "La suerte del bodegón"
+	var eje := Control.new()
+	eje.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	eje.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lienzo.add_child(eje)
+	_maquina = Control.new()
+	_maquina.position = Vector2(-268, 10)
+	_maquina.size = Vector2(536, 292)
+	_maquina.pivot_offset = _maquina.size / 2.0
 	_maquina.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(_maquina)
-	_maquina.resized.connect(func(): _maquina.pivot_offset = _maquina.size / 2.0)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	_maquina.add_child(v)
-	var titulo := Label.new()
-	titulo.text = "★  EVENTO  ★"
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.add_theme_font_size_override("font_size", 30)
-	titulo.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3))
-	titulo.add_theme_color_override("font_outline_color", Color(0.2, 0.02, 0.02))
-	titulo.add_theme_constant_override("outline_size", 8)
-	v.add_child(titulo)
-
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 12)
-	v.add_child(fila)
-	for i in 3:
-		var ventana := PanelContainer.new()
-		var vs := StyleBoxFlat.new()
-		vs.bg_color = Color(0.98, 0.95, 0.85)
-		vs.border_color = Color(0.15, 0.05, 0.02)
-		vs.set_border_width_all(4)
-		vs.set_corner_radius_all(10)
-		ventana.add_theme_stylebox_override("panel", vs)
-		ventana.custom_minimum_size = Vector2(118, 118)
-		ventana.clip_contents = true
-		fila.add_child(ventana)
-		var cont := Control.new()
-		cont.custom_minimum_size = Vector2(110, 110)
-		ventana.add_child(cont)
-		var l := Label.new()
-		l.text = "🍺"
-		l.size = Vector2(110, 110)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.add_theme_font_size_override("font_size", 72)
-		l.add_theme_font_override("font", fuente_con_emoji())
-		l.add_theme_color_override("font_color", Color(0.25, 0.08, 0.05))
-		cont.add_child(l)
-		_rodillos.append(l)
-	# Palanca a la derecha
-	var lado := Control.new()
-	lado.custom_minimum_size = Vector2(50, 118)
-	fila.add_child(lado)
-	var base := ColorRect.new()
-	base.color = Color(0.6, 0.6, 0.62)
-	base.position = Vector2(8, 70)
-	base.size = Vector2(26, 36)
-	lado.add_child(base)
-	_palanca = Control.new()
-	_palanca.position = Vector2(21, 82)
-	lado.add_child(_palanca)
-	var palo := ColorRect.new()
-	palo.color = Color(0.82, 0.82, 0.85)
-	palo.position = Vector2(-4, -76)
-	palo.size = Vector2(8, 76)
-	_palanca.add_child(palo)
-	var bocha := Label.new()
-	bocha.text = "●"
-	bocha.add_theme_font_size_override("font_size", 40)
-	bocha.add_theme_color_override("font_color", Color(0.95, 0.1, 0.1))
-	bocha.position = Vector2(-14, -108)
-	_palanca.add_child(bocha)
-
-	_cartel = Label.new()
-	_cartel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cartel.add_theme_font_size_override("font_size", 46)
-	_cartel.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.02))
-	_cartel.add_theme_constant_override("outline_size", 14)
-	_cartel.visible = false
-	col.add_child(_cartel)
-	_sub = Label.new()
-	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sub.add_theme_font_size_override("font_size", 24)
-	_sub.add_theme_color_override("font_color", Color(1, 0.95, 0.85))
-	_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	_sub.add_theme_constant_override("outline_size", 8)
-	_sub.visible = false
-	col.add_child(_sub)
 	_maquina.visible = false
+	eje.add_child(_maquina)
+	_maquina.visibility_changed.connect(func(): mesa.tapar_turno(_maquina, _maquina.visible))
 
-	_indicador = Label.new()
-	_indicador.add_theme_font_size_override("font_size", 20)
-	_indicador.add_theme_font_override("font", fuente_con_emoji())
-	_indicador.add_theme_color_override("font_color", Color(1, 0.88, 0.45))
-	_indicador.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	_indicador.add_theme_constant_override("outline_size", 6)
+	# Palanca, atrás de la chapa
+	var base := ColorRect.new()
+	base.color = Color("#8d8a86")
+	base.position = Vector2(530, 150)
+	base.size = Vector2(34, 44)
+	_maquina.add_child(base)
+	_palanca = Control.new()
+	_palanca.position = Vector2(556, 172)
+	_maquina.add_child(_palanca)
+	_palanca.draw.connect(func():
+		_palanca.draw_rect(Rect2(-6, -108, 12, 108), Color("#3a3531"))
+		_palanca.draw_rect(Rect2(-4, -108, 8, 108), Color("#c9c5be"))
+		_palanca.draw_circle(Vector2(0, -116), 22, Color("#3d0a08"))
+		_palanca.draw_circle(Vector2(0, -116), 19, Color("#c22a22"))
+		_palanca.draw_circle(Vector2(-6, -123), 5, Color("#f3a59b")))
+
+	var chapa := Panel.new()
+	chapa.size = _maquina.size
+	chapa.add_theme_stylebox_override("panel", EstiloChapa.crear(EstiloChapa.BORDO, EstiloChapa.DORADO, 0, 0, true))
+	_maquina.add_child(chapa)
+	var titulo := Tema.titulo("La suerte del bodegón", 44, Tema.DORADO)
+	titulo.position = Vector2(0, 10)
+	titulo.size.x = 536
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chapa.add_child(titulo)
+	for x in [22, 444]:
+		var flor := Tema.icono("flor", 84)
+		flor.position = Vector2(x, 126)
+		flor.size = Vector2(70, 84)
+		flor.flip_h = x > 200
+		chapa.add_child(flor)
+	for i in 3:
+		var ventana := Panel.new()
+		ventana.add_theme_stylebox_override("panel", Tema._caja(Color("#efe8d2"), Color("#260806"), 4, 2))
+		ventana.position = Vector2(88 + i * 123, 76)
+		ventana.size = Vector2(114, 182)
+		ventana.clip_contents = true
+		chapa.add_child(ventana)
+		var naipe := TextureRect.new()
+		naipe.texture = _naipe("dorso")
+		naipe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		naipe.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		naipe.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		naipe.position = Vector2(4, 0)
+		naipe.size = Vector2(106, 182)
+		ventana.add_child(naipe)
+		_rodillos.append(naipe)
+
+	# El nombre del evento, en una comanda
+	_papel = Tema.comanda()
+	_papel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_papel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_papel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_papel.visible = false
+	Tema.torcer(_papel, -0.6)
+	lienzo.add_child(_papel)
+	var estilo := Tema.estilo_comanda()
+	estilo.content_margin_top = 18
+	estilo.content_margin_bottom = 20
+	_papel.add_theme_stylebox_override("panel", estilo)
+	var col := Tema.columna(-8)
+	col.custom_minimum_size.x = 660
+	_papel.add_child(col)
+	_cartel = Tema.titulo("", 50)
+	_sub = Tema.mano("", 32)
+	for l in [_cartel, _sub]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(l)
+
+	_indicador = Tema.suelto("", 28, Tema.DORADO)
 	_indicador.anchor_left = 1.0
 	_indicador.anchor_right = 1.0
-	_indicador.offset_left = -560
-	_indicador.offset_right = -18
-	_indicador.offset_top = 14
+	_indicador.offset_left = -700
+	_indicador.offset_right = -44
+	_indicador.offset_top = 150
 	_indicador.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_indicador.visible = false
-	_capa.add_child(_indicador)
+	lienzo.add_child(_indicador)

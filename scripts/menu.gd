@@ -57,26 +57,26 @@ var _btn_descarga: Button
 var _url_descarga := ""
 var _estado: Label
 var _botones_red: Array = []
-var _contenido: PanelContainer
+signal cambio_panel
+var _abierto := ""
 var _paneles: Dictionary = {}
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	theme = Tema.obtener()
 	var fondo := ColorRect.new()
 	fondo.color = Color(0.09, 0.045, 0.022)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
-	# El bodegón de fondo (en vivo), oscurecido a la izquierda para que se lean los botones
+	# El bodegón de fondo (en vivo), apenas oscurecido a la izquierda
 	if DisplayServer.get_name() != "headless":
 		add_child(preload("res://scripts/fondo_menu.gd").new())
 	Catalogo.precargar()
 	var degrade := TextureRect.new()
 	var g := GradientTexture2D.new()
 	g.gradient = Gradient.new()
-	g.gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	g.gradient.colors = PackedColorArray([Color(0.06, 0.03, 0.015, 0.92), Color(0.06, 0.03, 0.015, 0.55), Color(0, 0, 0, 0.15)])
+	g.gradient.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+	g.gradient.colors = PackedColorArray([Color(0.04, 0.02, 0.01, 0.6), Color(0.04, 0.02, 0.01, 0.1), Color(0.04, 0.02, 0.01, 0.35)])
 	g.fill_from = Vector2(0.0, 0.5)
 	g.fill_to = Vector2(1.0, 0.5)
 	degrade.texture = g
@@ -85,57 +85,120 @@ func _ready() -> void:
 	degrade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(degrade)
 
-	var margen := MarginContainer.new()
-	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for lado in ["left", "right", "top", "bottom"]:
-		margen.add_theme_constant_override("margin_" + lado, 56)
-	add_child(margen)
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 48)
-	margen.add_child(fila)
+	var lienzo := Lienzo.new()
+	add_child(lienzo)
+	lienzo.add_child(_logo())
 
-	# Columna izquierda: logo y botones
-	var izq := VBoxContainer.new()
-	izq.alignment = BoxContainer.ALIGNMENT_CENTER
-	izq.custom_minimum_size.x = 360
-	izq.add_theme_constant_override("separation", 12)
-	fila.add_child(izq)
-	var logo := Tema.titulo("LA CUENTA, POR FAVOR", 60)
-	izq.add_child(logo)
-	var sub := Tema.label("bodegón de minijuegos  ·  alfa 0.1." + Red.VERSION.get_slice(".", 2), 18, Color(1, 0.9, 0.75, 0.7))
-	izq.add_child(sub)
-	var esp := Control.new()
-	esp.custom_minimum_size.y = 26
-	izq.add_child(esp)
-	for b in [["JUGAR", "jugar"], ["PERSONAJES", "personajes"], ["MODOS DE JUEGO", "modos"], ["OPCIONES", "opciones"], ["SALIR", "salir"]]:
-		var boton := Button.new()
-		boton.text = b[0]
-		boton.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		boton.add_theme_font_override("font", Tema.fuente_titulo())
-		boton.add_theme_font_size_override("font_size", 30)
-		boton.custom_minimum_size = Vector2(320, 60)
-		boton.pressed.connect(_abrir.bind(b[1]))
-		izq.add_child(boton)
+	# El pizarrón con las opciones
+	var pizarron := Tema.pizarron(34, 26)
+	pizarron.position = Vector2(90, 376)
+	pizarron.custom_minimum_size = Vector2(720, 0)
+	Tema.torcer(pizarron, 0.5)
+	lienzo.add_child(pizarron)
+	var lista := Tema.columna(0)
+	pizarron.add_child(lista)
+	for b in [["Jugar", "jugar", "de 2 a 8"], ["Personajes", "personajes", "hay %d" % Catalogo.ORDEN.size()], ["Modos de juego", "modos", "hay %d" % MODOS.size()], ["Opciones", "opciones", "a gusto"], ["Salir", "salir", "ya fue"]]:
+		lista.add_child(_renglon(b[0], b[1], b[2]))
+	var fia := Tema.tiza("Hoy no se fía", 28, Color("#ef9a8b"))
+	fia.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lista.add_child(fia)
 
-	# Derecha: lo que se abre
-	_contenido = PanelContainer.new()
-	_contenido.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_contenido.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	fila.add_child(_contenido)
+	var version := Tema.suelto("alfa 0.1." + Red.VERSION.get_slice(".", 2), 24)
+	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	version.position += Vector2(96, -70)
+	lienzo.add_child(version)
 
+	# Derecha: lo que se abre, siempre centrado de alto
 	_paneles["jugar"] = _panel_jugar()
 	_paneles["personajes"] = _panel_personajes()
 	_paneles["modos"] = _panel_modos()
+	for k in _paneles:
+		var papel := Tema.comanda()
+		papel.add_child(_paneles[k])
+		_paneles[k] = papel
+		Tema.torcer(papel, 1.0 if k == "jugar" else 0.4)
 	var op = preload("res://scripts/panel_opciones.gd").new()
 	op.cerrar.connect(_abrir.bind("jugar"))
 	_paneles["opciones"] = op
 	for p in _paneles.values():
 		p.visible = false
-		_contenido.add_child(p)
+		p.anchor_left = 1.0
+		p.anchor_right = 1.0
+		p.anchor_top = 0.5
+		p.anchor_bottom = 0.5
+		p.offset_left = -80
+		p.offset_right = -80
+		p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		p.grow_vertical = Control.GROW_DIRECTION_BOTH
+		lienzo.add_child(p)
 	_abrir("jugar")
 	Red.error_conexion.connect(_on_error)
 	Red.progreso.connect(mostrar_estado)
 	Red.version_distinta.connect(_on_version_distinta)
+
+
+## El cartel fileteado colgado del techo.
+func _logo() -> Control:
+	var todo := Control.new()
+	todo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for x in [204, 690]:
+		var cadena := ColorRect.new()
+		cadena.color = Color("#5a5247")
+		cadena.position = Vector2(x, -10)
+		cadena.size = Vector2(6, 90)
+		cadena.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		todo.add_child(cadena)
+	var chapa := TextureRect.new()
+	chapa.texture = preload("res://datos/ui/chapa.png")
+	chapa.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chapa.position = Vector2(70, 54)
+	chapa.size = Vector2(760, 287)
+	chapa.pivot_offset = chapa.size / 2.0
+	chapa.rotation_degrees = -1.2
+	chapa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	todo.add_child(chapa)
+	var arriba := Tema.titulo("La cuenta,", 92, Tema.DORADO)
+	arriba.position = Vector2(0, 60)
+	var abajo := Tema.titulo("por favor", 62, Color("#fff1cf"))
+	abajo.position = Vector2(0, 152)
+	for l in [arriba, abajo]:
+		l.size.x = 760
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		chapa.add_child(l)
+	return todo
+
+
+## Un renglón del pizarrón: nombre, puntitos y una acotación. El elegido va en amarillo.
+func _renglon(texto: String, que: String, nota: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size.y = 70
+	for e in ["normal", "hover", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(e, StyleBoxEmpty.new())
+	b.pressed.connect(_abrir.bind(que))
+	var f := Tema.fila(14)
+	f.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(f)
+	var flecha := Tema.icono("puntero", 36)
+	f.add_child(flecha)
+	var t := Tema.tiza(texto, 46)
+	f.add_child(t)
+	var puntos := Tema.tiza("." .repeat(80), 30)
+	puntos.clip_text = true
+	puntos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	puntos.modulate.a = 0.55
+	f.add_child(puntos)
+	var n := Tema.tiza(nota, 30)
+	f.add_child(n)
+	var pintar := func():
+		var prendido: bool = b.is_hovered() or b.has_focus() or _abierto == que
+		flecha.modulate.a = 1.0 if prendido else 0.0
+		for l in [t, puntos, n]:
+			l.add_theme_color_override("font_color", Tema.TIZA_AMARILLA if prendido else Tema.TIZA)
+	for senial in [b.mouse_entered, b.mouse_exited, b.focus_entered, b.focus_exited, cambio_panel]:
+		senial.connect(pintar)
+	pintar.call()
+	return b
 
 
 func _abrir(que: String) -> void:
@@ -143,6 +206,8 @@ func _abrir(que: String) -> void:
 		get_tree().quit()
 		return
 	Sonidos.tocar("click")
+	_abierto = que
+	cambio_panel.emit()
 	for k in _paneles:
 		_paneles[k].visible = k == que
 
@@ -157,75 +222,69 @@ func mostrar_estado(texto: String) -> void:
 # --- Jugar: nombre, crear partida o unirse ---------------------------------------
 
 func _panel_jugar() -> Control:
-	var caja := VBoxContainer.new()
-	caja.custom_minimum_size = Vector2(480, 0)
-	caja.add_theme_constant_override("separation", 10)
-	caja.add_child(Tema.titulo("Jugar", 34))
-	caja.add_child(Tema.label("Tu nombre", 18))
+	var caja := Tema.columna(10)
+	caja.custom_minimum_size = Vector2(470, 0)
+	var arriba := Tema.fila()
+	var tit := Tema.negrita("Reservá tu mesa", 34)
+	tit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arriba.add_child(tit)
+	arriba.add_child(Tema.negrita("N.º %04d" % int("1" + Red.VERSION.get_slice(".", 2)), 30, Tema.ROJO))
+	caja.add_child(arriba)
+	caja.add_child(HSeparator.new())
+	caja.add_child(Tema.label("A nombre de", 24))
 	_nombre = LineEdit.new()
-	_nombre.placeholder_text = "Ej: Pelu"
+	_nombre.placeholder_text = "Tu nombre"
 	_nombre.max_length = 20
 	caja.add_child(_nombre)
+	caja.add_child(_aire(8))
 
 	# Sala con código (Epic)
-	var crear := Button.new()
-	crear.text = "Crear sala (te da un código para pasarle a los pibes)"
+	var crear := Tema.boton_chapa("Abrir una mesa")
+	crear.tooltip_text = "Crea la sala y te da un código para pasarle a tus amigos"
 	crear.pressed.connect(_on_crear_sala)
 	caja.add_child(crear)
-	caja.add_child(Tema.label("O entrá a la sala de un amigo con su código", 18))
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 8)
+	caja.add_child(_aire(10))
+	caja.add_child(Tema.label("¿Te pasaron un código?", 24))
+	var fila := Tema.fila(16)
 	caja.add_child(fila)
 	_codigo = LineEdit.new()
-	_codigo.placeholder_text = "Código de la sala (MESA-1234)"
+	_codigo.placeholder_text = Red.PREFIJO_CODIGO + "1234"
 	_codigo.secret = true   # no se ve en pantalla (por si estás transmitiendo)
 	_codigo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_codigo.text_submitted.connect(func(_t): _on_unirse_codigo())
 	fila.add_child(_codigo)
 	var entrar := Button.new()
-	entrar.text = "  Entrar  "
+	entrar.text = "Sentarme"
 	entrar.pressed.connect(_on_unirse_codigo)
 	fila.add_child(entrar)
 
 	# Por IP (Tailscale / misma PC), escondido
-	var ver_ip := Button.new()
-	ver_ip.flat = true
-	ver_ip.text = "▸ Avanzado: jugar por IP (Tailscale / misma PC)"
-	ver_ip.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		ver_ip.add_theme_color_override(c, Color(1, 0.9, 0.75, 0.8 if c == "font_color" else 1.0))
+	var ver_ip := Tema.boton_texto("Jugar por IP", 24, Tema.TINTA, true)
+	ver_ip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	caja.add_child(ver_ip)
-	var caja_ip := VBoxContainer.new()
-	caja_ip.add_theme_constant_override("separation", 8)
+	var caja_ip := Tema.columna(10)
 	caja_ip.visible = not Red.epic_configurado()
 	caja.add_child(caja_ip)
-	ver_ip.pressed.connect(func():
-		caja_ip.visible = not caja_ip.visible
-		ver_ip.text = ("▾" if caja_ip.visible else "▸") + ver_ip.text.substr(1))
-	if caja_ip.visible:
-		ver_ip.text = "▾" + ver_ip.text.substr(1)
+	ver_ip.pressed.connect(func(): caja_ip.visible = not caja_ip.visible)
 	var crear_ip := Button.new()
-	crear_ip.text = "Crear partida por IP (soy el host)"
+	crear_ip.text = "Abrir una mesa por IP"
 	crear_ip.pressed.connect(_on_crear)
 	caja_ip.add_child(crear_ip)
-	var fila_ip := HBoxContainer.new()
-	fila_ip.add_theme_constant_override("separation", 8)
+	var fila_ip := Tema.fila(16)
 	caja_ip.add_child(fila_ip)
 	_ip = LineEdit.new()
-	_ip.placeholder_text = "IP del host (o 127.0.0.1)"
+	_ip.placeholder_text = "IP del que la abrió"
 	_ip.secret = true   # la IP nunca en pantalla
 	_ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ip.text_submitted.connect(func(_t): _on_unirse())
 	fila_ip.add_child(_ip)
 	var unirse := Button.new()
-	unirse.text = "  Unirse  "
+	unirse.text = "Sentarme"
 	unirse.pressed.connect(_on_unirse)
 	fila_ip.add_child(unirse)
 
-	caja.add_child(Tema.label("El personaje y el minijuego se eligen en el lobby.", 15, Color(1, 0.9, 0.75, 0.65)))
-	_estado = Label.new()
+	_estado = Tema.negrita("", 24, Tema.ROJO)
 	_estado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_estado.add_theme_color_override("font_color", Color(1, 0.6, 0.45))
 	caja.add_child(_estado)
 	_btn_descarga = Button.new()
 	_btn_descarga.text = "Bajar la versión nueva"
@@ -243,19 +302,25 @@ func _panel_jugar() -> Control:
 
 # --- Personajes: una fotito de cada uno ------------------------------------------
 
+func _aire(alto: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = alto
+	return c
+
+
 func _panel_personajes() -> Control:
-	var caja := VBoxContainer.new()
-	caja.add_theme_constant_override("separation", 10)
-	caja.add_child(Tema.titulo("Personajes", 34))
-	caja.add_child(Tema.label("Se eligen en el lobby, con las flechitas abajo de tu personaje.", 15, Color(1, 0.9, 0.75, 0.65)))
+	var caja := Tema.columna(8)
+	caja.add_child(Tema.titulo("Personajes", 52))
+	caja.add_child(Tema.label("Elegís el tuyo cuando te sentás a una mesa, con las flechitas.", 24))
+	caja.add_child(HSeparator.new())
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(612, 500)
+	scroll.custom_minimum_size = Vector2(810, 700)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	caja.add_child(scroll)
 	var grilla := GridContainer.new()
 	grilla.columns = 3
-	grilla.add_theme_constant_override("h_separation", 10)
-	grilla.add_theme_constant_override("v_separation", 14)
+	grilla.add_theme_constant_override("h_separation", 18)
+	grilla.add_theme_constant_override("v_separation", 22)
 	scroll.add_child(grilla)
 	for c in Catalogo.ORDEN:
 		grilla.add_child(_tarjeta(c))
@@ -265,21 +330,23 @@ func _panel_personajes() -> Control:
 func _tarjeta(clave: String) -> Control:
 	var d := Catalogo.datos(clave)
 	var caja := VBoxContainer.new()
-	caja.custom_minimum_size.x = 190
+	caja.custom_minimum_size.x = 248
 	var cont := SubViewportContainer.new()
 	cont.stretch = true
-	cont.custom_minimum_size = Vector2(190, 210)
-	caja.add_child(cont)
+	cont.custom_minimum_size = Vector2(248, 262)
+	var marco := Tema.papelito(5, 5)
+	marco.add_child(cont)
+	caja.add_child(marco)
 	var vista := SubViewport.new()
 	vista.own_world_3d = true
-	vista.size = Vector2i(190, 210)
+	vista.size = Vector2i(248, 262)
 	vista.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	cont.add_child(vista)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.2, 0.1, 0.05)
+	env.background_color = Color("#a9b7b0")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.6, 0.45, 0.3)
+	env.ambient_light_color = Color(0.75, 0.68, 0.6)
 	env.ambient_light_energy = 0.7
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
@@ -302,13 +369,13 @@ func _tarjeta(clave: String) -> Control:
 	cam.fov = 34
 	cam.transform = Transform3D(Basis(), Vector3(0, 1.0, 2.95)).looking_at(Vector3(0, 0.8, 0), Vector3.UP)
 	vista.add_child(cam)
-	var n := Tema.label(String(d["nombre"]), 20, Tema.DORADO)
+	var n := Tema.mano(String(d["nombre"]), 28)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caja.add_child(n)
-	var desc := Tema.label(String(d.get("descripcion", "")), 14, Color(1, 0.92, 0.8, 0.8))
+	var desc := Tema.label(String(d.get("descripcion", "")), 21)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.custom_minimum_size.x = 190
+	desc.custom_minimum_size.x = 248
 	caja.add_child(desc)
 	return caja
 
@@ -316,30 +383,26 @@ func _tarjeta(clave: String) -> Control:
 # --- Modos de juego ----------------------------------------------------------------
 
 func _panel_modos() -> Control:
-	var caja := VBoxContainer.new()
-	caja.add_theme_constant_override("separation", 10)
-	caja.custom_minimum_size = Vector2(640, 0)
-	caja.add_child(Tema.titulo("Modos de juego", 34))
+	var caja := Tema.columna(8)
+	caja.add_child(Tema.titulo("Modos de juego", 52))
+	caja.add_child(HSeparator.new())
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(640, 500)
+	scroll.custom_minimum_size = Vector2(810, 730)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	caja.add_child(scroll)
-	var lista := VBoxContainer.new()
-	lista.add_theme_constant_override("separation", 8)
+	var lista := Tema.columna(8)
+	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(lista)
-	var exterior := caja
-	caja = lista
 	for m in MODOS:
-		caja.add_child(Tema.label(m["nombre"], 26, Tema.DORADO))
-		var r := Tema.label(m["resumen"], 17, Tema.CREMA)
-		r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		caja.add_child(r)
-		var t := Tema.label(m["texto"], 16, Color(1, 0.93, 0.82, 0.9))
-		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		t.custom_minimum_size.x = 600
-		caja.add_child(t)
-	caja.add_child(Tema.label("Pronto: más minijuegos.", 15, Color(1, 0.9, 0.75, 0.6)))
-	return exterior
+		lista.add_child(Tema.titulo(m["nombre"], 36))
+		var r := Tema.negrita(m["resumen"], 26)
+		var t := Tema.label(m["texto"], 24)
+		for l in [r, t]:
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size.x = 770
+			lista.add_child(l)
+		lista.add_child(_aire(14))
+	return caja
 
 
 # --- Conexión ------------------------------------------------------------------------
@@ -393,7 +456,7 @@ func _on_unirse_codigo() -> void:
 		return
 	var codigo := Red.normalizar_codigo(_codigo.text)
 	if codigo == "":
-		mostrar_estado("Poné el código de la sala (MESA-1234, o solo los 4 números).")
+		mostrar_estado("Poné el código de la sala (%s1234, o solo los 4 números)." % Red.PREFIJO_CODIGO)
 		_codigo.grab_focus()
 		return
 	_codigo.text = codigo
