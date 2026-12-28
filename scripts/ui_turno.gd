@@ -92,5 +92,5 @@ func poner(titulo: String, sub: String, urgente: bool) -> void:
 	_sub.visible = not frases.is_empty()
 	# Las frases largas van en dos renglones
 	var largo := Tema.IMPRESA.get_string_size(_sub.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
-	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if largo > 620.0 else TextServer.AUTOWRAP_OFF
-	_sub.custom_minimum_size.x = 620.0 if largo > 620.0 else 0.0
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if largo > 720.0 else TextServer.AUTOWRAP_OFF
+	_sub.custom_minimum_size.x = 720.0 if largo > 720.0 else 0.0

@@ -35,7 +35,9 @@ func _ready() -> void:
 	_sonidos["jackpot"] = _notas([[784.0, 0.07], [1046.0, 0.07], [1318.0, 0.07], [1568.0, 0.07], [2093.0, 0.45]], 0.42)
 	_sonidos["disparo"] = _disparo(1.8)
 	_sonidos["martillo"] = _notas([[2400.0, 0.012], [900.0, 0.02], [3100.0, 0.03]], 0.5)
-	_sonidos["clic_seco"] = _notas([[3800.0, 0.01], [1500.0, 0.03]], 0.6)
+	# Fogueo / tambor vacío: grabación real (CC0, ver datos/audio/licencias). Si falta, el sintetizado.
+	var clic = load("res://datos/audio/clic_seco.ogg") if ResourceLoader.exists("res://datos/audio/clic_seco.ogg") else null
+	_sonidos["clic_seco"] = clic if clic else _notas([[3800.0, 0.01], [1500.0, 0.03]], 0.6)
 	_sonidos["pitido"] = _pitido(2.2)
 	_sonidos["recarga"] = _notas([[1900.0, 0.02], [1300.0, 0.03], [1900.0, 0.02], [1300.0, 0.03], [1900.0, 0.02], [700.0, 0.12]], 0.4)
 	_sonidos["mordisco"] = _crunch(0.18)

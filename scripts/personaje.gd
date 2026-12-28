@@ -413,7 +413,7 @@ func escribir(texto: String) -> void:
 
 ## Resultado con texto (¿Quién soy?): lo ven todos del lado de atrás de la hoja.
 func mostrar_resultado_texto(texto: String, acerto: bool) -> void:
-	var txt := "%s %s" % [texto, "✔" if acerto else "✘"]
+	var txt := "%s: %s" % [texto, "sí" if acerto else "no"]
 	_ajustar(_lbl_hoja_dorso, txt, 120, 210, 120)
 	_ajustar(_lbl_hoja_frente, txt, 120, 210, 120)
 	_lbl_hoja_dorso.modulate = Color(0.05, 0.45, 0.1) if acerto else Color(0.75, 0.08, 0.05)
@@ -443,7 +443,7 @@ func sostiene_papel() -> bool:
 
 
 func mostrar_resultado(valor: int, acerto: bool) -> void:
-	var txt := "%d %s" % [valor, "✔" if acerto else "✘"]
+	var txt := "%d: %s" % [valor, "sí" if acerto else "no"]
 	var col := Color(0.05, 0.45, 0.1) if acerto else Color(0.75, 0.08, 0.05)
 	_lbl_hoja_dorso.text = txt
 	_lbl_hoja_dorso.modulate = col

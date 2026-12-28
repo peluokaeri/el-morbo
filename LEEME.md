@@ -140,6 +140,16 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.31
+
+- Ruleta: "Mano larga" ahora te pone la cámara sobre los ítems del otro; elegís con A/D o ←/→ y E, y el ítem se guarda (no se usa al instante).
+- Ruleta: ítems y balas con los modelos 3D nuevos; arriba ves tus propias vidas; si quedan solo balas de fogueo, se recarga.
+- Chat de texto con la Y (para los que no tienen micrófono). Enter manda, Esc cancela.
+- Impostor: en el debate, Enter = "votar ya"; con la mayoría pasa a votar. La votación termina sola cuando alguien ya tiene más de la mitad.
+- Eventos más seguidos y sin límite por partida; se sacó el teléfono descompuesto; la cámara se mueve libre mientras sale el evento.
+- Policía: si el preso gana el minijuego, pierde el premio y los puntos de ese minijuego.
+- Sonidos grabados de verdad (CC0) para la lluvia y el disparo de fogueo.
+
 ## Alfa 0.1.30
 
 Correcciones de la primera partida con amigos:

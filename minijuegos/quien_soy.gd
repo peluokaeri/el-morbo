@@ -122,9 +122,9 @@ func _actualizar_aviso() -> void:
 		mesa.set_turno_grande("Turno de %s · %s" % [Red.nombre_de(id), reloj])
 	elif id == yo():
 		if _limite_id == id:
-			mesa.set_turno_grande("ÚLTIMA CHANCE · %s" % reloj, "Preguntá lo que quieras y adiviná: mirá tu anotador + E", true)
+			mesa.set_turno_grande("ÚLTIMA CHANCE · %s" % reloj, "Preguntá lo que quieras y jugate con tu anotador", true)
 		else:
-			mesa.set_turno_grande("TE TOCA · %s" % reloj, "Hacé una pregunta de sí o no. Para pasar: mirá el botón rojo + E (o Enter). Para adivinar: tu anotador + E", seg <= 10)
+			mesa.set_turno_grande("TE TOCA · %s" % reloj, "Preguntá por sí o por no. Para pasar, el botón rojo; para jugarte, tu anotador.", seg <= 10)
 	else:
 		mesa.set_turno_grande("Turno de %s · %s" % [Red.nombre_de(id), reloj], "Contestale sí o no")
 
@@ -366,7 +366,7 @@ func _resultado(id: int, texto: String, ok: bool, quedan: int) -> void:
 			p.soltar_papel()
 		p.set_intentos(quedan, INTENTOS)
 		if ok:
-			p.set_cartel("✔ " + texto, COLOR_ACIERTO)
+			p.set_cartel(texto, COLOR_ACIERTO)
 			p.set_texto_anotador("¡Era %s!" % texto, COLOR_ACIERTO)
 		elif quedan <= 0:
 			p.set_texto_anotador("Se le acabó el tiempo" if texto == "" else "Afuera", COLOR_AFUERA)
@@ -421,7 +421,7 @@ func _revelar(todos: Dictionary) -> void:
 	for id in todos:
 		var acerto := acertaron.has(id)
 		var p = mesa.personaje_de(id)
-		mesa.set_cartel(id, ("✔ " if acerto else "") + str(todos[id]), COLOR_ACIERTO if acerto else COLOR_AFUERA)
+		mesa.set_cartel(id, str(todos[id]), COLOR_ACIERTO if acerto else COLOR_AFUERA)
 		if p:
 			p.set_texto_anotador("Era %s" % todos[id], COLOR_ACIERTO if acerto else COLOR_AFUERA)
 			if not acerto and not p.explotado:
