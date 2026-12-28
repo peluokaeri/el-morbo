@@ -3,15 +3,6 @@
 # que también cuentan como acierto. Los renglones que empiezan con # no cuentan.
 # Para sumar más, agregá renglones acá (y reexportá el juego).
 
-# --- Los del Discord
-Mario
-R-Shop | rshop, r shop, arshop
-Yankee44 | yankee, yanki, yankee 44
-Neuxico
-Pelu
-Lu
-Bardo
-
 # --- Under argentino (y no tan under)
 Duki | duko
 Trueno

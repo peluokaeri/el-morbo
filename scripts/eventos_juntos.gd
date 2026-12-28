@@ -466,7 +466,7 @@ func _ultimo_host(gen: int) -> void:
 	if _participan.size() < 2:
 		return
 	_hicieron.clear()
-	var lista: Array = PJ.ORDEN_GESTOS.duplicate()
+	var lista: Array = mesa.gestos_permitidos()
 	var g: String = lista[randi() % lista.size()]
 	_ultimo_inicio.rpc(g, ULTIMO_SEG)
 	for id in _participan:

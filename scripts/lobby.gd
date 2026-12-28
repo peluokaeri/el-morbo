@@ -25,6 +25,7 @@ var _btn_eco: Button
 var _lbl_detalle: Label
 var _spin_max: SpinBox
 var _fila_max: Control
+var _chk_naca: CheckBox
 var _caja_cats: Control = null    ## impostor: categorías de famosos que el host prende o apaga
 var _btn_empezar: Button
 var _caja_bots: Control   ## solo desde el editor: sumar y sacar bots para probar solo
@@ -255,6 +256,8 @@ func _actualizar_host() -> void:
 	_btn_empezar.visible = Red.soy_host()
 	if _caja_bots:
 		_caja_bots.visible = Red.soy_host()
+	if _chk_naca:
+		_chk_naca.visible = Red.soy_host()
 	var minimo := int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
 	_btn_empezar.disabled = Red.jugadores.size() < minimo
 	_lbl_espera.visible = not Red.soy_host()
@@ -474,6 +477,14 @@ func _armar_partida() -> void:
 		chk.button_pressed = not apagadas.has(c)
 		chk.toggled.connect(_cambiar_categoria.bind(c, chk))
 		grilla.add_child(chk)
+
+	# Para stream (pelu, 2026-12-28): el host puede apagar el ñaca ñaca para todos.
+	_chk_naca = CheckBox.new()
+	_chk_naca.text = "Gesto ñaca ñaca"
+	_chk_naca.tooltip_text = "Apagado, nadie lo ve en la rueda ni lo puede hacer"
+	_chk_naca.button_pressed = not Red.naca_apagado()
+	_chk_naca.toggled.connect(func(si: bool): Red.set_naca_apagado(not si); Sonidos.tocar("click", -6.0))
+	izq.add_child(_chk_naca)
 
 	var der := Tema.columna(10)
 	der.alignment = BoxContainer.ALIGNMENT_CENTER

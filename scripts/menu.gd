@@ -19,7 +19,7 @@ const MODOS := [
 	},
 	{
 		"nombre": "¿Quién soy?",
-		"resumen": "Tenés un famoso en la frente (o alguien del Discord). Averiguá quién sos preguntando.",
+		"resumen": "Tenés un famoso en la frente. Averiguá quién sos preguntando.",
 		"texto": """• Hay turnos, en el sentido del reloj. En tu turno tenés 1 minuto para hacer UNA pregunta de sí o no; los demás contestan y apretás ENTER para pasar.
 • O en vez de preguntar, adivinás: mirás tu anotador, E, escribís el nombre y Enter. Adivinar usa tu turno.
 • 2 intentos. Si le pegás, te quedás en la mesa contestándole al resto. Si errás los dos, te explota la cabeza.

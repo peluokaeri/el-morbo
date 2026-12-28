@@ -140,6 +140,12 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.35
+- Eventos nuevos en el sorteo: **Modorra** (se te cierran los ojos; mové el mouse o te dormís sobre la mesa roncando 8 s), **La silla coja** (equilibrio con A y D; si te caés mirás desde el piso 10 s) y **Feliz cumpleaños** (soplá las 5 velitas con el micrófono o con Espacio en 12 s, o tortazo en la cara).
+- Sorpresas nuevas: **Gol** (la radio canta un gol; el que no festeja en 5 s con un gesto o hablando lleva "Pecho frío" 30 s), **Se quema la parrilla** (sale humo de la cocina y te tapa la vista; mové el mouse o soplá) y **El vendedor** (suena la puerta, entra la rata y te pone las medias en la cara hasta que niegues con la cabeza 3 veces).
+- Opción de sala para el host: apagar el gesto ñaca ñaca para todos (no aparece en la rueda ni se puede hacer).
+- Se sacaron de ¿Quién soy? e Impostor los nombres de los amigos del Discord.
+
 ## Alfa 0.1.34
 - Eventos nuevos en el sorteo: **La cuenta, por favor** (la carpetita anda por la mesa; G se la pasa al vecino que mirás; el que la tiene al final pierde su próximo turno, en la ruleta ese turno no usa objetos; salen los que ya ganaron; una vez por minijuego como mucho), **A lavar los platos** (te tapan la vista y se te escucha bajito; Espacio para sacarlos; si te llega el turno con platos, lo perdés) y **El último paga** (todos hacen el gesto que aparece; el último o el que no lo hace escucha apagado 30 s).
 - Los eventos tienen distinta probabilidad (peso en EVENTOS). La cuenta y los platos no salen en el Impostor.

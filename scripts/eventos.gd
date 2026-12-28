@@ -20,9 +20,15 @@ const EVENTOS := {
 	"cuenta": {"nombre": "La cuenta, por favor", "icono": "🧾", "sub": "Pasala: el que la tenga al final pierde el turno", "color": Color(0.9, 0.8, 0.55), "juntos": true, "peso": 1.0},
 	"platos": {"nombre": "A lavar los platos", "icono": "🍽", "sub": "Sacátelos de encima antes de que te toque", "color": Color(0.75, 0.85, 0.9), "juntos": true, "peso": 2.0},
 	"ultimo": {"nombre": "El último paga", "icono": "✋", "sub": "Hagan el gesto. El último escucha mal", "color": Color(0.95, 0.75, 0.3), "juntos": true, "peso": 3.0},
+	"modorra": {"nombre": "Modorra", "icono": "😴", "sub": "Mové el mouse o te dormís", "color": Color(0.55, 0.6, 0.9), "nodo": "uno", "peso": 3.0},
+	"silla": {"nombre": "La silla coja", "icono": "🪑", "sub": "Equilibrio con A y D", "color": Color(0.75, 0.55, 0.35), "nodo": "uno", "peso": 3.0},
+	"cumple": {"nombre": "Feliz cumpleaños", "icono": "🎂", "sub": "Alguien sopla las velitas", "color": Color(1.0, 0.6, 0.75), "nodo": "uno", "peso": 1.0},
 	"tinto": {"nombre": "Se le fue la mano con el tinto", "icono": "🍷", "sub": "%s está en pedo", "dur": 40.0, "color": Color(0.85, 0.15, 0.3)},
 	# Sorpresas: no pasan por el jackpot, caen de golpe.
 	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable de más va en cana y se queda mudo", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
+	"gol": {"nombre": "Gol", "icono": "⚽", "sub": "", "color": Color(0.4, 0.8, 0.4), "sorpresa": true, "nodo": "uno", "peso": 3.0},
+	"vendedor": {"nombre": "El vendedor", "icono": "🧦", "sub": "", "color": Color(0.6, 0.4, 0.7), "sorpresa": true, "nodo": "uno", "peso": 2.0},
+	"parrilla": {"nombre": "Se quema la parrilla", "icono": "🔥", "sub": "", "color": Color(0.6, 0.6, 0.6), "sorpresa": true, "nodo": "uno", "peso": 2.0},
 	"temblor": {"nombre": "¡Temblor!", "icono": "🌋", "sub": "", "dur": 5.0, "color": Color(0.85, 0.6, 0.3), "sorpresa": true},
 }
 const POLICIA_LIMITE := 6.0         ## segundos hablando (en total) durante el allanamiento para ir preso (pelu: menos que 12)
@@ -62,6 +68,7 @@ var _indicador: Label
 var _medidor: UiMedidorVoz
 var _lienzo: Control
 var juntos: Node                     ## scripts/eventos_juntos.gd
+var uno: Node                        ## scripts/eventos_uno.gd
 var _cuenta_ya := false             ## La cuenta sale una vez por minijuego como mucho
 
 
@@ -86,11 +93,27 @@ func _ready() -> void:
 	juntos.name = "Juntos"
 	juntos.eventos = self
 	add_child(juntos)
+	uno = preload("res://scripts/eventos_uno.gd").new()
+	uno.name = "Uno"
+	uno.eventos = self
+	add_child(uno)
+
+
+## El nodo que maneja el evento (null = lo maneja este script).
+func _nodo(clave: String) -> Node:
+	var ev: Dictionary = EVENTOS.get(clave, {})
+	if ev.get("nodo", "") == "uno":
+		return uno
+	if ev.get("juntos", false):
+		return juntos
+	return null
 
 
 func _set_mesa_juntos() -> void:
 	if juntos and juntos.mesa != mesa:
 		juntos.mesa = mesa
+	if uno and uno.mesa != mesa:
+		uno.mesa = mesa
 
 
 ## Para los eventos de Juntos: el lienzo de los carteles y el texto chico de abajo.
@@ -155,12 +178,12 @@ func _lanzar(clave: String = "") -> void:
 		if _cuenta_ya:
 			claves.erase("cuenta")
 		for c in claves.duplicate():
-			if EVENTOS[c].get("juntos", false) and not juntos.admite(c):
+			if _nodo(c) and not _nodo(c).admite(c):
 				claves.erase(c)
 		clave = _sortear(claves)
 	elif clave == "policia" and not mesa.minijuego.admite_policia():
 		return
-	elif EVENTOS.get(clave, {}).get("juntos", false) and not juntos.admite(clave):
+	elif _nodo(clave) and not _nodo(clave).admite(clave):
 		return
 	if clave == "cuenta":
 		_cuenta_ya = true
@@ -213,16 +236,18 @@ func _evento(clave: String, objetivo: int, mapa: Dictionary, semilla: int) -> vo
 		if Red.jugadores.has(objetivo):
 			nom = str(Red.jugadores[objetivo].get("nombre", nom))
 		sub = ("¡Vos estás en pedo!" if objetivo == Red.mi_id() else sub % nom)
-	if ev.get("sorpresa", false):
+	var nodo := _nodo(clave)
+	if ev.get("sorpresa", false) and nodo == null:
 		await _sorpresa(clave, semilla, gen)
 		return
-	await _jackpot(clave, semilla, sub)
+	if not ev.get("sorpresa", false):
+		await _jackpot(clave, semilla, sub)
 	if gen != _gen:
 		return
-	if ev.get("juntos", false):
+	if nodo:
 		# Dura lo que dure: lo maneja el host y avisa cuando termina.
 		if multiplayer.is_server():
-			await juntos.correr(clave)
+			await nodo.correr(clave)
 			if gen == _gen:
 				_termino_juntos.rpc()
 		return
@@ -307,6 +332,8 @@ func limpiar() -> void:
 				b.policia(false)
 	if juntos:
 		juntos.limpiar()
+	if uno:
+		uno.limpiar()
 	_cuenta_ya = false
 	_midiendo = false
 	_hablado.clear()

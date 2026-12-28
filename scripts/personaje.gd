@@ -15,6 +15,9 @@ const MESA_Y := 0.805          ## altura de las muñecas apoyadas en el mantel
 
 var peer_id := 0
 var es_local := false
+var ladeo := 0.0          ## evento "La silla coja": cuánto se inclina (radianes, + a su derecha)
+var caido := 0.0          ## 0 a 1: se cayó de la silla y mira desde el piso
+var sueno := 0.0          ## 0 a 1: "Modorra", cabeza que se va para abajo
 var clave := ""
 
 var _modelo: Node3D = null
@@ -1399,8 +1402,11 @@ func _borracho(delta: float) -> void:
 	if not explotado:
 		_mod.yaw += w * (0.32 * sin(_t * 1.1) + 0.08 * sin(_t * 2.9))
 		_mod.pitch += w * (0.14 * sin(_t * 0.8 + 1.0) - 0.08) + _inclinar_tomando() * 0.45
+		_mod.pitch -= sueno * 0.75
 		if _modelo:
-			_modelo.rotation.z = w * 0.06 * sin(_t * 0.9)
+			_modelo.rotation.z = w * 0.06 * sin(_t * 0.9) - ladeo - caido * 1.25
+			_modelo.position.y = -caido * 0.55
+			_modelo.position.x = caido * 0.35
 	_aplicar_pedo_visual(w)
 
 

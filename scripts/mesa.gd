@@ -349,6 +349,24 @@ func _guardar_foto(img: Image) -> String:
 	return ruta if img.save_png(ruta) == OK else ""
 
 
+## Los gestos que se pueden hacer en esta sala (el host puede apagar el ñaca ñaca).
+func gestos_permitidos() -> Array:
+	var r: Array = PersonajeScript.ORDEN_GESTOS.duplicate()
+	if Red.naca_apagado():
+		r.erase("coger")
+	return r
+
+
+func _configurar_ruleta() -> void:
+	if _ruleta == null or _ruleta.visible:
+		return
+	var claves := gestos_permitidos()
+	var nombres: Array = []
+	for g in claves:
+		nombres.append(PersonajeScript.GESTOS[g]["nombre"])
+	_ruleta.configurar(claves, nombres)
+
+
 ## El lienzo de la interfaz de la mesa (para los platos y los párpados de los eventos).
 func ui_lienzo() -> Control:
 	return _ui
@@ -667,7 +685,12 @@ func _aplicar_camara() -> void:
 	if _sacudon > 0.0:
 		var k := _sacudon * _sacudon
 		extra += Vector3(sin(t * 61.0) * 0.03, sin(t * 47.0) * 0.04, sin(t * 53.0) * 0.03) * k
-	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra), _ojos)
+	var ojos := _ojos
+	if yo != null and "sueno" in yo:
+		# Eventos: silla coja (se ladea o se cae al piso) y modorra (la cabeza se va para abajo).
+		extra += Vector3(-0.7 * yo.sueno, 0.0, -yo.ladeo - 1.1 * yo.caido)
+		ojos += yo.global_basis.x * (0.45 * yo.caido) + Vector3(0, -0.85 * yo.caido, 0)
+	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra), ojos)
 
 
 ## Sacudón corto de cámara (0 a 1).
@@ -748,6 +771,8 @@ func _input(event: InputEvent) -> void:
 	if en_lobby() or espectador or _ruleta.visible:
 		return
 	var sens := SENSIBILIDAD * _camara.fov / FOV_NORMAL   # con zoom el mouse va más lento
+	if eventos and eventos.uno:
+		eventos.uno.al_mover(event.relative)   # "Modorra": mover el mouse te despierta
 	_yaw = clampf(_yaw - event.relative.x * sens, deg_to_rad(-120), deg_to_rad(120))
 	_pitch = clampf(_pitch - event.relative.y * sens, deg_to_rad(-55), deg_to_rad(75))
 	_aplicar_camara()
@@ -786,12 +811,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseMotion:
 			return
 	# Eventos entre todos: G pasa la cuenta, Espacio saca platos (no mientras escribís).
-	if event is InputEventKey and event.pressed and not event.echo and eventos and eventos.juntos \
+	if event is InputEventKey and event.pressed and not event.echo and eventos and eventos.juntos and eventos.uno \
 			and not (minijuego and "_escribiendo" in minijuego and minijuego._escribiendo):
 		if event.keycode == KEY_G and eventos.juntos.intentar_pasar():
 			get_viewport().set_input_as_handled()
 			return
-		if event.keycode == KEY_SPACE and eventos.juntos.intentar_platos():
+		if event.keycode == KEY_SPACE and (eventos.juntos.intentar_platos() or eventos.uno.intentar_soplar()):
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventKey and event.keycode == KEY_T and not event.echo:
@@ -845,11 +870,14 @@ func _gesto(clave: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if id == 0:
 		id = Red.mi_id()
+	if not gestos_permitidos().has(clave):
+		return
 	var p = personaje_de(id)
 	if p != null and not p.explotado:
 		p.hacer_gesto(clave)
 		if multiplayer.is_server() and eventos and eventos.juntos:
 			eventos.juntos.al_gesto(id, clave)   # "El último paga"
+			eventos.uno.al_gesto(id, clave)      # "Gol"
 
 
 func _notification(what: int) -> void:
@@ -886,10 +914,8 @@ func _armar_ui() -> void:
 
 	_ruleta = RuletaGestos.new()
 	_ui.add_child(_ruleta)
-	var nombres: Array = []
-	for g in PersonajeScript.ORDEN_GESTOS:
-		nombres.append(PersonajeScript.GESTOS[g]["nombre"])
-	_ruleta.configurar(PersonajeScript.ORDEN_GESTOS, nombres)
+	_configurar_ruleta()
+	Red.jugadores_cambiaron.connect(_configurar_ruleta)
 
 	_manchas_cam = Control.new()
 	_manchas_cam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
