@@ -26,7 +26,6 @@ var _lbl_detalle: Label
 var _spin_max: SpinBox
 var _fila_max: Control
 var _caja_cats: Control = null    ## impostor: categorías de famosos que el host prende o apaga
-var _tit_cats: Label
 var _btn_empezar: Button
 var _caja_bots: Control   ## solo desde el editor: sumar y sacar bots para probar solo
 var _lbl_espera: Label
@@ -228,10 +227,7 @@ func _eleccion(clave: String, maxi_: int) -> void:
 func _empezar() -> void:
 	if not Red.soy_host():
 		return
-	if eleccion == "noche":
-		Juego.iniciar_noche({"minimo": 1, "maximo": maximo})
-	else:
-		Juego.iniciar_minijuego(eleccion, {"minimo": 1, "maximo": maximo})
+	Juego.iniciar_minijuego(eleccion, {"minimo": 1, "maximo": maximo})
 
 
 func _actualizar_host() -> void:
@@ -252,17 +248,14 @@ func _actualizar_host() -> void:
 			_lbl_detalle.text = "Se juega de 3 para arriba: falta%s %d." % ["n" if faltan > 1 else "", faltan] if faltan > 0 else "Una palabra cada uno, y después se vota."
 		"ruleta":
 			_lbl_detalle.text = "3 vidas, balas de verdad y de fogueo, e ítems para zafar."
-		"noche":
-			_lbl_detalle.text = ("Los cuatro juegos seguidos" if Red.jugadores.size() >= 3 else "Tres juegos seguidos (el impostor pide 3 personas)") + ". Gana el que más suma."
-	_fila_max.visible = Red.soy_host() and eleccion in ["numero", "noche"]
+	_fila_max.visible = Red.soy_host() and eleccion == "numero"
 	if _caja_cats:
-		_caja_cats.visible = Red.soy_host() and eleccion in ["impostor", "noche"]
-		_tit_cats.visible = eleccion == "impostor"
+		_caja_cats.visible = Red.soy_host() and eleccion == "impostor"
 	_spin_max.set_value_no_signal(maximo)
 	_btn_empezar.visible = Red.soy_host()
 	if _caja_bots:
 		_caja_bots.visible = Red.soy_host()
-	var minimo := 2 if eleccion == "noche" else int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
+	var minimo := int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
 	_btn_empezar.disabled = Red.jugadores.size() < minimo
 	_lbl_espera.visible = not Red.soy_host()
 	_lbl_espera.text = "Arranca cuando\nquiera %s" % Red.nombre_de(1)
@@ -282,7 +275,6 @@ func _armar_ui() -> void:
 	_ui.add_child(_tabs)
 	for clave in Juego.MINIJUEGOS:
 		_colgar_cartel(clave, String(Juego.MINIJUEGOS[clave]["nombre"]))
-	_colgar_cartel("noche", "Noche completa")
 
 	var salir := Tema.boton_texto("Salir", 30, Tema.CREMA, true)
 	salir.position = Vector2(48, 34)
@@ -295,7 +287,7 @@ func _armar_ui() -> void:
 
 
 func _colgar_cartel(clave: String, nombre: String) -> void:
-	var total := Juego.MINIJUEGOS.size() + 1
+	var total := Juego.MINIJUEGOS.size()
 	var i := _tabs.get_child_count()
 	var b := Button.new()
 	b.text = nombre
@@ -469,8 +461,7 @@ func _armar_partida() -> void:
 	_caja_cats = Tema.columna(4)
 	_caja_cats.visible = false
 	izq.add_child(_caja_cats)
-	_tit_cats = Tema.negrita("De qué salen los famosos")
-	_caja_cats.add_child(_tit_cats)
+	_caja_cats.add_child(Tema.negrita("De qué salen los famosos"))
 	var grilla := GridContainer.new()
 	grilla.columns = 3
 	grilla.add_theme_constant_override("h_separation", 22)
