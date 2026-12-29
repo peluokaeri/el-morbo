@@ -232,7 +232,7 @@ func _cuenta_inicio(id: int, dur: float) -> void:
 	_apuntando = false
 	eventos.poner_indicador("", 0.0)
 	# Al empezar, en el medio y un rato: cómo se pasa (después se va).
-	mesa.cartel_final("La cuenta anda dando vueltas", "Mantené G y mirá a quién se la querés pasar · soltá G para pasarla · clic derecho cancela", CUENTA_AYUDA_SEG)
+	mesa.cartel_final("Ahí va la cuenta", "Mantené G, mirá a alguien y soltá para pasársela. Clic derecho: te arrepentís", CUENTA_AYUDA_SEG)
 	var gen := _gen
 	await _esperar(maxf(dur - CUENTA_TENSA, 0.0))
 	if gen != _gen or corriendo != "cuenta":
@@ -380,10 +380,8 @@ func _apunte_cuenta() -> void:
 	var a := _apuntado()
 	_apunte_a = a
 	if _lbl_apunte == null:
-		_lbl_apunte = Tema.label("", 30, Color(1, 0.95, 0.8))
+		_lbl_apunte = Tema.suelto("", 34)
 		_lbl_apunte.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_lbl_apunte.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-		_lbl_apunte.add_theme_constant_override("outline_size", 8)
 		_lbl_apunte.set_anchors_preset(Control.PRESET_CENTER)
 		_lbl_apunte.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		_lbl_apunte.position.y += 70

@@ -26,7 +26,7 @@ var _lbl_detalle: Label
 var _spin_max: SpinBox
 var _fila_max: Control
 var _btn_eventos: Button
-var _pop_eventos: PopupPanel
+var _pop_eventos: Control    ## tapa la sala mientras está abierto
 var _chks_eventos: Dictionary = {}
 var _caja_cats: Control = null    ## impostor: categorías de famosos que el host prende o apaga
 var _btn_empezar: Button
@@ -482,6 +482,7 @@ func _armar_partida() -> void:
 
 	# Eventos (pelu, 2026-12-29): el host elige cuáles pueden salir. Se guarda en su config.
 	_btn_eventos = Tema.boton_texto("", 24, Tema.TINTA, true)
+	_btn_eventos.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_btn_eventos.pressed.connect(_abrir_eventos)
 	izq.add_child(_btn_eventos)
 	_armar_eventos()
@@ -514,23 +515,42 @@ const EventosScript := preload("res://scripts/eventos.gd")
 
 
 func _armar_eventos() -> void:
-	_pop_eventos = PopupPanel.new()
-	add_child(_pop_eventos)
-	var col := Tema.columna(8)
-	_pop_eventos.add_child(col)
-	col.add_child(Tema.negrita("Qué eventos pueden salir"))
-	var botones := Tema.fila(18)
-	col.add_child(botones)
-	var todos := Tema.boton_texto("Marcar todos", 22, Tema.TINTA, true)
+	_pop_eventos = Control.new()
+	_pop_eventos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pop_eventos.visible = false
+	_ui.add_child(_pop_eventos)
+	# Un clic afuera del papel lo cierra
+	var sombra := ColorRect.new()
+	sombra.color = Color(0.04, 0.02, 0.01, 0.55)
+	sombra.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sombra.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_cerrar_eventos())
+	_pop_eventos.add_child(sombra)
+	var papel := Tema.comanda()
+	papel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	papel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	papel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	Tema.torcer(papel, -0.5)
+	_pop_eventos.add_child(papel)
+	var col := Tema.columna(14)
+	papel.add_child(col)
+	var arriba := Tema.fila(30)
+	col.add_child(arriba)
+	var tit := Tema.titulo("Lo que puede pasar", 48)
+	tit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arriba.add_child(tit)
+	var todos := Tema.boton_texto("Marcar todos", 26, Tema.TINTA, true)
 	todos.pressed.connect(func(): _marcar_todos(true))
-	botones.add_child(todos)
-	var ninguno := Tema.boton_texto("Desmarcar todos", 22, Tema.TINTA, true)
+	arriba.add_child(todos)
+	var ninguno := Tema.boton_texto("Desmarcar todos", 26, Tema.TINTA, true)
 	ninguno.pressed.connect(func(): _marcar_todos(false))
-	botones.add_child(ninguno)
+	arriba.add_child(ninguno)
+	col.add_child(HSeparator.new())
 	var grilla := GridContainer.new()
 	grilla.columns = 3
-	grilla.add_theme_constant_override("h_separation", 22)
-	grilla.add_theme_constant_override("v_separation", 2)
+	grilla.add_theme_constant_override("h_separation", 44)
+	grilla.add_theme_constant_override("v_separation", 10)
 	col.add_child(grilla)
 	var apagados := EventosScript.apagados()
 	for clave in EventosScript.EVENTOS:
@@ -540,12 +560,28 @@ func _armar_eventos() -> void:
 		chk.toggled.connect(func(_si: bool): _guardar_eventos(); Sonidos.tocar("click", -6.0))
 		grilla.add_child(chk)
 		_chks_eventos[clave] = chk
+	var listo := Tema.boton_chapa("Listo", 36)
+	listo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	listo.pressed.connect(_cerrar_eventos)
+	col.add_child(listo)
 	_texto_eventos()
 
 
 func _abrir_eventos() -> void:
 	Sonidos.tocar("click")
-	_pop_eventos.popup_centered()
+	_pop_eventos.move_to_front()
+	_pop_eventos.visible = true
+
+
+func _cerrar_eventos() -> void:
+	Sonidos.tocar("click")
+	_pop_eventos.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	if _pop_eventos and _pop_eventos.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		_cerrar_eventos()
+		get_viewport().set_input_as_handled()
 
 
 func _marcar_todos(si: bool) -> void:
@@ -574,8 +610,8 @@ func _texto_eventos() -> void:
 			n += 1
 	var total := _chks_eventos.size()
 	if n == total:
-		_btn_eventos.text = "Eventos: todos ▸"
+		_btn_eventos.text = "Eventos: todos"
 	elif n == 0:
-		_btn_eventos.text = "Eventos: ninguno ▸"
+		_btn_eventos.text = "Eventos: ninguno"
 	else:
-		_btn_eventos.text = "Eventos: %d de %d ▸" % [n, total]
+		_btn_eventos.text = "Eventos: %d de %d" % [n, total]
