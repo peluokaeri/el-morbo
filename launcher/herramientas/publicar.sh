@@ -1,11 +1,11 @@
 #!/bin/bash
 # Publica una versión del juego para los amigos. SOLO cuando pelu dice que se publique.
 #
-#   launcher/herramientas/publicar.sh <rama, tag o commit>           exporta, arma, sube y comprueba
+#   launcher/herramientas/publicar.sh <rama, tag o commit>           exporta, arma y sube
 #   launcher/herramientas/publicar.sh <rama, tag o commit> --probar  todo menos subir
 #
 # El número sale de Red.VERSION (0.10.41 = alfa 0.1.41). Exporta desde un commit limpio, así no se
-# cuela nada a medio hacer. La versión queda visible recién cuando subió entera.
+# cuela nada a medio hacer. Los amigos la ven recién cuando pelu aprieta el botón en GitHub.
 set -euo pipefail
 aqui=$(cd "$(dirname "$0")/.." && pwd); repo=$(git -C "$aqui" rev-parse --show-toplevel)
 ref=${1:?falta la rama o el commit}; subir=1; [ "${2:-}" = --probar ] && subir=
@@ -35,7 +35,7 @@ previo=()
 if codigo=$(curl -sSL --retry 3 -o "$tmp/previo.json" -w '%{http_code}' "$(cat "$aqui/servidor.txt")latest/download/ultima.json") && [ "$codigo" = 200 ]; then
 	previo=(-previo "$tmp/previo.json"); echo "hay una versión anterior"
 elif [ "$codigo" = 404 ]; then
-	[ "$(gh api "repos/$destino/releases?per_page=1" -q length)" = 0 ] || falla "hay versiones pero no encuentro ultima.json"
+	[ "$(gh api -X GET "repos/$destino/releases" -f per_page=1 -q length)" = 0 ] || falla "hay versiones pero no encuentro ultima.json"
 	echo "nada: es la primera"
 else falla "GitHub contestó $codigo"; fi
 
@@ -75,29 +75,25 @@ if [ -z "$subir" ]; then
 	paso "Prueba terminada: no se subió nada"; exit 0
 fi
 
-paso "Subir a $destino"
-# Borrador primero: nadie lo ve hasta que está todo
-id=$(gh api -X POST "repos/$destino/releases" -f tag_name="v$v" -f name="Alfa $v" -F draft=true \
-	-f body='Bajá **LaCuentaPorFavor-Launcher.exe** y abrilo: instala el juego y lo mantiene al día. Los otros archivos los usa el launcher.' -q .id)
-limpiar() { gh api -X DELETE "repos/$destino/releases/$id" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
-trap limpiar EXIT
-token=$(gh auth token 2>/dev/null || true)
-for f in datos.bin LaCuentaPorFavor-Launcher.exe ultima.json; do
-	for i in 1 2 3; do
-		tam=$(gh api "repos/$destino/releases/$id/assets" -q ".[]|select(.name==\"$f\" and .state==\"uploaded\")|.size")
-		[ "$tam" = "$(stat -c %s "$sale/$f")" ] && break
-		viejo=$(gh api "repos/$destino/releases/$id/assets" -q ".[]|select(.name==\"$f\")|.id")
-		[ -z "$viejo" ] || gh api -X DELETE "repos/$destino/releases/assets/$viejo"
-		echo "subiendo $f"
-		curl -fsS -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/octet-stream' -T "$sale/$f" \
-			"https://uploads.github.com/repos/$destino/releases/$id/assets?name=$f" -o /dev/null || echo "se cortó, pruebo de nuevo"
-	done
-	tam=$(gh api "repos/$destino/releases/$id/assets" -q ".[]|select(.name==\"$f\" and .state==\"uploaded\")|.size")
-	[ "$tam" = "$(stat -c %s "$sale/$f")" ] || falla "no se pudo subir $f"
+paso "Subir a $destino, rama subida"
+# Un hilo no puede crear versiones en GitHub: deja todo listo en la rama "subida" y pelu aprieta el
+# botón "Publicar versión" de Actions, que la arma y borra la rama. En pedazos: GitHub rechaza
+# archivos de más de 100 MB.
+s=$tmp/subida; mkdir "$s"
+echo "$v" >"$s/VERSION"
+split -b 45M -d -a 3 "$sale/datos.bin" "$s/datos.bin."
+cp "$sale/ultima.json" "$sale/LaCuentaPorFavor-Launcher.exe" "$s/"
+(cd "$sale" && sha256sum datos.bin ultima.json LaCuentaPorFavor-Launcher.exe) >"$s/SUMAS"
+git init -q -b subida "$s"
+git -C "$s" config user.name Claude; git -C "$s" config user.email noreply@anthropic.com
+git -C "$s" remote add origin "https://github.com/$destino"
+primero=--force # pisa una subida anterior que no se haya publicado
+for f in "$s"/datos.bin.* resto; do
+	if [ "$f" = resto ]; then git -C "$s" add -A; else git -C "$s" add "$(basename "$f")"; fi
+	git -C "$s" commit -qm "Alfa $v: $(basename "$f")"
+	for i in 1 2 3 4; do git -C "$s" push -q $primero origin subida && break; [ $i = 4 ] && falla "no se pudo subir $f"; sleep $((2 ** i)); done
+	primero=; echo "subido $(basename "$f")"
 done
-gh api -X PATCH "repos/$destino/releases/$id" -F draft=false -f make_latest=true -q .html_url
-trap 'rm -rf "$tmp"' EXIT
-
-paso "Comprobar como si fuera un amigo"
-(cd "$aqui" && go run ./cmd/comprobar "$(cat servidor.txt)" "$v" "$tmp/juego")
-echo; echo "Publicada la alfa $v: $(cat "$aqui/servidor.txt")latest/download/LaCuentaPorFavor-Launcher.exe"
+echo
+echo "Falta que pelu apriete Run workflow en https://github.com/$destino/actions/workflows/publicar.yml"
+echo "Después: launcher/herramientas/comprobar.sh $v"
