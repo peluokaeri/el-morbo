@@ -140,6 +140,11 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.39
+
+- Personaje nuevo: Camila-chan, la coneja emo (octavo personaje). Ojos a la misma altura que el resto, cuello apoyado en la mesa al morir, mochila contra el respaldo. Rinde igual que los demás.
+- Interfaz: el panel de eventos de la sala con el estilo del juego, caritas nuevas de todos los personajes (con Tito y Camila-chan) y el aviso de La cuenta más corto.
+
 ## Alfa 0.1.38
 
 - Se sacó la opción de apagar el ñaca ñaca.

@@ -118,6 +118,20 @@ const PERSONAJES := {
 		"ojos": Vector3(0, 0.23, 0.1),
 		"color": Color(0.45, 0.27, 0.15),
 	},
+	"coneja": {
+		"nombre": "Camila-chan",   ## nombre elegido por pelu 2026-12-29
+		"descripcion": "Coneja emo: peluca negra y rosa, pollera escocesa, borcegos y mochila con pines.",
+		"escena": "res://personajes/coneja.glb",
+		"desplome": 1.08,   ## muerto: el cuello cortado queda apoyado sobre la mesa
+		"escala": 1.15,
+		"alto": 0.12,
+		"mano_z": -0.37,
+		"pecho_z": -0.24,
+		"papel": Vector3(0, 0.25, 0.2),
+		"papel_giro": -0.15,
+		"color": Color(0.93, 0.88, 0.82),
+		"silla": 0.08,   ## más chiquita: con esto tiene los ojos a la altura del resto
+	},
 	"marselo": {
 		"nombre": "Marselo",
 		"descripcion": "Carpincho barril con cara de Chad, rastas rubias y cadena AURA.",
@@ -148,7 +162,7 @@ const PERSONAJES := {
 
 ## Los que se juegan (pelu, 2026-12-28). Drowned, Marselo y Lil Jirafa quedan definidos abajo pero fuera
 ## del juego: no se eligen, no salen en la galería ni en el menú, y quien los tenía guardados pasa a otro.
-const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "gustavo", "tito"]
+const ORDEN := ["tano", "don_mono", "beto", "trapstar", "cacapoop", "gustavo", "tito", "coneja"]
 
 
 ## Modelos pedidos en segundo plano (ruta -> PackedScene, o null mientras carga).
