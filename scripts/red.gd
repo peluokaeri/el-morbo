@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.40"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.41"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MESA-"   ## antes MORBO- (el bucket de Epic sigue siendo "elmorbo")
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -213,7 +213,7 @@ func _avisar_version(version_host: String, url: String) -> void:
 	if url == "":
 		url = url_descarga()
 	if version_host.naturalnocasecmp_to(VERSION) > 0:
-		error_conexion.emit("Hay una versión nueva del juego (%s, vos tenés %s). Bajala y volvé a entrar." % [version_host, VERSION])
+		error_conexion.emit("Hay una versión nueva del juego (%s, vos tenés %s). Cerrá el juego, abrí el launcher y tocá Actualizar." % [version_host, VERSION])
 	else:
 		error_conexion.emit("El host tiene una versión vieja (%s, vos tenés %s). Que actualice el juego." % [version_host, VERSION])
 	version_distinta.emit(version_host, url)  # después del error, así el menú muestra el botón de descarga

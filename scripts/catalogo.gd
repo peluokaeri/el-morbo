@@ -10,6 +10,7 @@ extends RefCounted
 ## sentado en la silla. papel: dónde va el papelito, relativo al hueso "head"
 ## (en metros del modelo, +Y arriba, +Z hacia la cara).
 ## silla: cuánto más alta (+) o más baja (-) es su silla, para emparejar la altura de los ojos.
+## silla_atras: cuánto más atrás va su silla (ropa con volumen, para que no la atraviese el respaldo).
 ## ojos: dónde están los ojos relativo al hueso "head" (si no es lo de siempre).
 
 const PERSONAJES := {
@@ -48,8 +49,9 @@ const PERSONAJES := {
 		"alto": 0.12,
 		"mano_z": -0.37,
 		"pecho_z": -0.21,
-		"papel": Vector3(0, 0.24, 0.22),
-		"papel_giro": -0.2,
+		"papel": Vector3(0, 0.24, 0.18),   ## pegado a la frente del modelo nuevo (2026-12-29)
+		"papel_giro": -0.45,
+		"silla_atras": 0.1,   ## la pollera y el moño quedaban atravesados por el respaldo
 		"color": Color(0.85, 0.78, 0.65),
 	},
 	"trapstar": {
@@ -61,8 +63,8 @@ const PERSONAJES := {
 		"alto": 0.12,
 		"mano_z": -0.37,
 		"pecho_z": -0.22,
-		"papel": Vector3(0, 0.26, 0.2),
-		"papel_giro": -0.2,
+		"papel": Vector3(0, 0.28, 0.17),   ## apoyado en la frente, asomando por arriba de los anteojos (2026-12-29)
+		"papel_giro": -0.3,
 		"color": Color(0.92, 0.92, 0.9),
 	},
 	"cacapoop": {
