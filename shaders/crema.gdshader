@@ -1,52 +1,59 @@
 shader_type canvas_item;
-// Tortazo en la cara: crema, frutilla y bizcochuelo. "entra" es el golpe y "cae" cuánto chorreó.
+// La crema del tortazo, modelada y rendereada en 3D (datos/ui/crema_capa.png) con su altura.
+// "entra" es el golpe y "cae" cuánto chorreó: baja en lenguas, se afina y se va abriendo.
+uniform sampler2D alto : filter_linear, repeat_disable;
+uniform sampler2D dibujo : filter_linear, repeat_disable;
 uniform float entra : hint_range(0.0, 1.0) = 1.0;
 uniform float cae : hint_range(0.0, 1.0) = 0.0;
 uniform float proporcion = 1.78;
 uniform float semilla = 0.0;
 
-float azar(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+float azar(float x) {
+	return fract(sin(x * 127.1 + 3.7) * 43758.5453);
 }
 
-float ruido(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(azar(i), azar(i + vec2(1.0, 0.0)), f.x), mix(azar(i + vec2(0.0, 1.0)), azar(i + vec2(1.0, 1.0)), f.x), f.y);
+float ruido(float x) {
+	float i = floor(x);
+	float f = fract(x);
+	return mix(azar(i), azar(i + 1.0), f * f * (3.0 - 2.0 * f));
 }
 
-float pasta(vec2 p) {
-	vec2 e = vec2(ruido(p * 1.3), ruido(p * 1.3 + 9.0));
-	return ruido(p * 1.6 + e * 2.2) * 0.65 + ruido(p * 3.4 + e * 2.0) * 0.35;
+// Cuánto bajó cada columna: lenguas anchas con hilitos adentro
+float baja(float x) {
+	float lengua = ruido(x * 9.0 + semilla) * 0.7 + ruido(x * 23.0 + semilla * 2.0) * 0.3;
+	return cae * cae * (0.8 + 0.6 * lengua);
 }
 
-// Cuánta crema hay en cada punto (menos de 0: limpio)
+// Altura de la crema menos lo que ya se perdió (más de 0: hay crema)
 float espesor(vec2 uv) {
-	float chorro = ruido(vec2(uv.x * 11.0 + semilla, 0.5)) * 0.75 + ruido(vec2(uv.x * 27.0, semilla)) * 0.25;
-	float baja = cae * cae * (0.35 + 0.75 * chorro);
-	vec2 q = vec2(uv.x * proporcion, uv.y - baja) * 2.6 + semilla;
-	float h = pasta(q);
-	float d = h + 0.35 - cae * 0.95;                             // se va abriendo en agujeros
-	d = min(d, (uv.y - baja * 1.25 + 0.05) * 3.0 + 0.4 * step(cae, 0.0));   // y se vacía de arriba
+	float b = baja(uv.x);
+	vec2 q = vec2(uv.x, uv.y - b);
+	if (q.y < 0.0) {
+		return -0.1;
+	}
+	float h = texture(alto, q).r;
+	h = mix(h, h * smoothstep(0.0, 0.07, q.y) - 0.001, smoothstep(0.0, 0.05, cae));   // la orilla de arriba, redondeada
 	float r = length((uv - 0.5) * vec2(proporcion, 1.0));
-	return min(d, (entra * 1.7 - r + h * 0.5 - 0.3) * 1.5 + step(1.0, entra));
+	float golpe = step(1.0, entra) + step(r, entra * 1.25 - 0.25 + h * 0.6);
+	return (h - 0.012 - cae * 0.42) * min(golpe, 1.0) - (1.0 - min(golpe, 1.0));
 }
 
 void fragment() {
 	float d = espesor(UV);
-	vec2 px = vec2(0.004 / proporcion, 0.004);
-	vec2 pend = vec2(espesor(UV + vec2(px.x, 0.0)) - d, espesor(UV + vec2(0.0, px.y)) - d) / 0.004;
-	vec3 normal = normalize(vec3(-pend * 0.14, 1.0));
-	float luz = clamp(dot(normal, normalize(vec3(-0.45, -0.65, 0.62))), 0.0, 1.0);
-	vec2 q = vec2(UV.x * proporcion, UV.y - cae * cae * 0.6) + semilla;
-	vec3 color = vec3(1.0, 0.955, 0.87);
-	// Vetas de frutilla revueltas con la crema
-	float veta = ruido(q * 1.7 + vec2(ruido(q * 2.3), ruido(q * 2.1 + 5.0)) * 2.6);
-	color = mix(color, vec3(0.95, 0.6, 0.62), smoothstep(0.62, 0.78, veta) * 0.8);
-	float miga = smoothstep(0.83, 0.86, ruido(q * 15.0 + 20.0)) * smoothstep(0.45, 0.6, ruido(q * 2.0 + 11.0));
-	color = mix(color, vec3(0.72, 0.45, 0.22) * (0.85 + 0.3 * ruido(q * 45.0)), miga);
-	color *= mix(vec3(0.74, 0.66, 0.6), vec3(1.06), smoothstep(0.1, 0.85, luz));
-	color += pow(luz, 30.0) * 0.1 * (1.0 - miga);
-	COLOR = vec4(color, smoothstep(0.0, 0.02, d));
+	float suave = max(fwidth(d), 0.004);
+	float a = smoothstep(-suave, suave, d);
+	vec4 c = texture(dibujo, vec2(UV.x, UV.y - baja(UV.x)));
+	// El borde nuevo también tiene volumen: claro del lado de la luz, oscuro del otro
+	vec2 luz = vec2(-0.006 / proporcion, -0.006);
+	float canto = 1.0 - smoothstep(0.0, 0.1, d);
+	float lado = clamp((espesor(UV - luz) - espesor(UV + luz)) * 5.0, -1.0, 1.0);
+	c.rgb *= 1.0 + canto * lado * 0.3;
+	// Sombra sobre lo que se ve atrás
+	float sombra = smoothstep(-0.02, 0.08, espesor(UV + luz * 2.6)) * 0.45;
+	// La película finita que queda pegada donde ya pasó
+	float pelicula = smoothstep(0.02, 0.1, cae) * (1.0 - cae) * smoothstep(0.35, 0.9, ruido(UV.x * 60.0 + semilla)) * 0.28;
+	vec4 atras = mix(vec4(0.1, 0.05, 0.02, sombra), vec4(1.0, 0.97, 0.9, 1.0), pelicula);
+	atras.a = max(sombra, pelicula);
+	COLOR = mix(atras, vec4(c.rgb, 1.0), a);
+	COLOR.a *= smoothstep(0.0, 0.05, entra) * (1.0 - smoothstep(0.93, 1.0, cae));
 }
