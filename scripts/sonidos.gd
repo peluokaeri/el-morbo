@@ -31,6 +31,8 @@ func _ready() -> void:
 	_sonidos["mani_cae"] = _notas([[2600.0, 0.02], [2200.0, 0.02]], 0.18)
 	_sonidos["sorbo"] = _tragos(3)
 	_sonidos["vaso"] = _notas([[2900.0, 0.05], [3500.0, 0.25]], 0.18)
+	_sonidos["fregar"] = _soplido(0.16, 5200.0)      # esponja contra el plato
+	_sonidos["brillo"] = _notas([[2637.0, 0.05], [3520.0, 0.05], [4186.0, 0.3]], 0.16)   # plato limpio
 	_sonidos["palanca"] = _bocina(70.0, 0.12)
 	_sonidos["jackpot"] = _notas([[784.0, 0.07], [1046.0, 0.07], [1318.0, 0.07], [1568.0, 0.07], [2093.0, 0.45]], 0.42)
 	_sonidos["disparo"] = _disparo(1.8)

@@ -26,7 +26,6 @@ const EVENTOS := {
 	"tinto": {"nombre": "Se le fue la mano con el tinto", "icono": "🍷", "sub": "%s está en pedo", "dur": 40.0, "color": Color(0.85, 0.15, 0.3)},
 	# Sorpresas: no pasan por el jackpot, caen de golpe.
 	"policia": {"nombre": "¡Cayó la policía!", "icono": "🚔", "sub": "Silencio: el que hable de más va en cana y se queda mudo", "dur": 30.0, "color": Color(0.35, 0.55, 1.0), "sorpresa": true},
-	"gol": {"nombre": "Gol", "icono": "⚽", "sub": "", "color": Color(0.4, 0.8, 0.4), "sorpresa": true, "nodo": "uno", "peso": 3.0},
 	"vendedor": {"nombre": "El vendedor", "icono": "🧦", "sub": "", "color": Color(0.6, 0.4, 0.7), "sorpresa": true, "nodo": "uno", "peso": 2.0},
 	"parrilla": {"nombre": "Se quema la parrilla", "icono": "🔥", "sub": "", "color": Color(0.6, 0.6, 0.6), "sorpresa": true, "nodo": "uno", "peso": 2.0},
 	"temblor": {"nombre": "¡Temblor!", "icono": "🌋", "sub": "", "dur": 5.0, "color": Color(0.85, 0.6, 0.3), "sorpresa": true},

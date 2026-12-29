@@ -672,6 +672,11 @@ func _actualizar_jugadores() -> void:
 func _aplicar_camara() -> void:
 	if espectador or _foto:
 		return
+	# Lavar los platos: el que lava mira la pila desde arriba.
+	var cam_ev = eventos.juntos.camara_evento() if eventos and eventos.juntos else null
+	if cam_ev != null:
+		_camara.global_transform = _camara.global_transform.interpolate_with(cam_ev, 0.2)
+		return
 	# Yaw y pitch absolutos, sin roll: el horizonte siempre queda derecho (salvo en pedo).
 	var extra := Vector3.ZERO
 	var yo = personaje_de(Red.mi_id())
@@ -683,11 +688,21 @@ func _aplicar_camara() -> void:
 		var k := _sacudon * _sacudon
 		extra += Vector3(sin(t * 61.0) * 0.03, sin(t * 47.0) * 0.04, sin(t * 53.0) * 0.03) * k
 	var ojos := _ojos
+	var desvio := Transform3D()
 	if yo != null and "sueno" in yo:
-		# Eventos: silla coja (se ladea o se cae al piso) y modorra (la cabeza se va para abajo).
-		extra += Vector3(-0.7 * yo.sueno, 0.0, -yo.ladeo - 1.1 * yo.caido)
-		ojos += yo.global_basis.x * (0.45 * yo.caido) + Vector3(0, -0.85 * yo.caido, 0)
-	_camara.global_transform = Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra), ojos)
+		# Modorra: la cabeza se va para abajo.
+		extra += Vector3(-0.7 * yo.sueno, 0.0, 0.0)
+		# Silla coja: la cámara sigue al cuerpo cuando se ladea o se cae (mismo lado, mismo giro).
+		if yo.ladeo != 0.0 or yo.caido > 0.0:
+			desvio = yo.desvio()
+			# En el piso, girar la vista tanto como el cuerpo (casi acostado) marea y se ve deforme:
+			# la posición sigue entera al cuerpo, el giro solo una parte.
+			var k := lerpf(1.0, 0.35, clampf(yo.caido, 0.0, 1.0))
+			var q := Quaternion(desvio.basis.orthonormalized())
+			var b := Basis(Quaternion.IDENTITY.slerp(q, k))
+			desvio = Transform3D(b, desvio.origin + (desvio.basis * ojos - b * ojos))
+	var cam := Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra), ojos)
+	_camara.global_transform = desvio * cam
 
 
 ## Sacudón corto de cámara (0 a 1).
@@ -733,9 +748,10 @@ func _process(delta: float) -> void:
 		var mi_turno: bool = boton.dueno == Red.mi_id() and minijuego != null and minijuego.boton_habilitado()
 		boton.mostrar_prompt(mi_turno and mirando_boton())
 	var yo = personaje_de(Red.mi_id())
-	if _sacudon > 0.0 or (yo != null and yo.has_method("nivel_pedo") and yo.nivel_pedo() > 0.0):
-		_sacudon = maxf(_sacudon - delta * 2.2, 0.0)
-		_aplicar_camara()
+	_sacudon = maxf(_sacudon - delta * 2.2, 0.0)
+	# Cada cuadro: la cámara sigue al cuerpo en la silla coja, la modorra, los platos, en pedo...
+	# (antes solo con el mouse, y en la silla coja la vista no acompañaba si no lo movías).
+	_aplicar_camara()
 	if _foto:
 		_mirar_a_la_camara()
 	elif yo != null:
@@ -770,6 +786,9 @@ func _input(event: InputEvent) -> void:
 	var sens := SENSIBILIDAD * _camara.fov / FOV_NORMAL   # con zoom el mouse va más lento
 	if eventos and eventos.uno:
 		eventos.uno.al_mover(event.relative)   # "Modorra": mover el mouse te despierta
+	if eventos and eventos.juntos and eventos.juntos.al_mouse_platos(event.relative):
+		get_viewport().set_input_as_handled()   # "Lavar los platos": el mouse mueve la esponja
+		return
 	_yaw = clampf(_yaw - event.relative.x * sens, deg_to_rad(-120), deg_to_rad(120))
 	_pitch = clampf(_pitch - event.relative.y * sens, deg_to_rad(-55), deg_to_rad(75))
 	_aplicar_camara()
@@ -816,7 +835,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_G and eventos.juntos.intentar_pasar():
 			get_viewport().set_input_as_handled()
 			return
-		if event.keycode == KEY_SPACE and (eventos.juntos.intentar_platos() or eventos.uno.intentar_soplar()):
+		if event.keycode == KEY_SPACE and (eventos.uno.intentar_soplar()):
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventKey and event.keycode == KEY_G and not event.pressed and eventos and eventos.juntos \
@@ -901,7 +920,6 @@ func _gesto(clave: String) -> void:
 		p.hacer_gesto(clave)
 		if multiplayer.is_server() and eventos and eventos.juntos:
 			eventos.juntos.al_gesto(id, clave)   # "El último paga"
-			eventos.uno.al_gesto(id, clave)      # "Gol"
 
 
 func _notification(what: int) -> void:

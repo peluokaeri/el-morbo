@@ -127,7 +127,7 @@ const PERSONAJES := {
 		"alto": 0.12,
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
-		"papel": Vector3(0, 0.25, 0.2),
+		"papel": Vector3(0, 0.25, 0.25),   ## más adelante: el flequillo tapaba el número
 		"papel_giro": -0.15,
 		"color": Color(0.93, 0.88, 0.82),
 		"silla": 0.08,   ## más chiquita: con esto tiene los ojos a la altura del resto

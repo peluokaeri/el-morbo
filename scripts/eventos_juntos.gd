@@ -14,10 +14,8 @@ const CUENTA_ESCALA := 0.9         ## la carpetita real (~10 x 17 cm): a 1.5 se 
 const CUENTA_AYUDA_SEG := 6.0       ## cuánto se ve en el medio la explicación de cómo pasarla
 const CUENTA_APUNTE_MAX := 0.6      ## rad: hasta qué tan lejos del centro de la mirada cuenta como "lo mirás"
 const CUENTA_ASOMA := 0.12          ## con G apretada, cuánto se corre la cuenta hacia el elegido
-const PLATOS_CAPAS := 3
-const PLATOS_TOQUES := 4            ## espacios por capa
+const PLATOS_CAPAS := 4            ## platos sucios en la pila
 const PLATOS_MAX := 60.0
-const PLATOS_VOZ := 0.35            ## cuánto se te escucha con los platos adelante
 const ULTIMO_SEG := 8.0
 const ULTIMO_SORDO_SEG := 30.0
 
@@ -42,8 +40,14 @@ var _bot_pasa := 0.0
 
 # Platos
 var _platos_de := 0
-var _platos_ui: UiPlatos
-var _platos_3d: Node3D
+var _platos_3d: Node3D              ## la pila sobre la mesa (con la esponja)
+var _platos_lista: Array = []       ## de abajo para arriba
+var _plato_arriba: Node3D           ## el que se está lavando (PlatoLavable)
+var _esponja: Node3D
+var _esponja_local := Vector2.ZERO  ## dónde está la esponja sobre el plato (x, z de la pila)
+var _esponja_visto := Vector2.ZERO
+var _esponja_envio := 0.0
+var _fregado := 0.0
 var _toques := 0
 var _platos_quedan := 0
 
@@ -398,6 +402,17 @@ func _apunte_cuenta() -> void:
 
 
 # --- Lavar los platos ---------------------------------------------------------------
+# Rehecho (pelu, 2026-12-29): la pila sucia está sobre la mesa, delante del que le tocó. A él se le
+# pone la cámara desde arriba y los lava con una esponja moviendo el mouse: sale la mugre, queda
+# espuma, se empujan afuera los restos y el plato limpio brilla y se va al costado. Los demás lo ven
+# fregar con la mano. Si le llega el turno antes de terminar, lo pierde (igual que antes).
+
+const PlatoLavableScript := preload("res://modelos/eventos/lavar_platos/plato_lavable.gd")
+const PLATO_ALTO := 0.027           ## cada plato de la pila
+const PLATO_RADIO_ESPONJA := 0.12   ## hasta dónde llega la esponja desde el centro del plato
+const ESPONJA_MOUSE := 0.00035      ## metros por pixel de mouse
+const PLATO_LIMPIO := 0.93
+
 
 func _platos_host(gen: int) -> void:
 	var en: Array = []
@@ -415,7 +430,7 @@ func _platos_host(gen: int) -> void:
 	_platos_quedan = PLATOS_CAPAS
 	_platos_inicio.rpc(id)
 	var hasta := _ahora() + PLATOS_MAX
-	var bot_t := _ahora() + randf_range(1.0, 3.0)
+	var bot_t := _ahora() + randf_range(3.0, 6.0)
 	while _ahora() < hasta and _platos_quedan > 0:
 		await _esperar(0.25)
 		if gen != _gen:
@@ -425,11 +440,11 @@ func _platos_host(gen: int) -> void:
 		if not es_turno and not mj.salteados.has(id):
 			break   # le llegó el turno con los platos encima: lo perdió
 		if Red.es_bot(id) and _ahora() > bot_t:
-			bot_t = _ahora() + randf_range(1.5, 4.0)
+			bot_t = _ahora() + randf_range(4.0, 8.0)
 			_platos_quedan -= 1
 			_platos_saco.rpc(id, _platos_quedan)
 	if _platos_quedan <= 0 and not es_turno:
-		mj.salteados.erase(id)   # los sacó a tiempo: no pierde nada
+		mj.salteados.erase(id)   # los lavó a tiempo: no pierde nada
 	_platos_fin.rpc(id)
 
 
@@ -437,30 +452,134 @@ func _platos_host(gen: int) -> void:
 func _platos_inicio(id: int) -> void:
 	corriendo = "platos"
 	_platos_de = id
-	_toques = 0
-	Micro.atenuar[id] = PLATOS_VOZ
+	_esponja_local = Vector2(0.06, 0.04)
 	Sonidos.tocar("vaso", -6.0)
 	if id == Red.mi_id():
-		if _platos_ui == null:
-			_platos_ui = UiPlatos.new()
-			mesa.ui_lienzo().add_child(_platos_ui)
-			mesa.ui_lienzo().move_child(_platos_ui, 0)
-		_platos_ui.mostrar(PLATOS_CAPAS)
-		eventos.poner_indicador("Platos: Espacio para sacártelos de encima", 0.0)
+		eventos.poner_indicador("Lavá los platos: mové el mouse para fregar", 0.0)
+		mesa.cartel_final("Te tocó lavar los platos", "Mové el mouse para fregar con la esponja. Si te llega el turno antes de terminar, lo perdés.", 4.0)
 	else:
-		eventos.poner_indicador("%s está tapado de platos" % Red.nombre_de(id), 0.0)
-	_poner_platos_3d(id, PLATOS_CAPAS)
+		eventos.poner_indicador("%s está lavando los platos" % Red.nombre_de(id), 0.0)
+	_armar_pila(id, PLATOS_CAPAS)
 
 
-## Local: Espacio con los platos encima.
-func intentar_platos() -> bool:
-	if corriendo != "platos" or _platos_de != Red.mi_id() or _platos_ui == null or _platos_ui.quedan() <= 0:
+## Dónde va la pila: sobre la mesa, delante del anotador del que lava.
+func _lugar_pila(id: int) -> Transform3D:
+	var p = mesa.personaje_de(id)
+	if p == null:
+		return Transform3D()
+	var local := Vector3(-0.04, PJ.MESA_Y - 0.022, p._z_mano - 0.26)
+	return Transform3D(p.global_basis.orthonormalized(), p.global_transform * local)
+
+
+func _armar_pila(id: int, cuantos: int) -> void:
+	_sacar_pila()
+	if cuantos <= 0 or not ResourceLoader.exists("res://modelos/eventos/lavar_platos/plato_sucio_1.glb"):
+		return
+	_platos_3d = Node3D.new()
+	mesa.add_child(_platos_3d)
+	_platos_3d.global_transform = _lugar_pila(id)
+	_platos_lista.clear()
+	for i in cuantos:
+		var escena := load("res://modelos/eventos/lavar_platos/plato_sucio_%d.glb" % (i % 4 + 1)) as PackedScene
+		var pl: Node3D
+		if i == cuantos - 1:
+			pl = PlatoLavableScript.crear(escena)   # solo el de arriba se puede lavar
+			_plato_arriba = pl
+		else:
+			pl = escena.instantiate()
+		pl.position = Vector3(0, i * PLATO_ALTO, 0)
+		pl.rotation.y = randf() * TAU
+		_platos_3d.add_child(pl)
+		_platos_lista.append(pl)
+	var esp := load("res://modelos/eventos/lavar_platos/esponja.glb") as PackedScene
+	if esp:
+		_esponja = esp.instantiate()
+		_platos_3d.add_child(_esponja)
+		_mover_esponja(0.0)
+
+
+func _sacar_pila() -> void:
+	if is_instance_valid(_platos_3d):
+		_platos_3d.queue_free()
+	_platos_3d = null
+	_plato_arriba = null
+	_esponja = null
+	_platos_lista.clear()
+
+
+## La esponja sobre el plato de arriba, en coordenadas de la pila.
+func _mover_esponja(delta: float) -> void:
+	if not is_instance_valid(_esponja) or _platos_lista.is_empty():
+		return
+	var arriba_y := (_platos_lista.size() - 1) * PLATO_ALTO
+	var r := _esponja_local.length() / PLATO_RADIO_ESPONJA
+	var obj := Vector3(_esponja_local.x, arriba_y + 0.007 + r * r * 0.014, _esponja_local.y)
+	_esponja.position = obj if delta <= 0.0 else _esponja.position.lerp(obj, minf(delta * 25.0, 1.0))
+	var e: Node3D = _esponja.find_child("Espuma", true, false)
+	if e:
+		e.visible = true
+
+
+## Local, el que lava: el mouse mueve la esponja (en vez de la mirada).
+func al_mouse_platos(rel: Vector2) -> bool:
+	if corriendo != "platos" or _platos_de != Red.mi_id() or not is_instance_valid(_plato_arriba):
 		return false
-	_toques += 1
-	if _toques >= PLATOS_TOQUES:
-		_toques = 0
-		_srv_platos.rpc_id(1)
+	var cam := _camara_platos()
+	# Mouse a la derecha = esponja a la derecha en pantalla (la cámara mira la pila desde arriba)
+	var der: Vector3 = _platos_3d.global_basis.inverse() * cam.basis.x
+	var arr: Vector3 = _platos_3d.global_basis.inverse() * (-cam.basis.z.cross(cam.basis.x))
+	var mov := (Vector2(der.x, der.z) * rel.x - Vector2(arr.x, arr.z) * rel.y) * ESPONJA_MOUSE
+	var antes := _esponja_local
+	_esponja_local += mov
+	if _esponja_local.length() > PLATO_RADIO_ESPONJA:
+		_esponja_local = _esponja_local.normalized() * PLATO_RADIO_ESPONJA
+	_fregar((_esponja_local - antes).length())
 	return true
+
+
+func _fregar(metros: float) -> void:
+	if metros <= 0.0 or not is_instance_valid(_plato_arriba):
+		return
+	var p := _plato_arriba.to_local(_platos_3d.to_global(Vector3(_esponja_local.x, 0, _esponja_local.y)))
+	_plato_arriba.pasar_esponja(p, 0.042, minf(metros * 12.0, 0.3))
+	_fregado += metros
+	if _fregado > 0.05:
+		_fregado = 0.0
+		Sonidos.tocar_en("fregar", _plato_arriba.global_position, -14.0 + randf() * 3.0)
+	var resto: Node3D = _plato_arriba.resto_tocado(p)
+	if resto:
+		# Lo empuja afuera del plato con un saltito
+		var hacia := Vector3(p.x - resto.position.x, 0, p.z - resto.position.z)
+		hacia = (-hacia).normalized() if hacia.length() > 0.001 else Vector3.RIGHT
+		var hasta := resto.position + hacia * 0.22 + Vector3(0, -0.01, 0)
+		var tw := resto.create_tween()
+		tw.tween_property(resto, "position", hasta, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func(): resto.visible = false)
+		resto.set_meta("fuera", true)
+		_plato_arriba.restos.erase(resto)
+		Sonidos.tocar_en("mani_cae", _plato_arriba.global_position, -12.0)
+	if _plato_arriba.limpio >= PLATO_LIMPIO and _plato_arriba.restos.is_empty() and not _plato_arriba.has_meta("listo"):
+		_plato_arriba.set_meta("listo", true)
+		_plato_arriba.enjuagar()
+		Sonidos.tocar("brillo", -4.0)
+		_srv_platos.rpc_id(1)
+
+
+## La cámara del que lava: desde arriba, mirando la pila (un poco del lado de uno).
+func _camara_platos() -> Transform3D:
+	if not is_instance_valid(_platos_3d):
+		return Transform3D()
+	var arriba := _platos_3d.global_transform * Vector3(0, (maxi(_platos_lista.size(), 1) - 1) * PLATO_ALTO, 0)
+	var hacia_mi: Vector3 = _platos_3d.global_basis.z   # la pila mira como el personaje: +Z es hacia él
+	var pos := arriba + Vector3.UP * 0.36 + hacia_mi * 0.13
+	return Transform3D(Basis.looking_at(arriba - pos, -hacia_mi), pos)
+
+
+## Para la mesa: la cámara del que está lavando (o null si no).
+func camara_evento() -> Variant:
+	if corriendo == "platos" and _platos_de == Red.mi_id() and is_instance_valid(_platos_3d):
+		return _camara_platos()
+	return null
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -476,13 +595,48 @@ func _srv_platos() -> void:
 	_platos_saco.rpc(de, _platos_quedan)
 
 
+## Un plato quedó limpio: brilla y se va al costado (los demás ven lo mismo).
 @rpc("authority", "call_local", "reliable")
 func _platos_saco(id: int, quedan: int) -> void:
-	Sonidos.tocar_en("vaso", mesa.personaje_de(id).posicion_ojos() if mesa.personaje_de(id) else Vector3.ZERO, -4.0)
-	if id == Red.mi_id() and _platos_ui:
-		while _platos_ui.quedan() > quedan:
-			_platos_ui.sacar()
-	_poner_platos_3d(id, quedan)
+	if not is_instance_valid(_platos_3d):
+		return
+	while _platos_lista.size() > quedan and not _platos_lista.is_empty():
+		var pl: Node3D = _platos_lista.pop_back()
+		if pl.has_method("enjuagar"):
+			pl.enjuagar()
+		var limpios := PLATOS_CAPAS - _platos_lista.size() - 1
+		var tw := pl.create_tween()
+		tw.tween_property(pl, "position", Vector3(0.3, limpios * PLATO_ALTO + 0.06, 0.02), 0.3).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(pl, "position:y", limpios * PLATO_ALTO, 0.15)
+		if id != Red.mi_id():
+			Sonidos.tocar_en("brillo", pl.global_position, -10.0)
+	_esponja_local = Vector2(0.06, 0.04)
+	# El que sigue arriba de la pila pasa a ser el que se lava
+	if not _platos_lista.is_empty():
+		var top: Node3D = _platos_lista[-1]
+		if not top.has_method("pasar_esponja"):
+			var lav := PlatoLavableScript.new()
+			lav.position = top.position
+			lav.rotation = top.rotation
+			top.get_parent().remove_child(top)
+			top.position = Vector3.ZERO
+			top.rotation = Vector3.ZERO
+			lav.add_child(top)          # antes de entrar al árbol: su _ready busca la "Mugre"
+			_platos_3d.add_child(lav)
+			_platos_lista[-1] = lav
+			top = lav
+		_plato_arriba = top
+	else:
+		_plato_arriba = null
+		if is_instance_valid(_esponja):
+			_esponja.visible = false
+
+
+## El que lava manda dónde está la esponja (para que los demás lo vean fregar).
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _esponja_de(pos: Vector2) -> void:
+	if multiplayer.get_remote_sender_id() == _platos_de:
+		_esponja_local = pos
 
 
 @rpc("authority", "call_local", "reliable")
@@ -495,49 +649,36 @@ func _platos_fin(id: int) -> void:
 
 
 func _sacar_platos() -> void:
-	if _platos_ui:
-		_platos_ui.ocultar()
-	if is_instance_valid(_platos_3d):
-		_platos_3d.queue_free()
-	_platos_3d = null
+	_sacar_pila()
 	if _platos_de != 0:
 		Micro.atenuar.erase(_platos_de)
 	_platos_de = 0
 
 
-## Los demás ven la pila de platos delante de la cara (el dueño no: él ya tiene la pantalla tapada).
-func _poner_platos_3d(id: int, cuantos: int) -> void:
-	if is_instance_valid(_platos_3d):
-		_platos_3d.queue_free()
-	_platos_3d = null
-	var p = mesa.personaje_de(id)
-	if p == null or cuantos <= 0 or id == Red.mi_id():
+func _paso_platos(delta: float) -> void:
+	if corriendo != "platos" or _platos_de == 0 or not is_instance_valid(_platos_3d):
 		return
-	_platos_3d = Node3D.new()
-	mesa.add_child(_platos_3d)
-	for i in cuantos:
-		var pl := _cargar("res://modelos/eventos/plato_%d.glb" % (i + 1), 1.0)
-		if pl:
-			var cub: Node3D = pl.find_child("Cubierto", true, false)
-			if cub:
-				cub.visible = false
-			pl.position = Vector3(0, i * 0.027, 0)
-			_platos_3d.add_child(pl)
-	# De canto, delante de la cara, como si los sostuviera apilados.
-	var frente: Vector3 = -p.global_basis.z
-	var ojos: Vector3 = p.posicion_ojos()
-	_platos_3d.global_position = ojos + frente * 0.2 + Vector3(0, -0.02, 0)
-	_platos_3d.global_basis = p.global_basis.orthonormalized() * Basis(Vector3.RIGHT, -PI / 2.0)
+	_mover_esponja(delta)
+	var p = mesa.personaje_de(_platos_de)
+	if p and is_instance_valid(_esponja) and _esponja.visible:
+		p.mano_izq_hacia(_esponja.global_position)
+	if _platos_de == Red.mi_id():
+		_esponja_envio -= delta
+		if _esponja_envio <= 0.0:
+			_esponja_envio = 0.1
+			_esponja_de.rpc(_esponja_local)
+	elif is_instance_valid(_plato_arriba):
+		# Los demás ven salir la mugre donde pasa la esponja (aproximado: no se manda la máscara)
+		var mov := (_esponja_local - _esponja_visto).length()
+		_esponja_visto = _esponja_local
+		if mov > 0.0005:
+			var pp := _plato_arriba.to_local(_platos_3d.to_global(Vector3(_esponja_local.x, 0, _esponja_local.y)))
+			_plato_arriba.pasar_esponja(pp, 0.042, minf(mov * 12.0, 0.3))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_apunte_cuenta()
-	# Que la pila siga la cabeza del que la tiene.
-	if is_instance_valid(_platos_3d) and _platos_de != 0:
-		var p = mesa.personaje_de(_platos_de)
-		if p:
-			var frente: Vector3 = -p.global_basis.z
-			_platos_3d.global_position = p.posicion_ojos() + frente * 0.2 + Vector3(0, -0.02, 0)
+	_paso_platos(delta)
 
 
 # --- El último paga --------------------------------------------------------------------

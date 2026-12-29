@@ -17,6 +17,8 @@ var peer_id := 0
 var es_local := false
 var ladeo := 0.0          ## evento "La silla coja": cuánto se inclina (radianes, + a su derecha)
 var caido := 0.0          ## 0 a 1: se cayó de la silla y mira desde el piso
+var caido_lado := 1.0     ## para qué lado se cae (+1 a su derecha, -1 a su izquierda)
+const CAIDA_ANGULO := 1.4 ## radianes: queda casi acostado en el piso
 var sueno := 0.0          ## 0 a 1: "Modorra", cabeza que se va para abajo
 var clave := ""
 
@@ -47,6 +49,7 @@ var _t_papel := 0.0
 
 # Manos
 const MANO_X := 0.34           ## qué tan abiertas quedan las manos sobre la mesa
+const HOMBRO_NORMAL := 0.25   ## qué tan lejos del medio están los hombros de la mayoría (Gustavo: 0,32)
 const MANO_MUERTO_X := 0.40   ## muerto sobre la mesa: qué tan abiertas quedan las manos
 const ESPOSAS_X := 0.055       ## esposado: muñecas a esta distancia del centro
 const ESPOSAS_ESCALA := 1.5    ## el mismo tamaño que el ítem de la ruleta
@@ -738,10 +741,16 @@ func _process(delta: float) -> void:
 		_borracho(delta)
 		_rebotar(delta)
 		_herida(delta)
-		_mod.mano_r = _mano_r
-		_mod.mano_l = _mano_l
-		_mod.codo_r = _codo_r
-		_mod.codo_l = _codo_l
+		# Silla coja: las manos y los codos se van con el cuerpo (si no, los brazos se estiran hasta
+		# la mesa mientras el cuerpo se ladea o está en el piso).
+		var dv := Transform3D()
+		if (ladeo != 0.0 or caido > 0.0) and _modelo and not explotado:
+			var quieto := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * _escala_base), Vector3(0, _y_base, 0))
+			dv = _modelo.transform * quieto.affine_inverse()
+		_mod.mano_r = dv * _mano_r
+		_mod.mano_l = dv * _mano_l
+		_mod.codo_r = dv * _codo_r
+		_mod.codo_l = dv * _codo_l
 
 
 ## Reacción a algo que pasa en la mesa (solo cara, ojos y cabeza: las manos quedan quietas).
@@ -972,14 +981,25 @@ func _aplicar_gesto(delta: float) -> void:
 				dir.x += sin(t * 9.0) * float(m["agita"])
 			var obj: Vector3
 			if m.has("estira"):
+				# Hombros más anchos que lo normal (Gustavo): el brazo cruzaba en diagonal, la muñeca no
+				# llegaba a girar y el gesto quedaba de costado (pelu, 2026-12-29). Se compensa.
+				var ancho := maxf(absf(_hombros[lado].x) - HOMBRO_NORMAL, 0.0)
+				var signo_h := 1.0 if lado == "r" else -1.0
 				if es_local:
 					# Primera persona: la mano adelante de la cámara, un poco a la derecha y abajo del centro
-					obj = camara + a_pers.call(Vector3(0.05, -0.15, 0.34) + oscila)
+					# (con hombros anchos, más del lado del hombro, así el antebrazo va derecho)
+					obj = camara + a_pers.call(Vector3(0.05 + ancho * 0.9, -0.15, 0.34) + oscila)
+					# Si no llega (Gustavo tiene la cara más adelante que los hombros), la mano se acerca a la
+					# cámara en vez de quedar con el brazo tirante, en diagonal y de costado.
+					for i in 12:
+						if obj.distance_to(hombros[lado]) <= _alcance * ESTIRA_1P * 0.92:
+							break
+						obj = camara + (obj - camara) * 0.92
 				else:
 					# Los demás: brazo casi estirado hacia adelante, a la altura del pecho (sin seguir del todo
 					# la inclinación de la cabeza, así no queda sobre la mesa cuando mirás para abajo)
 					var p1: Vector3 = m["pos"]
-					obj = hombros[lado] + a_vista.call(Vector3(p1.x, p1.y + 0.1, 0.0) + oscila) + (a_vista.call(Vector3(0, 0, 1)) as Vector3) * (_alcance * p1.z)
+					obj = hombros[lado] + a_vista.call(Vector3(p1.x - ancho * 0.9 * signo_h, p1.y + 0.1, 0.0) + oscila) + (a_vista.call(Vector3(0, 0, 1)) as Vector3) * (_alcance * p1.z)
 			else:
 				obj = centro + a_vista.call(m["pos"] * _k_mano + oscila) + _corr[lado]
 				# Ñaca ñaca: el vaivén va directo a la muñeca (sin esperar al corrector, que es lento y lo
@@ -1406,11 +1426,10 @@ func _borracho(delta: float) -> void:
 		_mod.pitch += w * (0.14 * sin(_t * 0.8 + 1.0) - 0.08) + _inclinar_tomando() * 0.45
 		_mod.pitch -= sueno * 0.75
 		if _modelo:
-			_modelo.rotation.z = w * 0.06 * sin(_t * 0.9) - ladeo - caido * 1.25
-			# Antes pisaba la altura de la silla (alto + silla del catálogo) y todos quedaban más bajos,
-			# Gustavo el que más (partida de 2026-12-29).
-			_modelo.position.y = _y_base - caido * 0.55
-			_modelo.position.x = caido * 0.35
+			_modelo.transform = _pose_modelo(w)
+			# Desde el piso, tu propio cuerpo quedaba pegado a la cámara (moño, manos) y se veía deforme.
+			if es_local:
+				_modelo.visible = caido < 0.3
 	_aplicar_pedo_visual(w)
 
 
@@ -1548,6 +1567,28 @@ func _herida(delta: float) -> void:
 		var k := 1.0 - exp(-delta * 8.0)
 		_mano_r = _mano_r.lerp(Vector3(0.26, MESA_Y, _z_mano - 0.14), k)
 		_mano_l = _mano_l.lerp(Vector3(-0.26, MESA_Y, _z_mano - 0.14), k)
+
+
+## Dónde está el modelo: sentado derecho, ladeado (silla coja, + = a su derecha) o caído al piso
+## para el lado de caido_lado y un poco para atrás (lejos de la mesa y del de al lado).
+## Antes el modelo se iba para un lado y la cámara para el otro (partida de 2026-12-29).
+func _pose_modelo(pedo: float = 0.0) -> Transform3D:
+	var base := Basis(Vector3.UP, PI).scaled(Vector3.ONE * _escala_base)
+	var lado := Basis(Vector3.FORWARD, ladeo * (1.0 - caido) + pedo * 0.06 * sin(_t * 0.9))
+	var hacia := (Vector3.RIGHT * caido_lado * 0.8 + Vector3.BACK * 0.6).normalized()
+	var caida := Basis(Vector3.UP.cross(hacia).normalized(), CAIDA_ANGULO * caido)
+	var origen := Vector3(0, _y_base * (1.0 - caido), 0) + hacia * 0.15 * caido
+	return Transform3D(caida * lado * base, origen)
+
+
+## Cuánto se movió el modelo desde sentado derecho, en el mundo: la cámara en primera persona
+## lo sigue (posición y giro), así ves lo mismo que hace tu cuerpo.
+func desvio() -> Transform3D:
+	if _modelo == null:
+		return Transform3D()
+	var quieto := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * _escala_base), Vector3(0, _y_base, 0))
+	var d := _modelo.transform * quieto.affine_inverse()
+	return global_transform * d * global_transform.affine_inverse()
 
 
 ## La última bala: la cabeza explota en el acto (sin inflarse).

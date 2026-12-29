@@ -585,7 +585,7 @@ func _paredes_decoradas() -> void:
 	Geo.caja(hel, Vector3(0.8, 1.7, 0.7), Vector3(0, 0.85, 0), esmalte)
 	Geo.caja(hel, Vector3(0.78, 0.02, 0.02), Vector3(0, 1.15, -0.36), Geo.mat(Color(0.5, 0.5, 0.48), 0.4))
 	Geo.caja(hel, Vector3(0.04, 0.25, 0.05), Vector3(0.3, 1.35, -0.38), m_metal)
-	Geo.texto(hel, "SIAM-ESA", 40, Vector3(0, 1.55, -0.355), Color(0.6, 0.1, 0.08), Vector3(0, PI, 0))
+	Geo.texto(hel, "FRIGO-RITA", 40, Vector3(0, 1.55, -0.355), Color(0.6, 0.1, 0.08), Vector3(0, PI, 0))
 	_heladera_usada(hel)
 
 	# Vidriera con la noche afuera y el neón (pared derecha)

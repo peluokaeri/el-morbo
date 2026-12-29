@@ -1,7 +1,7 @@
 extends Node
 ## Más eventos (pelu, 2026-12-28). Hijo "Uno" de Eventos en todas las PC; el host decide.
 ## En el sorteo: Modorra, La silla coja y Feliz cumpleaños (le tocan a uno).
-## Sorpresas: Gol (sale por la radio) y Se quema la parrilla (se ve el humo).
+## Sorpresas: Se quema la parrilla (se ve el humo) y El vendedor. El gol se sacó (pelu, 2026-12-29).
 ## Cada uno se juega en la PC del que le tocó y avisa al host cómo le fue.
 
 const PJ := preload("res://scripts/personaje.gd")
@@ -13,14 +13,19 @@ const MODORRA_DUERME := 8.0
 const SILLA_SEG := 25.0
 const SILLA_PISO := 10.0            ## segundos mirando desde el piso
 const SILLA_LADEO := 0.35           ## radianes cuando está por caerse
+const SILLA_ARRANQUE := 6.0         ## segundos hasta que las ráfagas llegan a toda fuerza
+const SILLA_INESTABLE := 0.9        ## cuánto te tira para el lado al que ya estás ladeado
+const SILLA_RAFAGA := 0.55
+const SILLA_TECLA := 2.2
+const SILLA_FRENO := 1.3
 const CUMPLE_SEG := 12.0
 const CUMPLE_VELAS := 5
 const CUMPLE_SOPLO := 0.35          ## segundos soplando el micrófono por vela
-const CUMPLE_TOQUES := 5            ## o espacios por vela
 const CUMPLE_TORTAZO := 8.0
-const GOL_FESTEJO := 5.0            ## segundos para festejar (gesto o hablar)
-const GOL_PECHO_FRIO := 30.0
-const PARRILLA_SEG := 25.0
+const PARRILLA_SEG := 40.0          ## tope: si no lo sacan entre todos, se va solo acá
+const PARRILLA_MIN := 6.0           ## antes de esto no termina aunque no haya humo
+const PARRILLA_SUBE := 0.09         ## cuánto humo se junta por segundo
+const PARRILLA_SOPLO := 0.32        ## cuánto saca cada segundo que sopla uno (entre varios, rápido)
 const VENDEDOR_SEG := 30.0           ## si no le decís que no, se queda hasta acá
 const VENDEDOR_NOES := 3             ## veces que hay que negar con la cabeza
 const VENDEDOR_ESCALA := 0.2          ## tamaño de rata de verdad: unos 25 cm parada (pelu, 2026-12-28)
@@ -59,19 +64,15 @@ var _v := 0.0
 var _empuje := 0.0
 var _silla_envio := 0.0
 var _caido_hasta := 0.0
+var _silla_t := 0.0
+var _equilibrio: Control             ## la barrita de equilibrio (UiEquilibrio, del hilo de la interfaz)
 
 # Cumple
 var _torta: Node3D
 var _velas := 0
 var _soplo := 0.0
-var _toques := 0
 var _tortazo: Node3D
 var _crema: UiCrema
-
-# Gol
-var _festejaron: Array = []
-var _gol_abierto := false
-var _pechos: Dictionary = {}        ## id -> cartelito 3D
 
 # Vendedor
 var _rata: Node3D
@@ -92,6 +93,38 @@ var _neg_medias := 0
 var _humo_ui: UiHumo
 var _humo := 0.0
 var _humo_3d: CPUParticles3D
+var _humo_mostrado := 0.0
+var _mi_soplo := 0.0                ## local: segundos soplados desde el último envío
+var _soplo_envio := 0.0
+var _soplos := 0.0                  ## host: lo que soplaron todos este cuadro
+var _humo_envio := 0.0
+
+
+# Quién tiene el micrófono prendido y abierto (lo avisa cada uno al host). Los bots, sí.
+var _con_micro: Dictionary = {}
+
+
+func _ready() -> void:
+	Micro.estado_cambio.connect(_avisar_micro)
+	_avisar_micro.call_deferred()
+
+
+func _avisar_micro() -> void:
+	if multiplayer.has_multiplayer_peer() and is_inside_tree():
+		_srv_micro.rpc_id(1, Micro.activo and Micro.abierto)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _srv_micro(si: bool) -> void:
+	if multiplayer.is_server():
+		var de := multiplayer.get_remote_sender_id()
+		_con_micro[de if de != 0 else 1] = si
+
+
+func _puede_soplar(id: int) -> bool:
+	if Red.es_bot(id):
+		return true
+	return bool(_con_micro.get(id, false))
 
 
 func _ahora() -> float:
@@ -118,10 +151,10 @@ func admite(clave: String) -> bool:
 	if mesa == null or mesa.minijuego == null:
 		return false
 	match clave:
-		"modorra", "silla", "cumple", "parrilla":
+		"modorra", "silla", "parrilla":
 			return _vivos().size() >= 1
-		"gol":
-			return _vivos().size() >= 2
+		"cumple":
+			return _vivos().any(func(i): return _puede_soplar(i))
 		"vendedor":
 			return _vivos().size() >= 1 and ResourceLoader.exists("res://modelos/eventos/rata_vendedora.glb")
 	return false
@@ -138,6 +171,11 @@ func correr(clave: String) -> void:
 		return
 	match clave:
 		"modorra", "silla", "cumple":
+			if clave == "cumple":
+				# Solo se sopla con el micrófono: no le toca al que no tiene o está muteado.
+				vivos = vivos.filter(func(i): return _puede_soplar(i))
+				if vivos.is_empty():
+					return
 			var id: int = eventos.elegir(vivos)
 			_resultado = ""
 			_inicio.rpc(clave, id)
@@ -159,16 +197,23 @@ func correr(clave: String) -> void:
 			if gen != _gen:
 				return
 			_fin.rpc(clave, id)
-		"gol":
-			await _gol_host(gen)
 		"vendedor":
 			await _vendedor_host(gen, eventos.elegir(vivos))
 		"parrilla":
+			_humo = 0.0
 			_parrilla.rpc(true)
-			await _esperar(PARRILLA_SEG)
-			if gen != _gen:
-				return
-			_parrilla.rpc(false)
+			var desde := _ahora()
+			var lleno := false
+			while _ahora() - desde < PARRILLA_SEG:
+				await _esperar(0.25)
+				if gen != _gen:
+					return
+				if Red.jugadores.keys().any(func(i): return Red.es_bot(i)) and randf() < 0.12:
+					_soplos += 0.25   # los bots soplan un poco
+				lleno = lleno or _humo > 0.3
+				if lleno and _humo <= 0.0 and _ahora() - desde > PARRILLA_MIN:
+					break
+			_parrilla_fin.rpc(_humo <= 0.0)
 
 
 ## Host: los bots juegan solos (a veces les va mal).
@@ -217,19 +262,40 @@ func _srv_aviso(que: String, de: int) -> void:
 func limpiar() -> void:
 	_gen += 1
 	_terminar_local()
-	for id in _pechos.keys():
-		_sacar_pecho(id)
 	_parrilla_local(false)
 	_sacar_rata()
 	corriendo = ""
 
 
+func _mostrar_equilibrio(si: bool) -> void:
+	if si and _equilibrio == null and ResourceLoader.exists("res://scripts/ui_equilibrio.gd"):
+		_equilibrio = load("res://scripts/ui_equilibrio.gd").new()
+		mesa.ui_lienzo().add_child(_equilibrio)
+	if _equilibrio:
+		if si:
+			_equilibrio.mostrar()
+			_equilibrio.poner(_x)
+		else:
+			_equilibrio.ocultar()
+
+
 func _terminar_local() -> void:
+	_mostrar_equilibrio(false)
 	var p = mesa.personaje_de(_de) if mesa and _de != 0 else null
 	if p:
-		p.ladeo = 0.0
-		p.caido = 0.0
 		p.sueno = 0.0
+		if p.caido > 0.0:
+			# Se levanta: primero se sienta en el piso, después se trepa a la silla y se acomoda
+			# con un bamboleo (antes aparecía sentado de golpe).
+			var tw: Tween = p.create_tween()
+			tw.tween_property(p, "caido", 0.55, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.15)
+			tw.tween_property(p, "caido", 0.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(p, "ladeo", -0.12 * p.caido_lado, 0.35)
+			tw.tween_property(p, "ladeo", 0.05 * p.caido_lado, 0.25)
+			tw.tween_property(p, "ladeo", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
+		else:
+			p.create_tween().tween_property(p, "ladeo", 0.0, 0.4).set_trans(Tween.TRANS_SINE)
 	if _parpados:
 		_parpados.poner(0.0)
 	_ojos = 0.0
@@ -239,7 +305,6 @@ func _terminar_local() -> void:
 	_torta = null
 	_sacar_tortazo()
 	_de = 0
-	_gol_abierto = false
 
 
 # --- Inicio y fin comunes --------------------------------------------------------------
@@ -264,21 +329,22 @@ func _inicio(clave: String, id: int) -> void:
 			else:
 				eventos.poner_indicador("%s se está quedando dormido" % nombre, 0.0)
 		"silla":
-			_x = randf_range(-0.1, 0.1)
+			_x = randf_range(-0.05, 0.05)
 			_v = 0.0
 			_empuje = 0.0
+			_silla_t = 0.0
 			if mio:
+				_mostrar_equilibrio(true)
 				eventos.poner_indicador("La silla coja: equilibrio con A y D", 0.0)
 			else:
 				eventos.poner_indicador("A %s le tocó la silla coja" % nombre, 0.0)
 		"cumple":
 			_velas = CUMPLE_VELAS
 			_soplo = 0.0
-			_toques = 0
 			_poner_torta(id)
 			Sonidos.tocar("acierto", -4.0)
 			if mio:
-				eventos.poner_indicador("¡Soplá las velitas! (micrófono o Espacio)", 0.0)
+				eventos.poner_indicador("¡Soplá las velitas al micrófono!", 0.0)
 			else:
 				eventos.poner_indicador("%s sopla las velitas" % nombre, 0.0)
 
@@ -302,9 +368,8 @@ func _process(delta: float) -> void:
 			_cumple(delta)
 	if is_instance_valid(_rata):
 		_vendedor_paso(delta)
-	if _humo > 0.0 or (_humo_ui and _humo_ui.visible):
+	if corriendo == "parrilla":
 		_parrilla_paso(delta)
-	_mover_pechos()
 
 
 # --- Modorra -----------------------------------------------------------------------------
@@ -366,22 +431,26 @@ func _silla(delta: float) -> void:
 	if p == null:
 		return
 	if p.caido > 0.0 or _resultado == "cayó":
-		p.caido = move_toward(p.caido, 1.0, delta * 3.0)
-		p.ladeo = 0.0
+		p.caido = move_toward(p.caido, 1.0, delta * 2.6)
 		return
 	if _de == _yo():
-		# Ráfagas que te tiran para un lado; A y D te enderezan.
-		if randf() < delta * 0.6:
-			_empuje = randf_range(-1.0, 1.0)
+		# Ráfagas que te tiran para un lado; A y D te enderezan. Arranca suave (las primeras ráfagas
+		# son chicas) y da tiempo a reaccionar (pelu, 2026-12-29: se caía enseguida al mirar a otro lado).
+		_silla_t += delta
+		var fuerza := clampf(_silla_t / SILLA_ARRANQUE, 0.15, 1.0)
+		if randf() < delta * 0.5:
+			_empuje = randf_range(-1.0, 1.0) * fuerza
 		var tecla := 0.0
-		if Input.is_physical_key_pressed(KEY_A):
+		if Input.is_physical_key_pressed(KEY_A) and not mesa.mouse_libre():
 			tecla -= 1.0
-		if Input.is_physical_key_pressed(KEY_D):
+		if Input.is_physical_key_pressed(KEY_D) and not mesa.mouse_libre():
 			tecla += 1.0
-		_v += (_x * 1.8 + _empuje * 0.9 + tecla * 2.6) * delta
-		_v *= 1.0 - 0.9 * delta
+		_v += (_x * SILLA_INESTABLE * fuerza + _empuje * SILLA_RAFAGA + tecla * SILLA_TECLA) * delta
+		_v *= 1.0 - SILLA_FRENO * delta
 		_x += _v * delta
 		p.ladeo = _x * SILLA_LADEO
+		if _equilibrio:
+			_equilibrio.poner(_x)
 		_silla_envio -= delta
 		if _silla_envio <= 0.0:
 			_silla_envio = 0.1
@@ -403,7 +472,11 @@ func _ladeo_de(x: float) -> void:
 @rpc("authority", "call_local", "reliable")
 func _se_cayo(id: int) -> void:
 	var p = mesa.personaje_de(id)
+	if id == _yo():
+		_mostrar_equilibrio(false)
 	if p:
+		p.caido_lado = 1.0 if _x >= 0.0 else -1.0
+		p.caido = maxf(p.caido, 0.01)   # en todas las PC (antes solo el host sabía que se cayó)
 		Sonidos.tocar_en("mani_pega", p.posicion_ojos(), 0.0)
 		Sonidos.tocar_en("risa", p.posicion_ojos(), -8.0)
 	if id == _yo():
@@ -439,15 +512,9 @@ func _cumple(delta: float) -> void:
 			_apagar_vela()
 
 
-## Local: Espacio sopla (para el que no tiene micrófono).
+## La torta se sopla solo con el micrófono (pelu, 2026-12-29): Espacio ya no sopla.
 func intentar_soplar() -> bool:
-	if corriendo != "cumple" or _de != _yo() or _velas <= 0:
-		return false
-	_toques += 1
-	if _toques >= CUMPLE_TOQUES:
-		_toques = 0
-		_apagar_vela()
-	return true
+	return false
 
 
 func _apagar_vela() -> void:
@@ -511,104 +578,11 @@ func _sacar_tortazo() -> void:
 	_crema = null
 
 
-# --- Gol (sorpresa por la radio) ---------------------------------------------------------
-
-func _gol_host(gen: int) -> void:
-	var vivos := _vivos()
-	_festejaron.clear()
-	var previa := randf_range(3.0, 6.0)
-	_gol_radio.rpc(previa)
-	await _esperar(previa)
-	if gen != _gen:
-		return
-	_gol_abierto = true
-	for id in vivos:
-		if Red.es_bot(id) and randf() < 0.75:
-			get_tree().create_timer(randf_range(0.5, GOL_FESTEJO - 1.0)).timeout.connect(func():
-				if gen == _gen and _gol_abierto and not _festejaron.has(id):
-					_festejaron.append(id))
-	var hasta := _ahora() + GOL_FESTEJO
-	while _ahora() < hasta:
-		await _esperar(0.1)
-		if gen != _gen:
-			return
-		for id in vivos:
-			if not _festejaron.has(id) and Micro.esta_hablando(id):
-				_festejaron.append(id)
-	_gol_abierto = false
-	var frios: Array = vivos.filter(func(i): return Red.jugadores.has(i) and not _festejaron.has(i))
-	_gol_fin.rpc(frios)
-	await _esperar(GOL_PECHO_FRIO)
-	if gen == _gen:
-		_sacar_pechos.rpc()
-
-
-## Host: alguien hizo un gesto (cualquiera vale para festejar).
-func al_gesto(id: int, _clave: String) -> void:
-	if multiplayer.is_server() and _gol_abierto and not _festejaron.has(id):
-		_festejaron.append(id)
-
-
+## De dónde sale el humo de la parrilla (al lado de la radio, atrás del mostrador).
 func _radio() -> Vector3:
 	var esc := get_tree().current_scene
 	var r: Node3D = esc.find_child("Radio", true, false) if esc else null
 	return r.global_position if r else Vector3(-2.75, 1.04, -2.0)
-
-
-@rpc("authority", "call_local", "reliable")
-func _gol_radio(previa: float) -> void:
-	corriendo = "gol"
-	var donde := _radio()
-	# La previa: la hinchada que crece. Después el grito con corneta.
-	Sonidos.tocar_en("hinchada", donde, -10.0)
-	await _esperar(previa)
-	Sonidos.tocar_en("hinchada", donde, 2.0)
-	Sonidos.tocar_en("corneta", donde, 0.0)
-	mesa.sacudir_camara(0.15)
-
-
-@rpc("authority", "call_local", "reliable")
-func _gol_fin(frios: Array) -> void:
-	corriendo = ""
-	for id in frios:
-		_poner_pecho(id)
-	if frios.has(_yo()):
-		mesa.aviso_temporal("No festejaste el gol: pecho frío")
-
-
-func _poner_pecho(id: int) -> void:
-	var p = mesa.personaje_de(id)
-	if p == null or _pechos.has(id):
-		return
-	var l := Sprite3D.new()
-	l.texture = preload("res://datos/ui/pecho_frio.png")
-	l.pixel_size = 0.00085
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	l.alpha_cut = SpriteBase3D.ALPHA_CUT_OPAQUE_PREPASS
-	mesa.add_child(l)
-	_pechos[id] = l
-	l.visible = id != _yo()
-
-
-func _mover_pechos() -> void:
-	for id in _pechos:
-		var p = mesa.personaje_de(id)
-		var l: Sprite3D = _pechos[id]
-		if p and is_instance_valid(l):
-			l.global_position = p.posicion_ojos() + Vector3(0, 0.42, 0)
-
-
-@rpc("authority", "call_local", "reliable")
-func _sacar_pechos() -> void:
-	for id in _pechos.keys():
-		_sacar_pecho(id)
-
-
-func _sacar_pecho(id: int) -> void:
-	if is_instance_valid(_pechos.get(id)):
-		_pechos[id].queue_free()
-	_pechos.erase(id)
 
 
 # --- Se quema la parrilla (sorpresa: se ve el humo) ---------------------------------------
@@ -617,6 +591,14 @@ func _sacar_pecho(id: int) -> void:
 func _parrilla(si: bool) -> void:
 	corriendo = "parrilla" if si else ""
 	_parrilla_local(si)
+
+
+@rpc("authority", "call_local", "reliable")
+func _parrilla_fin(entre_todos: bool) -> void:
+	corriendo = ""
+	_parrilla_local(false)
+	if entre_todos:
+		mesa.aviso_temporal("¡Sacaron el humo entre todos!")
 
 
 func _parrilla_local(si: bool) -> void:
@@ -652,7 +634,10 @@ func _parrilla_local(si: bool) -> void:
 			mesa.ui_lienzo().add_child(_humo_ui)
 			mesa.ui_lienzo().move_child(_humo_ui, 0)
 		_humo = 0.001
-		eventos.poner_indicador("Se quema la parrilla: mové el mouse o soplá para sacarte el humo", 0.0)
+		_humo_mostrado = 0.0
+		_mi_soplo = 0.0
+		_soplos = 0.0
+		eventos.poner_indicador("Se quema la parrilla: ¡soplen todos al micrófono para sacar el humo!", 0.0)
 	else:
 		if _humo_3d:
 			_humo_3d.emitting = false
@@ -680,20 +665,45 @@ static func _bocanada() -> GradientTexture2D:
 	return g
 
 
+## Cada PC: lo que sopla (o mueve el mouse) se le manda al host, que junta lo de todos.
+## El humo es uno solo para toda la mesa (pelu, 2026-12-29): tapa a todos y se va entre todos.
 func _parrilla_paso(delta: float) -> void:
 	if corriendo != "parrilla":
 		return
 	var yo = mesa.personaje_de(_yo())
-	if yo == null or yo.explotado:
-		_humo_ui.poner(0.0)
-		return
-	_humo = clampf(_humo + delta * 0.08, 0.0, 1.0)
-	var mov := Input.get_last_mouse_velocity().length()
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mov > 50.0:
-		_humo = maxf(_humo - delta * mov * 0.00012, 0.0)
-	if Micro.hablando and Micro.nivel > 0.25:
-		_humo = maxf(_humo - delta * 0.5, 0.0)
-	_humo_ui.poner(_humo)
+	var vivo: bool = yo != null and not yo.explotado
+	if vivo:
+		if Micro.hablando and Micro.nivel > 0.25:
+			_mi_soplo += delta
+		var mov := Input.get_last_mouse_velocity().length()
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mov > 50.0:
+			_mi_soplo += delta * minf(mov * 0.00006, 0.1) / PARRILLA_SOPLO   # el mouse saca menos que soplar
+	_soplo_envio -= delta
+	if _soplo_envio <= 0.0:
+		_soplo_envio = 0.2
+		if _mi_soplo > 0.0:
+			_srv_soplo.rpc_id(1, _mi_soplo)
+			_mi_soplo = 0.0
+	if multiplayer.is_server():
+		_humo = clampf(_humo + delta * PARRILLA_SUBE - _soplos * PARRILLA_SOPLO, 0.0, 1.0)
+		_soplos = 0.0
+		_humo_envio -= delta
+		if _humo_envio <= 0.0:
+			_humo_envio = 0.15
+			_humo_de.rpc(_humo)
+	_humo_mostrado = lerpf(_humo_mostrado, _humo, minf(delta * 6.0, 1.0))
+	_humo_ui.poner(_humo_mostrado if vivo else 0.0)
+
+
+@rpc("any_peer", "call_local", "unreliable_ordered")
+func _srv_soplo(seg: float) -> void:
+	if multiplayer.is_server() and corriendo == "parrilla":
+		_soplos += clampf(seg, 0.0, 0.5)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _humo_de(h: float) -> void:
+	_humo = h
 
 
 # --- El vendedor (sorpresa: suena la puerta y entra la rata) -----------------------------

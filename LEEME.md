@@ -140,6 +140,17 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.40
+
+- Se sacó el evento del gol (y el cartel de pecho frío).
+- La torta se sopla solo con el micrófono. No le toca a quien no tiene micrófono o está muteado; si nadie tiene, no sale.
+- Se quema la parrilla: ahora el humo es uno solo para toda la mesa, les tapa la vista a todos y se va con lo que soplan entre todos. Mover el mouse también saca, pero mucho menos.
+- La silla coja: barrita de equilibrio abajo con A y D (se marca la tecla que corrige), arranque suave y más tiempo para reaccionar. La cámara y los brazos siguen al cuerpo. Al caerte, la vista queda del mismo lado al que te caíste y sin tu cuerpo pegado a la cámara. Se levanta de a poco, con un bamboleo. Los demás ahora sí te ven caer (antes solo el host).
+- Lavar los platos, rehecho: la pila sucia está sobre la mesa. Al que le toca se le pone la cámara desde arriba y friega con la esponja moviendo el mouse: sale la mugre, queda espuma, los restos se empujan afuera y el plato limpio brilla y se va al costado. Los demás lo ven fregar. Si te llega el turno antes de terminar, lo perdés (igual que antes).
+- Gustavo: los gestos ya no salen de costado (tiene los hombros más anchos y el brazo iba para afuera).
+- Tortazo nuevo desde los ojos del que lo recibe (hilo de la interfaz).
+- Camila-chan: el papel de la frente va más adelante, el flequillo ya no tapa el número. La heladera del bar ahora dice FRIGO-RITA.
+
 ## Alfa 0.1.39
 
 - Personaje nuevo: Camila-chan, la coneja emo (octavo personaje). Ojos a la misma altura que el resto, cuello apoyado en la mesa al morir, mochila contra el respaldo. Rinde igual que los demás.
