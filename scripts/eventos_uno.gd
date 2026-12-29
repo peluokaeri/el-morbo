@@ -138,7 +138,7 @@ func correr(clave: String) -> void:
 		return
 	match clave:
 		"modorra", "silla", "cumple":
-			var id: int = vivos[randi() % vivos.size()]
+			var id: int = eventos.elegir(vivos)
 			_resultado = ""
 			_inicio.rpc(clave, id)
 			var dur: float = {"modorra": MODORRA_SEG, "silla": SILLA_SEG, "cumple": CUMPLE_SEG}[clave]
@@ -162,7 +162,7 @@ func correr(clave: String) -> void:
 		"gol":
 			await _gol_host(gen)
 		"vendedor":
-			await _vendedor_host(gen, vivos[randi() % vivos.size()])
+			await _vendedor_host(gen, eventos.elegir(vivos))
 		"parrilla":
 			_parrilla.rpc(true)
 			await _esperar(PARRILLA_SEG)

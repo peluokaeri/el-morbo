@@ -10,7 +10,10 @@ const CUENTA_MIN := 60.0
 const CUENTA_MAX := 90.0
 const CUENTA_TENSA := 10.0          ## los últimos segundos se ve el reloj y suena el tic tac
 const CUENTA_SIN_VOLVER := 4.0      ## con dos en juego, no se la podés devolver enseguida
-const CUENTA_ESCALA := 1.5
+const CUENTA_ESCALA := 0.9         ## la carpetita real (~10 x 17 cm): a 1.5 se salía de la mesa (2026-12-29)
+const CUENTA_AYUDA_SEG := 6.0       ## cuánto se ve en el medio la explicación de cómo pasarla
+const CUENTA_APUNTE_MAX := 0.6      ## rad: hasta qué tan lejos del centro de la mirada cuenta como "lo mirás"
+const CUENTA_ASOMA := 0.12          ## con G apretada, cuánto se corre la cuenta hacia el elegido
 const PLATOS_CAPAS := 3
 const PLATOS_TOQUES := 4            ## espacios por capa
 const PLATOS_MAX := 60.0
@@ -32,6 +35,9 @@ var _cuenta_vino := 0               ## host: de quién le llegó
 var _cuenta_t := 0.0                ## host: cuándo le llegó
 var _cuenta: Node3D
 var _cuenta_fin := 0.0              ## host: segundo en que termina
+var _apuntando := false             ## local: G apretada eligiendo a quién
+var _apunte_a := 0                  ## local: a quién iría si soltás G
+var _lbl_apunte: Label
 var _bot_pasa := 0.0
 
 # Platos
@@ -158,7 +164,7 @@ func _cuenta_host(gen: int) -> void:
 	_cuenta_t = _ahora()
 	_cuenta_fin = _ahora() + randf_range(CUENTA_MIN, CUENTA_MAX)
 	_bot_pasa = _ahora() + randf_range(3.0, 9.0)
-	_cuenta_inicio.rpc(en[randi() % en.size()], _cuenta_fin - _ahora())
+	_cuenta_inicio.rpc(eventos.elegir(en), _cuenta_fin - _ahora())
 	while _ahora() < _cuenta_fin:
 		await _esperar(0.25)
 		if gen != _gen:
@@ -189,12 +195,13 @@ func _cuenta_host(gen: int) -> void:
 
 
 func _pasa(a: int) -> void:
+	_bot_pasa = _ahora() + randf_range(2.0, 8.0)
 	_cuenta_vino = _cuenta_de
 	_cuenta_t = _ahora()
 	_cuenta_pasa.rpc(_cuenta_de, a)
 
 
-## El que la tiene la pasa al que está mirando (G).
+## El que la tiene la pasa al que eligió manteniendo G (cualquiera en juego, no solo los de al lado).
 @rpc("any_peer", "call_local", "reliable")
 func _srv_pasar(a: int) -> void:
 	if not multiplayer.is_server() or corriendo != "cuenta":
@@ -202,18 +209,12 @@ func _srv_pasar(a: int) -> void:
 	var de := multiplayer.get_remote_sender_id()
 	if de == 0:
 		de = 1
-	if de != _cuenta_de or a == de:
+	if de != _cuenta_de or a == de or not _en_juego(a):
 		return
-	# Hacia el lado del que mirás, salteando a los que ya no juegan.
-	var r := _ronda()
-	var i := r.find(de)
-	var lado := 1 if r.find(a) == (i + 1) % r.size() else -1
-	var obj := _siguiente(de, lado)
-	if obj == 0:
+	# Con dos en juego no se la podés devolver enseguida al que te la dio.
+	if a == _cuenta_vino and _ahora() - _cuenta_t < CUENTA_SIN_VOLVER:
 		return
-	if obj == _cuenta_vino and _ahora() - _cuenta_t < CUENTA_SIN_VOLVER:
-		return
-	_pasa(obj)
+	_pasa(a)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -228,7 +229,10 @@ func _cuenta_inicio(id: int, dur: float) -> void:
 		var dest := _lugar_cuenta(id)
 		_cuenta.global_transform = dest
 		Sonidos.tocar_en("mani_cae", dest.origin, -16.0)
-	eventos.poner_indicador("La cuenta anda dando vueltas · G: pasásela al que mirás", 0.0)
+	_apuntando = false
+	eventos.poner_indicador("", 0.0)
+	# Al empezar, en el medio y un rato: cómo se pasa (después se va).
+	mesa.cartel_final("La cuenta anda dando vueltas", "Mantené G y mirá a quién se la querés pasar · soltá G para pasarla · clic derecho cancela", CUENTA_AYUDA_SEG)
 	var gen := _gen
 	await _esperar(maxf(dur - CUENTA_TENSA, 0.0))
 	if gen != _gen or corriendo != "cuenta":
@@ -245,6 +249,7 @@ func _cuenta_inicio(id: int, dur: float) -> void:
 @rpc("authority", "call_local", "reliable")
 func _cuenta_pasa(de: int, a: int) -> void:
 	_cuenta_de = a
+	_cancelar_apunte()
 	if not is_instance_valid(_cuenta):
 		return
 	var p = mesa.personaje_de(de)
@@ -267,6 +272,7 @@ func _cuenta_termina(perdedor: int) -> void:
 	if corriendo != "cuenta":
 		return
 	corriendo = ""
+	_cancelar_apunte()
 	eventos.poner_indicador("", 0.0)
 	if perdedor != 0:
 		Sonidos.tocar("ring", -4.0)
@@ -288,12 +294,13 @@ func _cuenta_termina(perdedor: int) -> void:
 			c.queue_free()
 
 
-## Sobre la mesa, al costado derecho de la mano: se ve si mirás para abajo, no te salta a la cara.
+## Sobre la mesa, adelante del anotador y a la derecha: entre la comida del medio y tus manos,
+## sin pisar el anotador, el lápiz ni las manos. Se ve si mirás para abajo.
 func _lugar_cuenta(id: int) -> Transform3D:
 	var p = mesa.personaje_de(id)
 	if p == null:
 		return Transform3D()
-	var local := Vector3(0.16, PJ.MESA_Y - 0.035, p._z_mano + 0.02)
+	var local := Vector3(0.19, PJ.MESA_Y - 0.022, p._z_mano - 0.25)
 	var b: Basis = p.global_basis.orthonormalized() * Basis(Vector3.UP, 0.35)
 	return Transform3D(b.scaled(Vector3.ONE * CUENTA_ESCALA), p.global_transform * local)
 
@@ -306,15 +313,90 @@ func _cargar(ruta: String, escala: float) -> Node3D:
 	return n
 
 
-## Local: G con la cuenta en la mano y mirando a alguien de al lado.
+## Local: mantener G con la cuenta en la mano. Mientras está apretada, solo vos ves a quién iría
+## (la cuenta se asoma hacia él y aparece su nombre); al mirar a otro cambia; al soltar se la pasás.
+## Clic derecho o Escape cancela. Sin G no se marca nada.
 func intentar_pasar() -> bool:
 	if corriendo != "cuenta" or _cuenta_de != Red.mi_id():
 		return false
-	var a: int = mesa.vecino_mirado()
-	if a == 0:
-		return false
-	_srv_pasar.rpc_id(1, a)
+	_apuntando = true
+	_apunte_a = 0
 	return true
+
+
+func soltar_pasar() -> bool:
+	if not _apuntando:
+		return false
+	var a := _apunte_a
+	_cancelar_apunte()
+	if a != 0 and corriendo == "cuenta" and _cuenta_de == Red.mi_id():
+		_srv_pasar.rpc_id(1, a)
+	return true
+
+
+func cancelar_pasar() -> bool:
+	if not _apuntando:
+		return false
+	_cancelar_apunte()
+	return true
+
+
+func _cancelar_apunte() -> void:
+	_apuntando = false
+	_apunte_a = 0
+	if _lbl_apunte:
+		_lbl_apunte.visible = false
+	if is_instance_valid(_cuenta) and corriendo == "cuenta" and _cuenta_de != 0 and _cuenta.get_meta("asomada", false):
+		_cuenta.set_meta("asomada", false)
+		_cuenta.global_transform = _lugar_cuenta(_cuenta_de)
+
+
+## A quién mirás: el jugador en juego cuya cabeza queda más cerca del centro de la pantalla.
+func _apuntado() -> int:
+	var cam: Camera3D = mesa.get_viewport().get_camera_3d()
+	if cam == null:
+		return 0
+	var mira := -cam.global_transform.basis.z
+	var mejor := 0
+	var mejor_d := CUENTA_APUNTE_MAX
+	for id in mesa.personajes:
+		if id == Red.mi_id() or not _en_juego(id):
+			continue
+		var hacia: Vector3 = mesa.personajes[id].posicion_ojos() - cam.global_position
+		var ang := mira.angle_to(hacia)
+		if ang < mejor_d:
+			mejor_d = ang
+			mejor = id
+	return mejor
+
+
+func _apunte_cuenta() -> void:
+	if not _apuntando:
+		return
+	if corriendo != "cuenta" or _cuenta_de != Red.mi_id() or not Input.is_physical_key_pressed(KEY_G):
+		# Se soltó G sin que llegara el evento (por ejemplo, se abrió un menú): no pasa nada.
+		_cancelar_apunte()
+		return
+	var a := _apuntado()
+	_apunte_a = a
+	if _lbl_apunte == null:
+		_lbl_apunte = Tema.label("", 30, Color(1, 0.95, 0.8))
+		_lbl_apunte.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lbl_apunte.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		_lbl_apunte.add_theme_constant_override("outline_size", 8)
+		_lbl_apunte.set_anchors_preset(Control.PRESET_CENTER)
+		_lbl_apunte.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_lbl_apunte.position.y += 70
+		eventos.lienzo().add_child(_lbl_apunte)
+	_lbl_apunte.visible = true
+	_lbl_apunte.text = ("Se la pasás a %s" % Red.nombre_de(a)) if a != 0 else "Mirá a alguien para pasársela"
+	if is_instance_valid(_cuenta):
+		var aqui := _lugar_cuenta(Red.mi_id())
+		if a != 0:
+			var alla := _lugar_cuenta(a)
+			aqui.origin = aqui.origin.lerp(alla.origin, CUENTA_ASOMA)
+		_cuenta.set_meta("asomada", a != 0)
+		_cuenta.global_transform = _cuenta.global_transform.interpolate_with(aqui, 0.25)
 
 
 # --- Lavar los platos ---------------------------------------------------------------
@@ -326,7 +408,7 @@ func _platos_host(gen: int) -> void:
 			en.append(id)
 	if en.is_empty():
 		return
-	var id: int = en[randi() % en.size()]
+	var id: int = eventos.elegir(en)
 	var mj = mesa.minijuego
 	# Si ya es su turno no lo pierde (pierde tiempo); si no, lo pierde si le llega con los platos.
 	var es_turno: bool = mj.jugador_de_turno() == id
@@ -451,6 +533,7 @@ func _poner_platos_3d(id: int, cuantos: int) -> void:
 
 
 func _process(_delta: float) -> void:
+	_apunte_cuenta()
 	# Que la pila siga la cabeza del que la tiene.
 	if is_instance_valid(_platos_3d) and _platos_de != 0:
 		var p = mesa.personaje_de(_platos_de)

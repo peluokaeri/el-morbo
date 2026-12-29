@@ -56,6 +56,37 @@ static func explotar(contenedor: Node3D, centro: Vector3, frente: Vector3, color
 			_mancha(contenedor, Vector3(p.x, mesa_y, p.z), Vector3.UP, randf_range(0.5, 1.0), 0.0)
 
 
+## La primera explosión de la noche trababa el juego un instante (pelu, 2026-12-29): la primera vez
+## que se dibujan las gotas, los pedazos, el chorro y las manchas Godot arma sus shaders, y las
+## texturas de las manchas se generan acá. Esto los dibuja una vez, chiquitos, delante de la cámara
+## mientras está el cartel de reglas, y los saca enseguida.
+static func precalentar(padre: Node3D, camara: Camera3D) -> void:
+	_texturas()
+	if camara == null:
+		return
+	var delante := camara.global_position - camara.global_basis.z * 0.6
+	var nodos: Array[Node3D] = []
+	var gotas := _particulas(4, 0.002, Color(0.6, 0.0, 0.02), 0.01, 0.02, 900.0)
+	var polvo := _particulas(4, 0.002, POLVO, 0.01, 0.02, 900.0)
+	var trozos := _particulas(4, 0.002, Color.WHITE, 0.01, 0.02, 900.0, true, Color(0.5, 0.4, 0.3))
+	var ch := chorro()
+	ch.amount = 4
+	var mu := munon()
+	mu.scale = Vector3.ONE * 0.01
+	var d := _decal(0.02, 0.25)
+	d.cull_mask = 1
+	for n in [gotas, polvo, trozos, ch, mu, d]:
+		padre.add_child(n)
+		n.global_position = delante
+		nodos.append(n)
+	for n in [gotas, polvo, trozos, ch]:
+		n.emitting = true
+	await padre.get_tree().create_timer(0.4).timeout
+	for n in nodos:
+		if is_instance_valid(n):
+			n.queue_free()
+
+
 ## Tiro que no mata: un chorro de gotas para atrás y manchas en la mesa y el piso.
 static func herida(contenedor: Node3D, punto: Vector3, dir: Vector3) -> void:
 	_texturas()

@@ -69,6 +69,7 @@ var _medidor: UiMedidorVoz
 var _lienzo: Control
 var juntos: Node                     ## scripts/eventos_juntos.gd
 var uno: Node                        ## scripts/eventos_uno.gd
+var forzar_a := 0                   ## panel de desarrollo: a quién le toca el próximo
 var _cuenta_ya := false             ## La cuenta sale una vez por minijuego como mucho
 
 
@@ -177,9 +178,14 @@ func _lanzar(clave: String = "") -> void:
 			claves.erase("temblor")
 		if _cuenta_ya:
 			claves.erase("cuenta")
+		for c in apagados():
+			claves.erase(c)
 		for c in claves.duplicate():
 			if _nodo(c) and not _nodo(c).admite(c):
 				claves.erase(c)
+		if claves.is_empty():
+			_prox = -1.0   # todos apagados (o ninguno tiene sentido ahora)
+			return
 		clave = _sortear(claves)
 	elif clave == "policia" and not mesa.minijuego.admite_policia():
 		return
@@ -197,9 +203,16 @@ func _lanzar(clave: String = "") -> void:
 		if not mesa.personajes[id].explotado:
 			vivos.append(id)
 	if clave == "tinto":
-		objetivo = vivos[randi() % vivos.size()]
+		objetivo = elegir(vivos)
 	var semilla := randi()
 	_evento.rpc(clave, objetivo, mapa, semilla)
+
+
+## Los que el host apagó en la sala (config de su PC).
+static func apagados() -> Array:
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	return cfg.get_value("partida", "eventos_apagados", [])
 
 
 ## Al azar según el "peso" de cada uno (2 si no dice nada).
@@ -215,10 +228,23 @@ func _sortear(claves: Array) -> String:
 	return claves[-1]
 
 
-## Para probar: el host puede forzar uno (F9 en el host, ver mesa).
-func forzar(clave: String = "") -> void:
+## Para probar: el host puede forzar uno (F9, o el panel de desarrollo con F10, ver mesa).
+## a: a quién le toca, en los que le tocan a uno (0 = al azar).
+func forzar(clave: String = "", a: int = 0) -> void:
 	if multiplayer.is_server() and activo == "":
+		forzar_a = a
 		_lanzar(clave)
+
+
+## Elige a quién le toca: el que pidió el panel de desarrollo si puede, si no al azar.
+func elegir(lista: Array) -> int:
+	if lista.is_empty():
+		return 0
+	var a := forzar_a
+	forzar_a = 0
+	if a != 0 and lista.has(a):
+		return a
+	return lista[randi() % lista.size()]
 
 
 @rpc("authority", "call_local", "reliable")

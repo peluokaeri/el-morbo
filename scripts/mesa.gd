@@ -349,12 +349,9 @@ func _guardar_foto(img: Image) -> String:
 	return ruta if img.save_png(ruta) == OK else ""
 
 
-## Los gestos que se pueden hacer en esta sala (el host puede apagar el ñaca ñaca).
+## Los gestos que se pueden hacer. (La opción de apagar el ñaca ñaca se sacó: pelu, 2026-12-29.)
 func gestos_permitidos() -> Array:
-	var r: Array = PersonajeScript.ORDEN_GESTOS.duplicate()
-	if Red.naca_apagado():
-		r.erase("coger")
-	return r
+	return PersonajeScript.ORDEN_GESTOS.duplicate()
 
 
 func _configurar_ruleta() -> void:
@@ -813,12 +810,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Eventos entre todos: G pasa la cuenta, Espacio saca platos (no mientras escribís).
 	if event is InputEventKey and event.pressed and not event.echo and eventos and eventos.juntos and eventos.uno \
 			and not (minijuego and "_escribiendo" in minijuego and minijuego._escribiendo):
+		if event.keycode == KEY_ESCAPE and eventos.juntos.cancelar_pasar():
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_G and eventos.juntos.intentar_pasar():
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_SPACE and (eventos.juntos.intentar_platos() or eventos.uno.intentar_soplar()):
 			get_viewport().set_input_as_handled()
 			return
+	if event is InputEventKey and event.keycode == KEY_G and not event.pressed and eventos and eventos.juntos \
+			and eventos.juntos.soltar_pasar():
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and eventos and eventos.juntos and eventos.juntos.cancelar_pasar():
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.keycode == KEY_T and not event.echo:
 		if event.pressed and _puede_gesticular():
 			_ruleta.abrir()
@@ -847,14 +855,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				if event.pressed and Red.soy_host() and minijuego == null:
 					_empezar_ronda()
+			KEY_F10:
+				# Solo desarrollo (como los bots): panel para largar cualquier evento y elegir a quién.
+				if event.pressed and Red.soy_host() and Red.bots_permitidos() and minijuego != null:
+					_abrir_panel_dev()
 			KEY_F9:
 				# Para probar: el host larga un evento random ya (Shift+F9 policía, Ctrl+F9 temblor).
-				if event.pressed and Red.soy_host() and minijuego != null:
+				if event.pressed and Red.soy_host() and Red.bots_permitidos() and minijuego != null:
 					eventos.forzar("policia" if event.shift_pressed else ("temblor" if event.ctrl_pressed else ""))
 			KEY_F8:
 				# Para probar: el host se gana la cerveza y los maníes.
-				if event.pressed and Red.soy_host() and minijuego != null:
+				if event.pressed and Red.soy_host() and Red.bots_permitidos() and minijuego != null:
 					premios.gano(Red.mi_id())
+
+
+var _panel_dev: Node = null
+
+
+func _abrir_panel_dev() -> void:
+	if _panel_dev == null:
+		_panel_dev = preload("res://scripts/panel_dev.gd").new()
+		_panel_dev.mesa = self
+		_ui.add_child(_panel_dev)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_panel_dev.abrir()
 
 
 func _puede_gesticular() -> bool:
@@ -915,7 +939,6 @@ func _armar_ui() -> void:
 	_ruleta = RuletaGestos.new()
 	_ui.add_child(_ruleta)
 	_configurar_ruleta()
-	Red.jugadores_cambiaron.connect(_configurar_ruleta)
 
 	_manchas_cam = Control.new()
 	_manchas_cam.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1036,9 +1059,15 @@ func _abrir_opciones() -> void:
 
 
 ## Explicación corta antes de cada minijuego (el host espera estos segundos para arrancar).
+var _gore_listo := false
+
+
 func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float, arriba: String = "") -> void:
 	_cartel_rol.reglas(arriba if arriba != "" else "Ronda %d" % ronda, nombre, reglas)
 	_mostrar_papel()
+	if not _gore_listo:
+		_gore_listo = true
+		Gore.precalentar(self, _camara)
 	_intro_t = segundos
 	set_reloj_rol("Arranca en %d" % ceili(segundos))
 

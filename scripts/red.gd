@@ -14,7 +14,7 @@ signal version_distinta(version_host: String, url: String)  ## La sala tiene otr
 
 const PUERTO := 7777
 const MAX_JUGADORES := 8
-const VERSION := "0.10.37"  ## Todos tienen que tener la misma versión del juego.
+const VERSION := "0.10.38"  ## Todos tienen que tener la misma versión del juego.
 const BUCKET := "elmorbo"
 const PREFIJO_CODIGO := "MESA-"   ## antes MORBO- (el bucket de Epic sigue siendo "elmorbo")
 ## Credenciales de Epic: este archivo NO va al repo (está en .gitignore). Se exporta junto al juego.
@@ -59,7 +59,7 @@ func hostear(nombre: String) -> void:
 
 
 func _empezar_como_host() -> void:
-	jugadores = {1: {"nombre": mi_nombre, "asiento": 0, "personaje": _personaje_preferido(0), "sin_naca": _naca_guardado()}}
+	jugadores = {1: {"nombre": mi_nombre, "asiento": 0, "personaje": _personaje_preferido(0)}}
 	conectado.emit()
 	jugadores_cambiaron.emit()
 
@@ -546,31 +546,6 @@ func _bienvenida(lista: Dictionary) -> void:
 	jugadores = lista
 	conectado.emit()
 	jugadores_cambiaron.emit()
-
-
-## Opción de sala (pelu, 2026-12-28, para stream): el host apaga el gesto "ñaca ñaca" para todos.
-## Viaja en el renglón del host de Red.jugadores, que ya se sincroniza solo.
-func naca_apagado() -> bool:
-	return bool(jugadores.get(1, {}).get("sin_naca", false))
-
-
-func set_naca_apagado(si: bool) -> void:
-	if not soy_host() or not jugadores.has(1):
-		return
-	jugadores[1]["sin_naca"] = si
-	var cfg := ConfigFile.new()
-	cfg.load("user://config.cfg")
-	cfg.set_value("partida", "sin_naca", si)
-	cfg.save("user://config.cfg")
-	if multiplayer.has_multiplayer_peer():
-		_sync_jugadores.rpc(jugadores)
-	jugadores_cambiaron.emit()
-
-
-func _naca_guardado() -> bool:
-	var cfg := ConfigFile.new()
-	cfg.load("user://config.cfg")
-	return bool(cfg.get_value("partida", "sin_naca", false))
 
 
 @rpc("authority", "call_remote", "reliable")

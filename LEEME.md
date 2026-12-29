@@ -140,6 +140,18 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.38
+
+- Se sacó la opción de apagar el ñaca ñaca.
+- Sala: el host prende y apaga cada evento (botón "Eventos", con marcar todos y desmarcar todos). Con todos apagados no sale ninguno. Se guarda para la próxima.
+- Solo en el editor (como los bots): F10 en la mesa abre un panel para largar cualquier evento y elegir a quién le toca, también a vos. F9 y F8 ahora también son solo del editor.
+- Gustavo: la altura de la silla de cada personaje se pisaba desde la 0.1.35 (todos quedaban más bajos y Gustavo el que más). Ahora todos tienen los ojos a la misma altura.
+- Nombres nuevos: Don Mario, Cacho Glamour y Jonathan Quilates.
+- Cacho Glamour: dientes adentro de la boca y cigarrillo nuevo que sigue a la boca.
+- Muerto: el cuello cortado queda apoyado sobre la mesa y entero en los 7 personajes, y el cuerpo ya no tiembla.
+- La cuenta: mantené G y mirá a quién se la querés pasar (cualquiera en juego, no solo los de al lado). Mientras tenés G, solo vos ves su nombre y la cuenta se asoma hacia él; al soltar se la pasás; clic derecho o Escape cancela. La explicación sale en el medio al empezar y después se va. La cuenta es más chica y va adelante del anotador, sin pisar manos ni lápiz. El castigo sigue igual: pierde el turno.
+- Tirones: la primera explosión ya no traba (se prepara mientras está el cartel de reglas) y al volver al menú el bar del fondo ya no se arma de nuevo.
+
 ## Alfa 0.1.37
 - La rata vendedora ya no atraviesa la mesa: salta desde afuera del mantel, sube primero y después entra; al irse sale al borde y recién ahí cae al piso. Camina apenas arriba de la tela.
 

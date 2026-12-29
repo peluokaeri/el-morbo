@@ -11,6 +11,10 @@ var _cam: Camera3D
 var _t := 0.0
 var _sentados: Array = []
 var _miradas: Array = []   # [yaw, pitch, objetivo_yaw, objetivo_pitch, espera] por personaje
+var _listo := false
+## Al volver al menú se rearmaba todo el bar de nuevo y el fondo se trababa un par de segundos
+## (pelu, 2026-12-29). Ahora el bar armado se guarda al irse del menú y se vuelve a poner.
+static var _guardado: Dictionary = {}
 
 
 ## La pantalla de carga (la dibuja el hilo de la interfaz). Solo la primera vez que se abre el juego.
@@ -22,12 +26,29 @@ func _ready() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v = _guardado.get("vista")
+	if v != null and is_instance_valid(v):
+		_vista = v
+		_cam = _guardado["cam"]
+		_sentados = _guardado["sentados"]
+		_miradas = _guardado["miradas"]
+		_t = _guardado["t"]
+		_guardado = {}
+		add_child(_vista)
+		_listo = true
+		return
 	_vista = SubViewport.new()
 	_vista.own_world_3d = true
 	_vista.msaa_3d = Viewport.MSAA_2X
 	add_child(_vista)
 	Catalogo.esperar_bar = true
 	_armar()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _listo and is_instance_valid(_vista) and _vista.get_parent() == self:
+		remove_child(_vista)
+		_guardado = {"vista": _vista, "cam": _cam, "sentados": _sentados, "miradas": _miradas, "t": _t}
 
 
 ## Arma el bar de a poco, un paso por cuadro, y espera a que cada modelo termine de cargarse en
@@ -94,6 +115,7 @@ func _armar() -> void:
 	if not is_inside_tree():
 		return
 	_progreso(carga, 1.0)
+	_listo = true
 	if carga and is_instance_valid(carga) and carga.has_method("terminar"):
 		carga.terminar()
 

@@ -25,7 +25,9 @@ var _btn_eco: Button
 var _lbl_detalle: Label
 var _spin_max: SpinBox
 var _fila_max: Control
-var _chk_naca: CheckBox
+var _btn_eventos: Button
+var _pop_eventos: PopupPanel
+var _chks_eventos: Dictionary = {}
 var _caja_cats: Control = null    ## impostor: categorías de famosos que el host prende o apaga
 var _btn_empezar: Button
 var _caja_bots: Control   ## solo desde el editor: sumar y sacar bots para probar solo
@@ -256,8 +258,8 @@ func _actualizar_host() -> void:
 	_btn_empezar.visible = Red.soy_host()
 	if _caja_bots:
 		_caja_bots.visible = Red.soy_host()
-	if _chk_naca:
-		_chk_naca.visible = Red.soy_host()
+	if _btn_eventos:
+		_btn_eventos.visible = Red.soy_host()
 	var minimo := int(Juego.MINIJUEGOS[eleccion].get("minimo", 1))
 	_btn_empezar.disabled = Red.jugadores.size() < minimo
 	_lbl_espera.visible = not Red.soy_host()
@@ -478,13 +480,11 @@ func _armar_partida() -> void:
 		chk.toggled.connect(_cambiar_categoria.bind(c, chk))
 		grilla.add_child(chk)
 
-	# Para stream (pelu, 2026-12-28): el host puede apagar el ñaca ñaca para todos.
-	_chk_naca = CheckBox.new()
-	_chk_naca.text = "Gesto ñaca ñaca"
-	_chk_naca.tooltip_text = "Apagado, nadie lo ve en la rueda ni lo puede hacer"
-	_chk_naca.button_pressed = not Red.naca_apagado()
-	_chk_naca.toggled.connect(func(si: bool): Red.set_naca_apagado(not si); Sonidos.tocar("click", -6.0))
-	izq.add_child(_chk_naca)
+	# Eventos (pelu, 2026-12-29): el host elige cuáles pueden salir. Se guarda en su config.
+	_btn_eventos = Tema.boton_texto("", 24, Tema.TINTA, true)
+	_btn_eventos.pressed.connect(_abrir_eventos)
+	izq.add_child(_btn_eventos)
+	_armar_eventos()
 
 	var der := Tema.columna(10)
 	der.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -506,3 +506,76 @@ func _armar_partida() -> void:
 	_lbl_espera = Tema.mano("", 30)
 	_lbl_espera.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	der.add_child(_lbl_espera)
+
+
+# --- Eventos que pueden salir (lo elige el host) ------------------------------------------
+
+const EventosScript := preload("res://scripts/eventos.gd")
+
+
+func _armar_eventos() -> void:
+	_pop_eventos = PopupPanel.new()
+	add_child(_pop_eventos)
+	var col := Tema.columna(8)
+	_pop_eventos.add_child(col)
+	col.add_child(Tema.negrita("Qué eventos pueden salir"))
+	var botones := Tema.fila(18)
+	col.add_child(botones)
+	var todos := Tema.boton_texto("Marcar todos", 22, Tema.TINTA, true)
+	todos.pressed.connect(func(): _marcar_todos(true))
+	botones.add_child(todos)
+	var ninguno := Tema.boton_texto("Desmarcar todos", 22, Tema.TINTA, true)
+	ninguno.pressed.connect(func(): _marcar_todos(false))
+	botones.add_child(ninguno)
+	var grilla := GridContainer.new()
+	grilla.columns = 3
+	grilla.add_theme_constant_override("h_separation", 22)
+	grilla.add_theme_constant_override("v_separation", 2)
+	col.add_child(grilla)
+	var apagados := EventosScript.apagados()
+	for clave in EventosScript.EVENTOS:
+		var chk := CheckBox.new()
+		chk.text = str(EventosScript.EVENTOS[clave].nombre).trim_prefix("¡").trim_suffix("!")
+		chk.button_pressed = not apagados.has(clave)
+		chk.toggled.connect(func(_si: bool): _guardar_eventos(); Sonidos.tocar("click", -6.0))
+		grilla.add_child(chk)
+		_chks_eventos[clave] = chk
+	_texto_eventos()
+
+
+func _abrir_eventos() -> void:
+	Sonidos.tocar("click")
+	_pop_eventos.popup_centered()
+
+
+func _marcar_todos(si: bool) -> void:
+	for chk in _chks_eventos.values():
+		chk.set_pressed_no_signal(si)
+	_guardar_eventos()
+	Sonidos.tocar("click", -6.0)
+
+
+func _guardar_eventos() -> void:
+	var apagados: Array = []
+	for clave in _chks_eventos:
+		if not _chks_eventos[clave].button_pressed:
+			apagados.append(clave)
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	cfg.set_value("partida", "eventos_apagados", apagados)
+	cfg.save("user://config.cfg")
+	_texto_eventos()
+
+
+func _texto_eventos() -> void:
+	var n := 0
+	for chk in _chks_eventos.values():
+		if chk.button_pressed:
+			n += 1
+	var total := _chks_eventos.size()
+	if n == total:
+		_btn_eventos.text = "Eventos: todos ▸"
+	elif n == 0:
+		_btn_eventos.text = "Eventos: ninguno ▸"
+	else:
+		_btn_eventos.text = "Eventos: %d de %d ▸" % [n, total]

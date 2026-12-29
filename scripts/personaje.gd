@@ -179,6 +179,8 @@ var _formas: Dictionary = {}
 const INFLADO_SEG := 2.4
 var _inflando := -1.0          ## >= 0 mientras se hincha
 var explotado := false
+var _desplome_k := 1.0   ## muerto: cuánto se tira sobre la mesa (catálogo), para que el cuello quede apoyado
+var _y_base := 0.12   ## altura del modelo sobre la silla (alto + silla del catálogo)
 var _escala_base := 1.0
 var _t_muerto := 0.0
 var _munon: MeshInstance3D = null      ## el cuello cortado (cuando le explota la cabeza)
@@ -566,9 +568,9 @@ func _inflar(delta: float) -> void:
 		var caida := t * t
 		if t >= 1.0:
 			caida = 1.0 + sin(minf(_t_muerto - 0.55, 0.3) / 0.3 * PI) * 0.06
-		_mod.desplome = caida
-		_mano_r = _mano_r.lerp(Vector3(0.3, MESA_Y + 0.01, _z_mano - 0.16), 0.1)
-		_mano_l = _mano_l.lerp(Vector3(-0.3, MESA_Y + 0.01, _z_mano - 0.16), 0.1)
+		_mod.desplome = caida * _desplome_k
+		# Las manos las pone solo _manos_muerto: acá también las tiraba a otro lado y entre los dos
+		# lerps (uno por cuadro, otro por delta) temblaban cuando el FPS variaba (microespasmos).
 		return
 	if _inflando < 0.0 or _mod == null:
 		return
@@ -1405,7 +1407,9 @@ func _borracho(delta: float) -> void:
 		_mod.pitch -= sueno * 0.75
 		if _modelo:
 			_modelo.rotation.z = w * 0.06 * sin(_t * 0.9) - ladeo - caido * 1.25
-			_modelo.position.y = -caido * 0.55
+			# Antes pisaba la altura de la silla (alto + silla del catálogo) y todos quedaban más bajos,
+			# Gustavo el que más (partida de 2026-12-29).
+			_modelo.position.y = _y_base - caido * 0.55
 			_modelo.position.x = caido * 0.35
 	_aplicar_pedo_visual(w)
 
@@ -1887,6 +1891,8 @@ func _cargar_modelo() -> void:
 	_modelo.scale = Vector3.ONE * _escala_base
 	var silla_dy := float(d.get("silla", 0.0))   ## silla más alta (+) o más baja (-) para emparejar alturas
 	_modelo.position.y = float(d["alto"]) + silla_dy
+	_y_base = _modelo.position.y
+	_desplome_k = float(d.get("desplome", 1.0))
 	add_child(_modelo)
 	_z_mano = float(d.get("mano_z", -0.38))
 	_ojos_hueso = d.get("ojos", Vector3(0, 0.14, 0.1))

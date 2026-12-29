@@ -17,6 +17,7 @@ const PERSONAJES := {
 		"nombre": "El Tano",
 		"descripcion": "Pingüino mafioso. Sombrero, monóculo y anillos de oro.",
 		"escena": "res://personajes/tano.glb",
+		"desplome": 1.08,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.44,
@@ -26,9 +27,10 @@ const PERSONAJES := {
 		"color": Color(0.15, 0.15, 0.18),
 	},
 	"don_mono": {
-		"nombre": "Don Mono HDP",
+		"nombre": "Don Mario",
 		"descripcion": "Mono amarillo cuadrado. Carnicero, cara de canchero.",
 		"escena": "res://personajes/don_mono.glb",
+		"desplome": 0.91,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.38,
@@ -41,6 +43,7 @@ const PERSONAJES := {
 		"nombre": "Beto",
 		"descripcion": "Gato siamés con vestido de mucama.",
 		"escena": "res://personajes/beto.glb",
+		"desplome": 0.96,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.37,
@@ -50,9 +53,10 @@ const PERSONAJES := {
 		"color": Color(0.85, 0.78, 0.65),
 	},
 	"trapstar": {
-		"nombre": "Trapstar",
+		"nombre": "Jonathan Quilates",
 		"descripcion": "Cebra trapera con cresta verde, anteojos rosas y cadenas de oro.",
 		"escena": "res://personajes/trapstar.glb",
+		"desplome": 0.93,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.37,
@@ -62,9 +66,10 @@ const PERSONAJES := {
 		"color": Color(0.92, 0.92, 0.9),
 	},
 	"cacapoop": {
-		"nombre": "Baby Cacapoop",
+		"nombre": "Cacho Glamour",
 		"descripcion": "Gatito rosa de traje rosa. Ojos de botón, cara de no entender nada.",
 		"escena": "res://personajes/cacapoop.glb",
+		"desplome": 0.87,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.37,
@@ -89,6 +94,7 @@ const PERSONAJES := {
 		"nombre": "Gustavo Chupete",
 		"descripcion": "Sapo sin cuello, remera a rayas y gorrito con hélice.",
 		"escena": "res://personajes/gustavo.glb",
+		"desplome": 1.13,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.37,
@@ -96,12 +102,13 @@ const PERSONAJES := {
 		"papel": Vector3(0, 0.21, 0.17),
 		"papel_giro": -0.2,
 		"color": Color(0.45, 0.7, 0.35),
-		"silla": 0.11,
+		"silla": 0.15,
 	},
 	"tito": {
 		"nombre": "Tito",
 		"descripcion": "Oso marrón re buena onda. Gorra para atrás y remera amarilla.",
 		"escena": "res://personajes/tito.glb",
+		"desplome": 0.93,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
 		"mano_z": -0.37,
