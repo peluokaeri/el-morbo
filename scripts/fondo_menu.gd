@@ -22,6 +22,8 @@ func _ready() -> void:
 	_vista.msaa_3d = Viewport.MSAA_2X
 	add_child(_vista)
 	_vista.add_child(Bodegon.new())
+	# Recién ahora, con el bar armado: si los modelos se cargan en otro hilo mientras se arma, a veces se cuelga.
+	Catalogo.precargar()
 	var barman := preload("res://scripts/bartender.gd").new()
 	barman.position = Vector3(-1.4, 0, -Bodegon.LARGO / 2.0 + 1.25 - 0.62)
 	_vista.add_child(barman)

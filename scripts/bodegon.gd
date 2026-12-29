@@ -2,8 +2,9 @@ class_name Bodegon
 extends Node3D
 ## El bodegón, armado por código hasta que exista el escenario modelado en Blender.
 ## Salón con baldosas calcáreas, paredes con boiserie, mostrador con botellas,
-## pizarrón con el menú, tele con fútbol, ventilador de techo, neón en la vidriera
-## y la mesa redonda del medio con mantel cuadrillé y comida.
+## pizarrón con el menú, tele con fútbol, ventilador de techo y la mesa redonda del medio
+## con mantel cuadrillé y comida. Lo que se mueve (calle, cocina, guirnalda, humo) y cómo
+## reacciona el lugar a la partida está en bar_vivo.gd.
 
 const RADIO_MESA := 1.1
 const ALTO_MESA := 0.76
@@ -15,18 +16,20 @@ const SH_BALDOSAS := preload("res://shaders/baldosas.gdshader")
 const SH_REVOQUE := preload("res://shaders/revoque.gdshader")
 const SH_MANTEL := preload("res://shaders/mantel.gdshader")
 const SH_PIZARRON := preload("res://shaders/pizarron.gdshader")
+const SH_AZULEJOS := preload("res://shaders/azulejos.gdshader")
 const SH_TELE := preload("res://shaders/tele.gdshader")
 
 var _ventilador: Node3D
 static var atenuar := 1.0   ## evento "La luz se hizo pichí" (1 = normal)
 var _luz_tele: OmniLight3D
 var _luz_neon: OmniLight3D
+var vivo: BarVivo                  ## calle, cocina, guirnalda, sonidos y ánimo del lugar
 var ventana: Node3D                ## la vidriera de la calle (de ahí vienen la sirena y las luces)
 var _policia := 0.0                ## 0 = nada, 1 = patrullero en la puerta (sube y baja suave)
 var _policia_meta := 0.0
 var _luz_roja: OmniLight3D
 var _luz_azul: OmniLight3D
-var _vidrio_policia: MeshInstance3D
+var destello := Vector3.ZERO       ## color del patrullero sobre el vidrio (lo dibuja la calle)
 var _t := 0.0
 
 # Materiales compartidos
@@ -36,9 +39,22 @@ var m_madera_clara: Material
 var m_metal: Material
 var m_ceramica: Material
 var m_vidrio: Material
+var m_piso: ShaderMaterial
+
+
+## Imágenes, letra y sonidos de datos/. Quedan cargados: así la mesa no los vuelve a pedir
+## mientras otro hilo carga los personajes.
+static var _recursos := {}
+
+
+static func recurso(nombre: String) -> Resource:
+	if not _recursos.has(nombre):
+		_recursos[nombre] = load("res://datos/" + nombre)
+	return _recursos[nombre]
 
 
 func _ready() -> void:
+	add_to_group("bodegon")
 	m_madera_osc = Geo.madera(Color(0.26, 0.13, 0.06), Color(0.12, 0.05, 0.02), 1, 0.4, 1.0)
 	m_madera_mesa = Geo.madera(Color(0.38, 0.2, 0.09), Color(0.18, 0.08, 0.03), 0, 0.3, 1.0)
 	m_madera_clara = Geo.madera(Color(0.55, 0.36, 0.18), Color(0.32, 0.18, 0.07), 0, 0.55, 1.5)
@@ -50,42 +66,38 @@ func _ready() -> void:
 	_mesa_central()
 	_mostrador()
 	_paredes_decoradas()
-	_mesa_extra(Vector3(-3.0, 0, 2.3))
 	_luces()
 	_detalles()
 	_polvo()
+	vivo = BarVivo.new()
+	vivo.name = "BarVivo"
+	vivo.bodegon = self
+	add_child(vivo)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if _ventilador:
 		_ventilador.rotate_y(delta * 2.2)
-	if _luz_tele:
-		_luz_tele.light_energy = (0.35 + 0.15 * sin(_t * 7.0) * sin(_t * 2.3) + randf() * 0.05) * atenuar
-	if _luz_neon:
-		var parpadeo := 1.0 if fmod(_t, 9.0) > 0.25 else (0.2 if fmod(_t * 20.0, 2.0) > 1.0 else 1.0)
-		_luz_neon.light_energy = 1.2 * parpadeo * atenuar
 	if _policia > 0.0 or _policia_meta > 0.0:
 		_policia = move_toward(_policia, _policia_meta, delta * 0.8)
 		# Destellos alternados rojo y azul, de a dos golpes cada uno
 		var c := fmod(_t, 0.8)
 		var roja := 1.0 if (c < 0.08 or (c > 0.16 and c < 0.24)) else 0.0
 		var azul := 1.0 if (c > 0.4 and c < 0.48) or (c > 0.56 and c < 0.64) else 0.0
-		_luz_roja.light_energy = roja * 4.0 * _policia
-		_luz_azul.light_energy = azul * 7.0 * _policia
-		var m: StandardMaterial3D = _vidrio_policia.material_override
-		var flash := Color(1.6, 0.15, 0.1) * roja + Color(0.2, 0.45, 1.8) * azul
-		m.albedo_color = Color(0.05, 0.08, 0.18).lerp(flash, _policia * maxf(roja, azul))
-		_vidrio_policia.visible = _policia > 0.01
+		_luz_roja.light_energy = roja * 4.0 * _policia * atenuar
+		_luz_azul.light_energy = azul * 7.0 * _policia * atenuar
+		destello = (Vector3(1.6, 0.15, 0.1) * roja + Vector3(0.2, 0.45, 1.8) * azul) * _policia
 
 
 ## Temblor: la lámpara se hamaca, se caen botellas de los estantes y se tuercen los cuadros.
 ## Lo que se cae queda en el piso hasta volver al lobby (reacomodar).
 var _caidos: Array = []      ## [nodo, transform original]
-var _hamaca := 0.0
+var _temblando_hasta := 0.0  ## segundos de _t: hasta ahí la lámpara la mueve el temblor
 func temblor(semilla: int, dur: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = semilla
+	_temblando_hasta = _t + dur + 4.4
 	var piv := get_node_or_null("LamparaPivote") as Node3D
 	if piv:
 		var tl := create_tween()
@@ -152,6 +164,23 @@ func reacomodar() -> void:
 	_caidos.clear()
 
 
+func temblando() -> bool:
+	return _t < _temblando_hasta
+
+
+# Las llaman los minijuegos con call_group("bodegon", ...). Ver bar_vivo.gd.
+func set_animo(cual: String, segundos: float = 0.0) -> void:
+	vivo.set_animo(cual, segundos)
+
+
+func set_lluvia(si: bool) -> void:
+	vivo.set_lluvia(si)
+
+
+func aplicar_calidad(calidad: int) -> void:
+	vivo.aplicar_calidad(calidad)
+
+
 ## Patrullero en la puerta: luces azul y roja que entran por la vidriera.
 func policia(activa: bool) -> void:
 	_policia_meta = 1.0 if activa else 0.0
@@ -166,23 +195,23 @@ func _ambiente() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.02, 0.015, 0.01)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.5, 0.36, 0.24)
+	env.ambient_light_color = Color(0.42, 0.41, 0.46)
 	env.ambient_light_energy = 0.36
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.1
+	env.tonemap_exposure = 1.12
 	env.ssao_enabled = true
 	env.ssao_radius = 0.8
 	env.ssao_intensity = 1.6
 	env.glow_enabled = true
-	env.glow_intensity = 0.5
+	env.glow_intensity = 0.45
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.0
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.012
 	env.volumetric_fog_albedo = Color(0.9, 0.8, 0.7)
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.05
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.0
+	env.adjustment_contrast = 1.04
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -194,7 +223,8 @@ func _ambiente() -> void:
 func _salon() -> void:
 	var piso := PlaneMesh.new()
 	piso.size = Vector2(ANCHO, LARGO)
-	Geo.malla(self, piso, Geo.shader(SH_BALDOSAS), Vector3.ZERO)
+	m_piso = Geo.shader(SH_BALDOSAS)
+	Geo.malla(self, piso, m_piso, Vector3.ZERO)
 
 	var revoque := Geo.shader(SH_REVOQUE)
 	var boiserie := Geo.madera(Color(0.3, 0.14, 0.06), Color(0.15, 0.06, 0.02), 1, 0.35, 1.0)
@@ -254,6 +284,7 @@ func _mesa_central() -> void:
 	comida.name = "Comida"   # la ruleta rusa la esconde para dejar la mesa limpia
 	mesa.add_child(comida)
 	_comida(comida)
+	_restos(comida)
 
 
 func _comida(mesa: Node3D) -> void:
@@ -284,6 +315,33 @@ func _comida(mesa: Node3D) -> void:
 	Geo.malla(mesa, Geo.torneado(PackedVector2Array([
 		Vector2(0, 0), Vector2(0.018, 0), Vector2(0.02, 0.05), Vector2(0.016, 0.07), Vector2(0, 0.075)]), 12),
 		Geo.vidrio(Color(0.95, 0.95, 0.95, 0.6)), Vector3(0.38, y, 0.02))
+
+
+## Restos de la noche en el centro de la mesa: servilletas, un truco a medio jugar, porotos y corchos.
+## Va en "Comida", que la ruleta esconde. Nada a más de 0.62 del centro: ahí están manos y anotadores.
+func _restos(mesa: Node3D) -> void:
+	var y := ALTO_MESA + 0.024
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	for k in 7:
+		var a := rng.randf() * TAU
+		Geo.esfera(mesa, rng.randf_range(0.016, 0.026), Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.3, 0.6) + Vector3(0, y + 0.012, 0),
+			Geo.mat(Color(0.75, 0.72, 0.66), 1.0), Vector3(1.2, 0.7, 0.9))
+	var palos := [Color(0.75, 0.55, 0.1), Color(0.2, 0.35, 0.6), Color(0.6, 0.1, 0.08), Color(0.15, 0.4, 0.2)]
+	for k in 5:
+		var carta := Node3D.new()
+		carta.position = Vector3(0.14 + k * 0.05, y + 0.002 + k * 0.0012, 0.4 + sin(k * 2.0) * 0.025)
+		carta.rotation.y = -0.5 + k * 0.28
+		mesa.add_child(carta)
+		Geo.caja(carta, Vector3(0.056, 0.001, 0.088), Vector3.ZERO, Geo.mat(Color(0.82, 0.79, 0.7), 0.6))
+		Geo.caja(carta, Vector3(0.046, 0.0014, 0.078), Vector3.ZERO, Geo.mat(Color(0.74, 0.7, 0.6), 0.6))
+		for z in [-0.02, 0.02]:
+			Geo.cilindro(carta, 0.0095, 0.0095, 0.0022, Vector3(0, 0.0004, z), Geo.mat(palos[k % 4], 0.6))
+	for k in 9:
+		Geo.esfera(mesa, 0.007, Vector3(-0.2 + rng.randf_range(-0.05, 0.05), y + 0.004, 0.52 + rng.randf_range(-0.04, 0.04)),
+			Geo.mat(Color(0.7, 0.66, 0.55), 0.5), Vector3(1.3, 0.8, 1))
+	for k in 3:
+		Geo.cilindro(mesa, 0.0095, 0.0105, 0.035, Vector3(-0.5 + k * 0.05, y + 0.01, 0.28 + k * 0.03), Geo.mat(Color(0.6, 0.42, 0.26), 0.9), Vector3(PI / 2, k * 1.4, 0))
 
 
 func _perfil_plato(radio: float) -> ArrayMesh:
@@ -319,7 +377,7 @@ func _botella(padre: Node3D, pos: Vector3, color: Color, etiqueta: String, escal
 		et.name = "Etiqueta"
 		var txt := Geo.texto(b, etiqueta, 22, Vector3(0, 0.115, -0.04), Color(0.25, 0.05, 0.03), Vector3(0, PI, 0), 0.001)
 		txt.double_sided = true
-	Geo.cilindro(b, 0.017, 0.017, 0.02, Vector3(0, 0.31, 0), Geo.mat(Color(0.6, 0.15, 0.08), 0.5))
+	Geo.cilindro(b, 0.017, 0.017, 0.02, Vector3(0, 0.31, 0), Geo.mat(Color(0.6, 0.15, 0.08), 0.9))
 	return b
 
 
@@ -417,6 +475,8 @@ func _mostrador() -> void:
 		Geo.cilindro(m, 0.03, 0.03, 0.7, Vector3(bx, 0.36, 0.75), m_metal)
 		Geo.cilindro(m, 0.18, 0.2, 0.03, Vector3(bx, 0.015, 0.75), m_metal, Vector3.ZERO, 20)
 
+	# Azulejos atrás de la barra: las botellas se despegan del fondo
+	Geo.caja(self, Vector3(4.1, 1.72, 0.02), Vector3(-1.0, 2.02, -LARGO / 2 + 0.062), Geo.shader(SH_AZULEJOS))
 	# Estantes con botellas en la pared de atrás
 	var pared_z := -LARGO / 2 + 0.2
 	for fila in 3:
@@ -431,6 +491,10 @@ func _mostrador() -> void:
 			var bot := _botella(self, Vector3(x, yy + 0.02, pared_z + randf_range(-0.04, 0.04)), colores[randi() % colores.size()],
 				etiquetas[randi() % etiquetas.size()], esc)
 			bot.add_to_group("temblor_cae")   # en el temblor se pueden caer
+			Geo.juntar(bot, func(_n): return false)
+			for h in bot.get_children():
+				if h is GeometryInstance3D:
+					h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			x += randf_range(0.11, 0.2)
 	# Salames y jamón colgando de un barral
 	Geo.cilindro(self, 0.015, 0.015, 2.0, Vector3(-2.0, ALTO - 0.35, pared_z + 0.6), m_metal, Vector3(0, 0, PI / 2))
@@ -477,31 +541,26 @@ func _paredes_decoradas() -> void:
 	Geo.caja(reloj, Vector3(0.012, 0.13, 0.01), Vector3(0.03, 0.05, 0.03), Geo.mat(Color.BLACK, 0.5), Vector3(0, 0, -0.6))
 	Geo.caja(reloj, Vector3(0.015, 0.09, 0.01), Vector3(-0.03, -0.02, 0.03), Geo.mat(Color.BLACK, 0.5), Vector3(0, 0, 2.2))
 
-	# Cuadros en la pared izquierda (fotos viejas de equipos, un paisaje)
+	# Cuadros en la pared izquierda: fotos viejas de los personajes (datos/bar/foto_*.png)
 	var izq := -ANCHO / 2 + 0.07
-	var cuadros := [[Vector3(izq, 1.85, -1.6), Vector2(0.7, 0.5)], [Vector3(izq, 1.75, -0.4), Vector2(0.45, 0.6)],
-		[Vector3(izq, 1.9, 0.7), Vector2(0.9, 0.6)], [Vector3(izq, 1.7, 1.9), Vector2(0.4, 0.4)]]
+	var cuadros := [[Vector3(izq, 1.85, -1.6), Vector2(0.7, 0.5), "mono"], [Vector3(izq, 1.75, -0.4), Vector2(0.45, 0.6), "tano"],
+		[Vector3(izq, 1.9, 0.7), Vector2(0.9, 0.6), "equipo"], [Vector3(izq, 1.7, 1.9), Vector2(0.4, 0.4), "gustavo"]]
 	for c in cuadros:
-		var pos: Vector3 = c[0]
 		var tam: Vector2 = c[1]
 		var cuadro := Node3D.new()
-		cuadro.position = pos
+		cuadro.position = c[0]
 		cuadro.rotation = Vector3(0, PI / 2, randf_range(-0.04, 0.04))
 		add_child(cuadro)
 		cuadro.add_to_group("temblor_tuerce")
 		Geo.caja(cuadro, Vector3(tam.x + 0.08, tam.y + 0.08, 0.03), Vector3.ZERO, Geo.madera(Color(0.35, 0.22, 0.1), Color(0.2, 0.1, 0.04)))
-		var foto := QuadMesh.new()
-		foto.size = tam
-		var tono := Color(randf_range(0.45, 0.65), randf_range(0.38, 0.5), randf_range(0.25, 0.35))
-		Geo.malla(cuadro, foto, Geo.mat(tono, 0.4), Vector3(0, 0, 0.02))
-		# Siluetas (los "jugadores" de la foto)
-		for k in 5:
-			Geo.esfera(cuadro, 0.035, Vector3(-tam.x * 0.35 + k * tam.x * 0.17, 0.02, 0.025), Geo.mat(tono.darkened(0.6), 0.6), Vector3(1, 1.8, 0.1))
+		_lamina(cuadro, tam, "foto_" + String(c[2]), Vector3(0, 0, 0.022))
 
 	# Tele vieja en un soporte, en la esquina de adelante a la derecha
 	var tele := Node3D.new()
-	tele.position = Vector3(ANCHO / 2 - 0.5, 2.45, LARGO / 2 - 0.5)
-	tele.rotation.y = PI + PI / 4
+	tele.position = Vector3(ANCHO / 2 - 0.62, 2.4, LARGO / 2 - 0.62)
+	tele.rotation.y = PI / 4   # la pantalla (-Z) mira a la mesa
+	tele.rotate_object_local(Vector3.RIGHT, -0.22)
+	tele.name = "Tele"
 	add_child(tele)
 	var plastico := Geo.mat(Color(0.12, 0.11, 0.1), 0.5)
 	Geo.caja(tele, Vector3(0.62, 0.48, 0.45), Vector3.ZERO, plastico)
@@ -511,38 +570,34 @@ func _paredes_decoradas() -> void:
 	Geo.caja(tele, Vector3(0.08, 0.3, 0.08), Vector3(0, 0.38, 0.1), plastico)
 	_luz_tele = OmniLight3D.new()
 	_luz_tele.light_color = Color(0.55, 0.75, 1.0)
-	_luz_tele.omni_range = 3.0
+	_luz_tele.omni_range = 4.5
 	_luz_tele.position = Vector3(0, 0, -0.6)
 	tele.add_child(_luz_tele)
+	Geo.texto(tele, "ARG 1  0 VIS   88'", 34, Vector3(0.09, 0.14, -0.232), Color(1.0, 1.0, 0.9), Vector3(0, PI, 0), 0.0011)
+	for k in 2:   # perillas
+		Geo.cilindro(tele, 0.022, 0.022, 0.03, Vector3(-0.26, 0.08 - k * 0.09, -0.235), m_metal, Vector3(PI / 2, 0, 0))
 
 	# Heladera vieja (pared de adelante)
 	var hel := Node3D.new()
-	hel.position = Vector3(2.4, 0, LARGO / 2 - 0.45)
-	hel.rotation.y = PI
+	hel.position = Vector3(2.4, 0, LARGO / 2 - 0.45)   # el frente (-Z) mira al salón
 	add_child(hel)
 	var esmalte := Geo.mat(Color(0.88, 0.86, 0.78), 0.3)
 	Geo.caja(hel, Vector3(0.8, 1.7, 0.7), Vector3(0, 0.85, 0), esmalte)
 	Geo.caja(hel, Vector3(0.78, 0.02, 0.02), Vector3(0, 1.15, -0.36), Geo.mat(Color(0.5, 0.5, 0.48), 0.4))
 	Geo.caja(hel, Vector3(0.04, 0.25, 0.05), Vector3(0.3, 1.35, -0.38), m_metal)
 	Geo.texto(hel, "SIAM-ESA", 40, Vector3(0, 1.55, -0.355), Color(0.6, 0.1, 0.08), Vector3(0, PI, 0))
+	_heladera_usada(hel)
 
 	# Vidriera con la noche afuera y el neón (pared derecha)
 	var vid := Node3D.new()
 	vid.position = Vector3(ANCHO / 2 - 0.06, 0, -0.6)
 	vid.rotation.y = -PI / 2
 	add_child(vid)
-	var noche := QuadMesh.new()
-	noche.size = Vector2(2.6, 1.6)
-	Geo.malla(vid, noche, Geo.emisivo(Color(0.05, 0.08, 0.18), 0.6), Vector3(0, 1.95, 0.02))
 	var marco := Geo.madera(Color(0.25, 0.12, 0.05), Color(0.1, 0.04, 0.01))
 	for x in [-1.3, -0.43, 0.43, 1.3]:
 		Geo.caja(vid, Vector3(0.06, 1.65, 0.08), Vector3(x, 1.95, 0.05), marco)
 	for yy in [1.15, 2.75]:
 		Geo.caja(vid, Vector3(2.7, 0.08, 0.1), Vector3(0, yy, 0.05), marco)
-	var neon := Geo.texto(vid, "EL MORBO", 110, Vector3(0, 2.25, 0.12), Color(4.0, 0.5, 0.45))
-	neon.double_sided = true
-	var neon2 := Geo.texto(vid, "bodegón · desde siempre", 48, Vector3(0, 2.0, 0.12), Color(0.6, 2.4, 3.0))
-	neon2.double_sided = true
 	_luz_neon = OmniLight3D.new()
 	_luz_neon.light_color = Color(1.0, 0.3, 0.3)
 	_luz_neon.omni_range = 3.5
@@ -561,21 +616,7 @@ func _paredes_decoradas() -> void:
 	_luz_azul.light_energy = 0.0
 	_luz_azul.position = Vector3(0.6, 1.7, 0.4)
 	vid.add_child(_luz_azul)
-	var vq := QuadMesh.new()
-	vq.size = Vector2(2.6, 1.6)
-	var vm := StandardMaterial3D.new()
-	vm.albedo_color = Color(0.05, 0.08, 0.18)
-	vm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	vm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-	_vidrio_policia = MeshInstance3D.new()
-	_vidrio_policia.mesh = vq
-	_vidrio_policia.material_override = vm
-	_vidrio_policia.position = Vector3(0, 1.95, 0.025)
-	_vidrio_policia.visible = false
-	vid.add_child(_vidrio_policia)
-	# Puerta al lado
-	Geo.caja(vid, Vector3(1.0, 2.2, 0.05), Vector3(2.3, 1.1, 0.04), marco)
-	Geo.caja(vid, Vector3(0.06, 0.06, 0.06), Vector3(1.9, 1.05, 0.1), Geo.mat(Color(0.7, 0.55, 0.25), 0.3, 0.9))
+	_puerta(vid)
 
 	# Perchero con un saco y un piloto
 	var perch := Node3D.new()
@@ -583,33 +624,101 @@ func _paredes_decoradas() -> void:
 	add_child(perch)
 	Geo.cilindro(perch, 0.02, 0.025, 1.8, Vector3(0, 0.9, 0), m_madera_osc)
 	Geo.cilindro(perch, 0.2, 0.22, 0.03, Vector3(0, 0.015, 0), m_madera_osc, Vector3.ZERO, 20)
-	Geo.esfera(perch, 0.14, Vector3(0.1, 1.45, 0), Geo.mat(Color(0.25, 0.22, 0.2), 0.9), Vector3(1.0, 2.4, 0.6))
-	Geo.esfera(perch, 0.13, Vector3(-0.1, 1.4, 0.05), Geo.mat(Color(0.55, 0.45, 0.3), 0.9), Vector3(1.0, 2.6, 0.6))
+	for k in 4:
+		var a := k * PI / 2 + 0.6
+		Geo.cilindro(perch, 0.01, 0.01, 0.18, Vector3(cos(a) * 0.09, 1.72, sin(a) * 0.09), m_madera_osc, Vector3(sin(a) * 0.9, 0, -cos(a) * 0.9))
+	_abrigo(perch, Vector3(0.17, 1.66, -0.08), 0.7, Color(0.2, 0.17, 0.15), 1.0)
+	_abrigo(perch, Vector3(-0.1, 1.66, -0.17), -0.5, Color(0.42, 0.34, 0.2), 1.15)
+	Geo.malla(perch, Geo.torneado(PackedVector2Array([Vector2(0.19, 0), Vector2(0.18, 0.012), Vector2(0.1, 0.012), Vector2(0.095, 0.1),
+		Vector2(0.05, 0.12), Vector2(0, 0.105)]), 24), Geo.mat(Color(0.14, 0.1, 0.08), 0.95), Vector3(0, 1.79, 0), Vector3(0.12, 0, 0.1))
+
+	# Papeles al lado del pizarrón: billetes pegados y un almanaque
+	var billetes := [Color(0.42, 0.3, 0.42), Color(0.3, 0.42, 0.34), Color(0.52, 0.4, 0.24), Color(0.3, 0.38, 0.5)]
+	for k in 13:
+		var fila := floorf(k / 3.0)
+		Geo.caja(self, Vector3(0.13, 0.062, 0.002), Vector3(1.32 + (k % 3) * 0.12 + randf_range(-0.03, 0.03), 1.45 + fila * 0.1 + randf_range(-0.03, 0.03),
+			-LARGO / 2 + 0.058 + k * 0.0012), Geo.mat(billetes[k % 4], 0.9), Vector3(0, 0, randf_range(-0.35, 0.35)))
+	var alm := Node3D.new()
+	alm.position = Vector3(3.65, 1.75, -LARGO / 2 + 0.06)
+	alm.rotation.z = -0.03
+	add_child(alm)
+	alm.add_to_group("temblor_tuerce")
+	Geo.caja(alm, Vector3(0.34, 0.5, 0.008), Vector3.ZERO, Geo.mat(Color(0.75, 0.71, 0.6), 0.9))
+	Geo.caja(alm, Vector3(0.3, 0.24, 0.01), Vector3(0, 0.11, 0.001), Geo.mat(Color(0.2, 0.36, 0.42), 0.7))
+	Geo.texto(alm, "DICIEMBRE", 40, Vector3(0, -0.05, 0.008), Color(0.55, 0.08, 0.06))
+	Geo.texto(alm, "1  2  3  4  5  6  7\n8  9 10 11 12 13 14\n15 16 17 18 19 20 21\n22 23 24 25 26 27 28", 20, Vector3(0, -0.15, 0.008), Color(0.12, 0.1, 0.1))
 
 
-func _mesa_extra(pos: Vector3) -> void:
-	var m := Node3D.new()
-	m.position = pos
-	add_child(m)
-	Geo.caja(m, Vector3(0.9, 0.04, 0.9), Vector3(0, ALTO_MESA - 0.02, 0), m_madera_mesa)
-	for x in [-0.38, 0.38]:
-		for z in [-0.38, 0.38]:
-			Geo.caja(m, Vector3(0.05, ALTO_MESA - 0.04, 0.05), Vector3(x, (ALTO_MESA - 0.04) / 2, z), m_madera_osc)
-	var mantel := PlaneMesh.new()
-	mantel.size = Vector2(0.75, 0.75)
-	Geo.malla(m, mantel, Geo.shader(SH_MANTEL), Vector3(0, ALTO_MESA + 0.002, 0), Vector3(0, 0.3, 0))
-	_botella(m, Vector3(0.1, ALTO_MESA, -0.1), Color(0.08, 0.16, 0.06), "")
-	_vaso(m, Vector3(-0.15, ALTO_MESA, 0.1), false)
-	# Sillas dadas vuelta arriba de la mesa (ya cerraron esa)
-	for i in 2:
-		var s := silla(m_madera_osc)
-		s.position = Vector3(-0.2 + i * 0.4, ALTO_MESA + 0.92, 0)
-		s.rotation = Vector3(PI, float(i) * 0.3, 0)
-		m.add_child(s)
-	var s2 := silla(m_madera_osc)
-	s2.position = Vector3(0.75, 0, 0.3)
-	s2.rotation.y = -1.9
-	m.add_child(s2)
+## Una imagen de datos/bar pegada en un plano (fotos, cartel).
+func _lamina(padre: Node3D, tam: Vector2, archivo: String, pos: Vector3) -> void:
+	var m := Geo.mat(Color(0.95, 0.93, 0.9), 0.35)
+	m.albedo_texture = recurso("bar/%s.png" % archivo)
+	var q := QuadMesh.new()
+	q.size = tam
+	Geo.malla(padre, q, m, pos)
+
+
+func _heladera_usada(hel: Node3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var oxido := Geo.mat(Color(0.33, 0.15, 0.06), 0.95)
+	for k in 5:
+		Geo.caja(hel, Vector3(rng.randf_range(0.03, 0.12), rng.randf_range(0.015, 0.05), 0.004), Vector3(rng.randf_range(-0.34, 0.34), rng.randf_range(0.01, 0.05), -0.3505), oxido)
+	var imanes := [Color(0.8, 0.15, 0.1), Color(0.95, 0.8, 0.2), Color(0.15, 0.45, 0.25), Color(0.2, 0.35, 0.7)]
+	for k in 8:
+		Geo.caja(hel, Vector3(rng.randf_range(0.05, 0.1), rng.randf_range(0.04, 0.09), 0.008), Vector3(rng.randf_range(-0.32, 0.15), rng.randf_range(1.05, 1.42), -0.356),
+			Geo.mat(imanes[k % 4], 0.6), Vector3(0, 0, rng.randf_range(-0.2, 0.2)))
+	Geo.caja(hel, Vector3(0.24, 0.28, 0.004), Vector3(-0.12, 0.82, -0.354), Geo.mat(Color(0.85, 0.83, 0.74), 0.9), Vector3(0, 0, 0.05))
+	Geo.texto(hel, "NO\nABRIR\n(gotea)", 34, Vector3(-0.12, 0.82, -0.36), Color(0.15, 0.15, 0.4), Vector3(0, PI, -0.05), 0.0016)
+	var arriba := [Color(0.03, 0.02, 0.015), Color(0.08, 0.16, 0.06), Color(0.35, 0.18, 0.04), Color(0.08, 0.16, 0.06)]
+	for k in 4:
+		_botella(hel, Vector3(-0.28 + k * 0.13, 1.7, 0.05 * (k % 2)), arriba[k], "")
+
+
+## Puerta de la calle, al lado de la vidriera. El vidrio lo dibuja bar_vivo.gd.
+func _puerta(vid: Node3D) -> void:
+	var verde := Geo.madera(Color(0.2, 0.27, 0.2), Color(0.09, 0.12, 0.09), 1, 0.5)
+	for x in [1.8, 2.8]:
+		Geo.caja(vid, Vector3(0.1, 2.3, 0.12), Vector3(x, 1.15, 0.07), verde)
+	Geo.caja(vid, Vector3(1.1, 0.1, 0.12), Vector3(2.3, 2.27, 0.07), verde)
+	Geo.caja(vid, Vector3(0.9, 2.2, 0.04), Vector3(2.3, 1.1, 0.075), verde)
+	for x in [1.96, 2.64]:
+		Geo.caja(vid, Vector3(0.05, 1.2, 0.05), Vector3(x, 1.5, 0.1), verde)
+	for y in [0.92, 2.08]:
+		Geo.caja(vid, Vector3(0.7, 0.05, 0.05), Vector3(2.3, y, 0.1), verde)
+	Geo.caja(vid, Vector3(0.72, 0.5, 0.02), Vector3(2.3, 0.5, 0.1), Geo.madera(Color(0.26, 0.33, 0.25), Color(0.13, 0.17, 0.12), 1, 0.5))
+	Geo.caja(vid, Vector3(0.8, 0.16, 0.012), Vector3(2.3, 0.1, 0.102), Geo.mat(Color(0.5, 0.38, 0.18), 0.4, 0.8))
+	Geo.cilindro(vid, 0.014, 0.014, 0.4, Vector3(1.99, 1.05, 0.17), Geo.mat(Color(0.6, 0.45, 0.2), 0.3, 0.9))
+	Geo.caja(vid, Vector3(0.3, 0.15, 0.01), Vector3(2.3, 1.75, 0.125), Geo.mat(Color(0.75, 0.7, 0.58), 0.8), Vector3(0, 0, 0.04))
+	Geo.texto(vid, "CERRADO", 40, Vector3(2.3, 1.75, 0.132), Color(0.5, 0.06, 0.05), Vector3(0, 0, 0.04), 0.0014)
+	Geo.cilindro(vid, 0.002, 0.002, 0.16, Vector3(2.3, 1.9, 0.125), m_metal)
+	# Felpudo y paragüero
+	Geo.caja(self, Vector3(0.55, 0.015, 0.85), Vector3(3.95, 0.01, 1.7), Geo.mat(Color(0.12, 0.09, 0.06), 1.0), Vector3(0, 0.07, 0))
+	Geo.cilindro(self, 0.11, 0.09, 0.45, Vector3(4.25, 0.225, 2.45), Geo.mat(Color(0.3, 0.22, 0.12), 0.4, 0.7))
+	for k in 2:
+		var par := Node3D.new()
+		par.position = Vector3(4.22 + k * 0.05, 0.1, 2.44 + k * 0.03)
+		par.rotation = Vector3(0.1 - k * 0.2, 0, 0.1)
+		add_child(par)
+		Geo.cilindro(par, 0.012, 0.045, 0.55, Vector3(0, 0.42, 0), Geo.mat([Color(0.05, 0.05, 0.07), Color(0.4, 0.07, 0.08)][k], 0.7))
+		Geo.toroide(par, 0.03, 0.045, Vector3(0.035, 0.76, 0), m_madera_osc, Vector3(PI / 2, 0, 0))
+
+
+func _abrigo(perchero: Node3D, pos: Vector3, giro: float, color: Color, largo: float) -> void:
+	var a := Node3D.new()
+	a.position = pos
+	a.rotation.y = giro
+	perchero.add_child(a)
+	var tela := Geo.mat(color, 0.95)
+	tela.cull_mode = BaseMaterial3D.CULL_DISABLED
+	Geo.malla(a, Geo.torneado(PackedVector2Array([Vector2(0, 0), Vector2(0.05, -0.01), Vector2(0.15, -0.09), Vector2(0.17, -0.2), Vector2(0.155, -0.45),
+		Vector2(0.19, -0.85 * largo), Vector2(0.17, -0.85 * largo)]), 20), tela, Vector3.ZERO, Vector3.ZERO, Vector3(1.15, 1, 0.45))
+	for lado in [-1, 1]:
+		var manga := CapsuleMesh.new()
+		manga.radius = 0.05
+		manga.height = 0.66
+		Geo.malla(a, manga, tela, Vector3(lado * 0.21, -0.4, 0.01), Vector3(0.05, 0, lado * 0.1))
+		Geo.caja(a, Vector3(0.05, 0.28, 0.01), Vector3(lado * 0.045, -0.17, -0.075), Geo.mat(color.darkened(0.35), 0.9), Vector3(0, 0, lado * 0.28))
 
 
 ## Silla de bodegón (madera torneada). La usa también cada personaje.
@@ -652,18 +761,19 @@ func _luces() -> void:
 	var luz := SpotLight3D.new()
 	luz.position = Vector3(0, 0.08, 0)
 	luz.rotation.x = -PI / 2
-	luz.light_color = Color(1.0, 0.76, 0.48)
-	luz.light_energy = 3.0
+	luz.name = "LuzMesa"
+	luz.light_color = Color(1.0, 0.8, 0.56)
+	luz.light_energy = 2.3
 	luz.spot_range = 5.0
-	luz.spot_angle = 62.0
+	luz.spot_angle = 58.0
 	luz.spot_attenuation = 0.9
 	luz.shadow_enabled = true
 	luz.light_volumetric_fog_energy = 1.5
 	lampara.add_child(luz)
 	var halo := OmniLight3D.new()
 	halo.position = Vector3(0, 0.15, 0)
-	halo.light_color = Color(1.0, 0.7, 0.45)
-	halo.light_energy = 0.75
+	halo.light_color = Color(1.0, 0.75, 0.5)
+	halo.light_energy = 0.62
 	halo.omni_range = 4.5
 	halo.light_volumetric_fog_energy = 0.2
 	lampara.add_child(halo)
@@ -679,8 +789,8 @@ func _luces() -> void:
 		Geo.malla(p, Geo.torneado(PackedVector2Array([Vector2(0.14, 0), Vector2(0.1, 0.1), Vector2(0.03, 0.15), Vector2(0, 0.15)]), 24), vid, Vector3.ZERO)
 		var l := OmniLight3D.new()
 		l.position = Vector3(0, -0.05, 0)
-		l.light_color = Color(1.0, 0.65, 0.35)
-		l.light_energy = 1.2
+		l.light_color = Color(1.0, 0.78, 0.55)
+		l.light_energy = 1.1
 		l.omni_range = 2.8
 		p.add_child(l)
 
@@ -719,7 +829,7 @@ func _detalles() -> void:
 		Geo.malla(ap, Geo.torneado(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.07, 0.02), Vector2(0.09, 0.1), Vector2(0.08, 0.12), Vector2(0, 0.12)]), 16), tulipa, Vector3(0, 0.03, 0.15))
 		var l := OmniLight3D.new()
 		l.position = Vector3(0, 0.1, 0.25)
-		l.light_color = Color(1.0, 0.68, 0.4)
+		l.light_color = Color(1.0, 0.7, 0.42)
 		l.light_energy = 0.55
 		l.omni_range = 3.2
 		l.omni_attenuation = 1.4
@@ -778,15 +888,11 @@ func _detalles() -> void:
 
 	# Pared de adelante: cartel fileteado y una camiseta enmarcada
 	var cartel := Node3D.new()
-	cartel.position = Vector3(-0.2, 1.75, LARGO / 2 - 0.04)
+	cartel.position = Vector3(-0.2, 1.82, LARGO / 2 - 0.04)
 	cartel.rotation.y = PI
 	add_child(cartel)
-	Geo.caja(cartel, Vector3(1.5, 0.55, 0.03), Vector3.ZERO, Geo.mat(Color(0.08, 0.06, 0.05), 0.6))
-	Geo.caja(cartel, Vector3(1.42, 0.47, 0.01), Vector3(0, 0, 0.012), Geo.mat(Color(0.7, 0.12, 0.1), 0.6))
-	for yy in [0.2, -0.2]:
-		Geo.caja(cartel, Vector3(1.36, 0.012, 0.005), Vector3(0, yy, 0.02), Geo.mat(Color(0.95, 0.75, 0.3), 0.4, 0.6))
-	Geo.texto(cartel, "Acá se come como en casa", 70, Vector3(0, 0.05, 0.022), Color(1.0, 0.85, 0.4))
-	Geo.texto(cartel, "y se pierde como en ningún lado", 44, Vector3(0, -0.1, 0.022), Color(0.95, 0.95, 0.9))
+	Geo.caja(cartel, Vector3(1.95, 0.76, 0.03), Vector3.ZERO, Geo.madera(Color(0.3, 0.18, 0.08), Color(0.15, 0.08, 0.03)))
+	_lamina(cartel, Vector2(1.88, 0.71), "filete", Vector3(0, 0, 0.018))
 	var camiseta := Node3D.new()
 	camiseta.position = Vector3(-2.6, 1.7, LARGO / 2 - 0.04)
 	camiseta.rotation.y = PI
@@ -822,7 +928,7 @@ func _detalles() -> void:
 ## Música (tango propio, generado por datos/audio/generar_audio.py: sin derechos de nadie) que sale
 ## de la radio, y el murmullo del bodegón de fondo. Cada uno con su volumen en Opciones.
 func _audio(radio: Node3D) -> void:
-	var tango: AudioStream = load("res://datos/audio/tango.ogg")
+	var tango: AudioStream = recurso("audio/tango.ogg")
 	if tango:
 		if "loop" in tango:
 			tango.loop = true
@@ -836,7 +942,7 @@ func _audio(radio: Node3D) -> void:
 		musica.position = Vector3(0, 0.12, 0)
 		radio.add_child(musica)
 		musica.play()
-	var murmullo: AudioStream = load("res://datos/audio/ambiente.ogg")
+	var murmullo: AudioStream = recurso("audio/ambiente.ogg")
 	if murmullo:
 		if "loop" in murmullo:
 			murmullo.loop = true

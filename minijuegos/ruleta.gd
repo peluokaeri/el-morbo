@@ -463,7 +463,6 @@ func _cargado(n: int, buenas: int, items_: Dictionary) -> void:
 
 
 ## Antes del gatillo baja la música, el ambiente y las luces; después vuelven.
-var _luces_tension: Array = []
 func _tension(activa: bool) -> void:
 	for bus in [Micro.BUS_MUSICA, Micro.BUS_AMBIENTE]:
 		var i := AudioServer.get_bus_index(bus)
@@ -478,18 +477,7 @@ func _tension(activa: bool) -> void:
 		tw.tween_method(func(v: float): AudioServer.set_bus_volume_db(i, v), desde, hasta, 0.5 if activa else 1.2)
 		if not activa:
 			tw.tween_callback(func(): AudioServer.remove_meta("tension_" + bus))
-	# Las luces bajan desde como estén (respeta el apagón del evento de luz)
-	if activa:
-		_luces_tension.clear()
-		for l in get_tree().current_scene.find_children("*", "Light3D", true, false):
-			l.set_meta("e_tension", l.light_energy)
-			_luces_tension.append(l)
-	var tl := create_tween().set_parallel(true)
-	for l in _luces_tension:
-		if is_instance_valid(l) and l.has_meta("e_tension"):
-			tl.tween_property(l, "light_energy", float(l.get_meta("e_tension")) * (0.55 if activa else 1.0), 0.5 if activa else 0.9)
-	if not activa:
-		tl.chain().tween_callback(func(): _luces_tension.clear())
+	get_tree().call_group("bodegon", "set_animo", "tension" if activa else "normal")
 
 
 ## Si el minijuego se cierra en pleno suspenso, la música y las luces vuelven ya.
@@ -500,11 +488,8 @@ func _deshacer_tension() -> void:
 			if i >= 0:
 				AudioServer.set_bus_volume_db(i, AudioServer.get_meta("tension_" + bus))
 			AudioServer.remove_meta("tension_" + bus)
-	for l in _luces_tension:
-		if is_instance_valid(l) and l.has_meta("e_tension"):
-			l.light_energy = float(l.get_meta("e_tension"))
-			l.remove_meta("e_tension")
-	_luces_tension.clear()
+	if is_inside_tree():
+		get_tree().call_group("bodegon", "set_animo", "normal")
 
 
 @rpc("authority", "call_local", "reliable")

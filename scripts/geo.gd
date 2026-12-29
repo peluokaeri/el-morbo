@@ -160,3 +160,98 @@ static func texto(padre: Node3D, txt: String, tam: int, pos: Vector3, color: Col
 	l.double_sided = false
 	padre.add_child(l)
 	return l
+
+
+## Junta las piezas quietas y opacas que cuelgan de "raiz" en pocas mallas (el color pasa a los vértices),
+## para que la placa haga muchos menos dibujos. La madera y lo que brilla se junta solo con lo de su mismo
+## material. "saltear" recibe un nodo y dice si no hay que tocarlo ni a él
+## ni a lo que tiene adentro. Con "celda" se agrupa por zonas, así lo que queda fuera de cámara no se dibuja.
+static func juntar(raiz: Node3D, saltear: Callable, celda: float = 4.5) -> int:
+	var grupos := {}
+	_buscar_quietas(raiz, raiz, Transform3D.IDENTITY, saltear, celda, grupos)
+	var cuantas := 0
+	for clave in grupos:
+		var piezas: Array = grupos[clave]
+		if piezas.size() < 2:
+			continue
+		var pos := PackedVector3Array()
+		var nor := PackedVector3Array()
+		var col := PackedColorArray()
+		var ind := PackedInt32Array()
+		var loc := PackedFloat32Array()
+		var orig: Material = (piezas[0][0] as MeshInstance3D).material_override
+		var es_madera := orig is ShaderMaterial
+		for par in piezas:
+			var mi: MeshInstance3D = par[0]
+			var t: Transform3D = par[1]
+			var bn := t.basis.inverse().transposed()
+			var color: Color = Color.WHITE if es_madera else mi.material_override.albedo_color
+			var a := mi.mesh.surface_get_arrays(0)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var base := pos.size()
+			for i in v.size():
+				pos.append(t * v[i])
+				nor.append((bn * n[i]).normalized())
+				col.append(color)
+				if es_madera:   # la veta sigue a cada pieza: el shader necesita la posición original
+					loc.append_array([v[i].x, v[i].y, v[i].z])
+			if a[Mesh.ARRAY_INDEX] == null:
+				for i in v.size():
+					ind.append(base + i)
+			else:
+				for i in a[Mesh.ARRAY_INDEX]:
+					ind.append(base + i)
+			mi.queue_free()
+			cuantas += 1
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pos
+		arr[Mesh.ARRAY_NORMAL] = nor
+		arr[Mesh.ARRAY_COLOR] = col
+		arr[Mesh.ARRAY_INDEX] = ind
+		var formato := 0
+		if es_madera:
+			arr[Mesh.ARRAY_CUSTOM0] = loc
+			formato = Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		var malla_nueva := ArrayMesh.new()
+		malla_nueva.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, formato)
+		var m := orig
+		if es_madera:
+			m = orig.duplicate()
+			m.set_shader_parameter("juntada", true)
+		elif not orig.emission_enabled:
+			m = mat(Color.WHITE, orig.roughness, orig.metallic)
+			m.cull_mode = orig.cull_mode
+			m.vertex_color_use_as_albedo = true
+			m.vertex_color_is_srgb = true
+		malla(raiz, malla_nueva, m, Vector3.ZERO).cast_shadow = (piezas[0][0] as MeshInstance3D).cast_shadow
+	return cuantas
+
+
+static func _buscar_quietas(raiz: Node3D, nodo: Node, t: Transform3D, saltear: Callable, celda: float, grupos: Dictionary) -> void:
+	for h in nodo.get_children():
+		if not (h is Node3D) or saltear.call(h):
+			continue
+		var th: Transform3D = t * (h as Node3D).transform
+		_buscar_quietas(raiz, h, th, saltear, celda, grupos)
+		if not (h is MeshInstance3D) or not h.visible or h.get_child_count() > 0:
+			continue
+		var m = h.material_override
+		if h.mesh == null or m == null or th.basis.determinant() < 0.0:
+			continue
+		var tipo := ""
+		if m is ShaderMaterial:
+			if m.shader != SH_MADERA:
+				continue
+			tipo = str(m.get_instance_id())
+		elif m.albedo_texture or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		elif m.emission_enabled:
+			tipo = str(m.get_instance_id())
+		else:
+			tipo = "%.1f|%.1f|%d" % [m.roughness, m.metallic, m.cull_mode]
+		var clave := "%s|%d|%d|%d" % [tipo, h.cast_shadow, floori(th.origin.x / celda), floori(th.origin.z / celda)]
+		if not grupos.has(clave):
+			grupos[clave] = []
+		grupos[clave].append([h, th])

@@ -77,6 +77,7 @@ func aplicar_calidad(escala_pantalla: float = -1.0) -> void:
 		RenderingServer.ENV_SSAO_QUALITY_LOW if calidad == 1 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50, 300)
 	for we in get_tree().root.find_children("*", "WorldEnvironment", true, false):
 		aplicar_entorno((we as WorldEnvironment).environment)
+	get_tree().call_group("bodegon", "aplicar_calidad", calidad)
 
 
 ## Lo que pesa de cada entorno: niebla volumétrica (solo alta), sombreado de rincones (SSAO) y brillo.
