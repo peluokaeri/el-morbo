@@ -140,6 +140,14 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Alfa 0.1.41
+
+- Jonathan Quilates y Beto rehechos desde cero, al nivel de Camila-chan (cara, boca, ropa, cadenas, manos). Mismos nombres de archivo: trapstar.glb y beto.glb.
+- El papel de la frente quedó apoyado en la cara nueva de los dos (antes flotaba adelante), y a Jonathan le asoma por arriba de los anteojos.
+- La silla de Beto va 10 cm más atrás (`silla_atras` en catalogo.gd): el respaldo atravesaba el moño y la pollera.
+- Caritas nuevas de los dos en la interfaz.
+- El aviso de "hay una versión nueva" manda al launcher (`morbo/descarga_url`).
+
 ## Alfa 0.1.40
 
 - Se sacó el evento del gol (y el cartel de pecho frío).

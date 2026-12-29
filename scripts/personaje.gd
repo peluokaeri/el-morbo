@@ -11,6 +11,7 @@ extends Node3D
 ## - El papelito con el número va pegado a la frente (hueso "head").
 ## - Boca (jaw_open) con la voz, parpadeo y caras. La voz sale de su cabeza.
 
+const SILLA_Z := 0.12           ## cuánto más atrás que el personaje está su silla
 const MESA_Y := 0.805          ## altura de las muñecas apoyadas en el mantel
 
 var peer_id := 0
@@ -1997,6 +1998,7 @@ func _cargar_modelo() -> void:
 		_silla.position = pos_silla
 		add_child(_silla)
 	_silla.position.y = float(d["alto"]) - 0.2
+	_silla.position.z = SILLA_Z + float(d.get("silla_atras", 0.0))
 	_ojos_local = to_local(posicion_ojos()) if is_inside_tree() else Vector3(0, 1.25, -0.05)
 	_anotador.position = Vector3(0.0, 0.779, _z_mano - 0.07)
 	_mano_r = _mano_mesa(1.0)
@@ -2027,7 +2029,7 @@ func _leer_pinza() -> Dictionary:
 
 func _armar_fijo() -> void:
 	_silla = Bodegon.silla(Geo.madera(Color(0.3, 0.15, 0.07), Color(0.13, 0.05, 0.02), 1, 0.4))
-	_silla.position = Vector3(0, 0, 0.12)
+	_silla.position = Vector3(0, 0, SILLA_Z)
 	add_child(_silla)
 
 	# Papelito (post-it) de la frente. Mira a +Z (la cara del modelo).
