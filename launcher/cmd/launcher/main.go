@@ -26,11 +26,8 @@ import (
 
 const (
 	nombre = "La cuenta, por favor"
-	titulo = nombre + " - Launcher" // distinto del título de la ventana del juego
-	// Copia del launcher que queda al lado del juego: a esa apunta el acceso directo, así la
-	// descarga original se puede borrar.
-	copia       = "Launcher.exe"
-	actualizado = "--actualizado"
+	titulo = nombre + " - Launcher"                              // distinto del título de la ventana del juego
+	pagina = "https://peluokaeri.github.io/la-cuenta-por-favor/" // de donde se baja este programa
 )
 
 // Los completa herramientas/compilar.sh
@@ -41,7 +38,6 @@ var (
 
 type config struct {
 	Carpeta string `json:"carpeta"`
-	Borrar  string `json:"borrar,omitempty"` // carpeta vieja que tenía este mismo launcher abierto
 }
 
 type app struct {
@@ -69,8 +65,8 @@ func main() {
 		log.SetOutput(f)
 	}
 	log.Println("launcher", version, os.Args)
-	recien := len(os.Args) > 1 && os.Args[1] == actualizado
-	if !unico(recien) {
+	// El launcher 1 se cambiaba solo por el nuevo y lo abría con este aviso: hay que esperar a que cierre
+	if !unico(len(os.Args) > 1 && os.Args[1] == "--actualizado") {
 		return
 	}
 	if d, err := os.ReadFile(a.archivoConf()); err == nil {
@@ -78,7 +74,7 @@ func main() {
 	}
 	a.in = &instalar.Instalador{Base: servidor + "download/"}
 	a.vista = ui.Vista{Titulo: "Un segundito", Texto: "Me fijo si hay una versión nueva.", Barra: true, Progreso: -1}
-	go a.arrancar(recien)
+	go a.arrancar()
 
 	ebiten.SetWindowTitle(titulo)
 	ebiten.SetWindowIcon([]image.Image{ui.Icono()})
@@ -126,13 +122,10 @@ func (a *app) tarea(f func()) func() {
 	}
 }
 
-func (a *app) arrancar(recien bool) {
-	a.limpiar()
+func (a *app) arrancar() {
 	a.consultar()
-	if a.ultima != nil && !recien && a.actualizarme() {
-		return
-	}
 	a.inicio()
+	os.Remove(yo() + ".viejo") // lo que dejaba el launcher 1 al cambiarse
 }
 
 func (a *app) consultar() {
@@ -162,14 +155,15 @@ func (a *app) inicio() {
 	}
 	v := instalar.Instalada(dir)
 	sana := v != nil && instalar.Completa(dir, v)
-	carpetas := []ui.Enlace{{Texto: "Cambiar de carpeta", Hacer: a.tarea(a.mudar)}, {Texto: "Abrir la carpeta", Hacer: func() { abrir(dir) }}}
+	carpetas := append(a.launcherNuevo(), ui.Enlace{Texto: "Cambiar de carpeta", Hacer: a.tarea(a.mudar)}, ui.Enlace{Texto: "Abrir la carpeta", Hacer: func() { abrir(dir) }})
 	switch {
 	case a.ultima == nil && !sana:
 		a.fallo(a.porque, a.tarea(a.reintentar))
 	case a.ultima == nil:
 		t := "No pude ver si hay una versión nueva porque no hay conexión. Podés jugar con la que tenés."
 		if errors.Is(a.porque, formato.ErrFormato) {
-			t = "Este launcher quedó viejo y no entiende las versiones nuevas. Pedile a pelu el link para bajarlo de nuevo."
+			t = "Este launcher quedó viejo y no entiende las versiones nuevas. Bajalo de nuevo de la página."
+			carpetas = append([]ui.Enlace{irALaPagina}, carpetas...)
 		} else if !errors.Is(a.porque, instalar.ErrRed) {
 			t = "El servidor no me supo decir si hay una versión nueva. Podés jugar con la que tenés."
 		}
@@ -199,19 +193,19 @@ func (a *app) listo(titulo, texto string) {
 	if v := instalar.Instalada(dir); v != nil {
 		n = "alfa " + v.Version
 	}
-	a.mostrar(ui.Vista{Titulo: titulo, Texto: texto, Boton: "Jugar", Accion: a.tarea(a.jugar), Numero: n, Enlaces: []ui.Enlace{
+	a.mostrar(ui.Vista{Titulo: titulo, Texto: texto, Boton: "Jugar", Accion: a.tarea(a.jugar), Numero: n, Enlaces: append(a.launcherNuevo(), []ui.Enlace{
 		{Texto: "Cambiar de carpeta", Hacer: a.tarea(a.mudar)},
 		{Texto: "Abrir la carpeta", Hacer: func() { abrir(dir) }},
 		{Texto: "Reparar", Hacer: a.tarea(func() { a.bajar(true) })},
 		{Texto: "Acceso directo en el escritorio", Hacer: a.tarea(func() {
-			if err := a.dejarCopia(true); err != nil {
+			if err := crearAtajo(yo()); err != nil {
 				log.Println("acceso directo:", err)
 				a.listo(titulo, "No pude crear el acceso directo.")
 				return
 			}
-			a.listo(titulo, "Listo, ya está en el escritorio.")
+			a.listo(titulo, "Listo, ya está en el escritorio. Abre este mismo programa, así que no lo borres.")
 		})},
-	}})
+	}...)})
 }
 
 func (a *app) reintentar() {
@@ -306,14 +300,8 @@ func (a *app) mudarA(v *formato.Manifiesto, vieja, nueva string) {
 		return
 	}
 	a.cfg.Carpeta = nueva
-	if err := a.dejarCopia(existeAtajo()); err != nil {
-		log.Println("copia:", err)
-	}
-	if err := instalar.Quitar(vieja, copia); err != nil {
+	if err := instalar.Quitar(vieja); err != nil {
 		log.Println("quitar:", err)
-	}
-	if _, err := os.Stat(vieja); err == nil {
-		a.cfg.Borrar = vieja // quedó este mismo programa abierto ahí: se saca la próxima vez
 	}
 	a.guardar()
 	a.inicio()
@@ -382,10 +370,13 @@ func (a *app) bajar(revisar bool) {
 		return
 	}
 	texto := "Ya tenés la última versión."
-	if err := a.dejarCopia(primera && a.atajo); err != nil {
-		log.Println("copia:", err)
-		if primera && a.atajo {
-			texto += " No pude crear el acceso directo: abrí siempre este mismo programa."
+	if primera {
+		texto += " Para jugar y actualizar se abre siempre este programa: no lo borres."
+		if a.atajo {
+			if err := crearAtajo(yo()); err != nil {
+				log.Println("acceso directo:", err)
+				texto += " No pude crear el acceso directo."
+			}
 		}
 	}
 	a.listo("La mesa está servida", texto)
@@ -406,7 +397,7 @@ func (a *app) jugar() {
 	c.Dir = dir
 	if err := c.Start(); err != nil {
 		log.Println("jugar:", err)
-		a.mostrar(ui.Vista{Titulo: "No pude abrir el juego", Alerta: true, Texto: "A veces es el antivirus, que lo frena o lo borra. Tocá Reparar, y si sigue igual agregá la carpeta del juego a las excepciones del antivirus.",
+		a.mostrar(ui.Vista{Titulo: "No pude abrir el juego", Alerta: true, Texto: "Tocá Reparar para revisar los archivos. Si el antivirus te mostró un aviso, no lo saltees: mandale a pelu una captura.",
 			Boton: "Reparar", Accion: a.tarea(func() { a.bajar(true) }), Detalle: err.Error()})
 		return
 	}
@@ -452,7 +443,8 @@ func (a *app) fallo(err error, otra func()) {
 		v.Titulo, v.Texto = "El servidor no tiene el juego", "Puede que se esté subiendo una versión justo ahora. Probá en unos minutos, y si sigue igual avisale a pelu."
 		v.Accion = a.tarea(a.reintentar)
 	case errors.Is(err, formato.ErrFormato):
-		v.Titulo, v.Texto = "Este launcher quedó viejo", "Pedile a pelu el link para bajarlo de nuevo."
+		v.Titulo, v.Texto = "Este launcher quedó viejo", "Bajalo de nuevo de la página."
+		v.Enlaces = []ui.Enlace{irALaPagina}
 	case errors.Is(err, formato.ErrDañado):
 		v.Titulo, v.Texto = "La descarga llegó mal", "Lo dañado se descartó. Probá de nuevo."
 	default:
@@ -471,77 +463,16 @@ func yo() string {
 	return p
 }
 
-// limpiar saca lo que dejó una actualización o una mudanza anterior.
-func (a *app) limpiar() {
-	os.Remove(yo() + ".nuevo")
-	go func() {
-		for range 60 { // el launcher anterior puede tardar en cerrarse
-			if err := os.Remove(yo() + ".viejo"); err == nil || errors.Is(err, os.ErrNotExist) {
-				return
-			}
-			time.Sleep(500 * time.Millisecond)
-		}
-	}()
-	if b := a.cfg.Borrar; b != "" && !misma(b, a.cfg.Carpeta) && !misma(filepath.Dir(yo()), b) {
-		instalar.Quitar(b)
-		if instalar.Instalada(b) == nil {
-			os.Remove(filepath.Join(b, copia))
-			os.Remove(b)
-			a.cfg.Borrar = ""
-			a.guardar()
-		}
-	}
-}
+var irALaPagina = ui.Enlace{Texto: "Ir a la página", Hacer: func() { abrir(pagina) }}
 
-// actualizarme reemplaza este programa por uno más nuevo y lo abre. Si algo falla, sigue con este.
-func (a *app) actualizarme() bool {
+// launcherNuevo ofrece ir a buscar un launcher más nuevo. Este programa no se cambia ni se copia a
+// sí mismo: eso lo hace el jugador, bajándolo de la página.
+func (a *app) launcherNuevo() []ui.Enlace {
 	mia, _ := strconv.Atoi(version)
-	l := a.ultima.Launcher
-	if l == nil || l.Version <= mia || yo() == "" {
-		return false
+	if a.ultima == nil || a.ultima.Launcher == nil || a.ultima.Launcher.Version <= mia {
+		return nil
 	}
-	a.mostrar(ui.Vista{Titulo: "Actualizando el launcher", Barra: true, Progreso: -1})
-	a.in.Avisar = nil
-	nuevo, viejo := yo()+".nuevo", yo()+".viejo"
-	err := a.in.Suelto(context.Background(), a.ultima, l.Archivo, nuevo)
-	if err == nil {
-		err = os.Rename(yo(), viejo)
-	}
-	if err != nil {
-		log.Println("actualizarme:", err)
-		os.Remove(nuevo)
-		return false
-	}
-	propio := yo()
-	if err = os.Rename(nuevo, propio); err == nil {
-		soltarUnico()
-		if err = exec.Command(propio, actualizado).Start(); err == nil {
-			a.salir.Store(true)
-			return true
-		}
-		os.Remove(propio)
-	}
-	log.Println("actualizarme:", err)
-	os.Rename(viejo, propio)
-	return false
-}
-
-// dejarCopia pone este launcher al lado del juego y, si se pidió, el acceso directo.
-func (a *app) dejarCopia(atajo bool) error {
-	p := filepath.Join(a.cfg.Carpeta, copia)
-	if !misma(p, yo()) {
-		d, err := os.ReadFile(yo())
-		if err != nil {
-			return err
-		}
-		if err := instalar.EscribirSeguro(p, d); err != nil {
-			return err
-		}
-	}
-	if atajo {
-		return crearAtajo(p)
-	}
-	return nil
+	return []ui.Enlace{{Texto: "Hay un launcher nuevo", Hacer: irALaPagina.Hacer}}
 }
 
 // --- Textos -----------------------------------------------------------------------------------

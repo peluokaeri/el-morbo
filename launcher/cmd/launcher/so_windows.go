@@ -1,20 +1,18 @@
 package main
 
 import (
+	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"time"
 	"unsafe"
 
 	"github.com/go-ole/go-ole"
-	"github.com/go-ole/go-ole/oleutil"
 	"github.com/ncruces/zenity"
 	"golang.org/x/sys/windows"
 )
-
-var mutex windows.Handle
 
 // unico deja abierto un solo launcher; si ya hay uno, lo trae al frente.
 func unico(esperar bool) bool {
@@ -22,8 +20,7 @@ func unico(esperar bool) bool {
 	for i := 0; ; i++ {
 		h, err := windows.CreateMutex(nil, false, n)
 		if err != windows.ERROR_ALREADY_EXISTS {
-			mutex = h
-			return true
+			return true // queda tomado hasta que se cierre el programa
 		}
 		windows.CloseHandle(h)
 		if !esperar || i > 50 {
@@ -41,16 +38,15 @@ func unico(esperar bool) bool {
 	return false
 }
 
-func soltarUnico() {
-	if mutex != 0 {
-		windows.CloseHandle(mutex)
-		mutex = 0
-	}
-}
-
 func avisar(s string) { zenity.Error(s, zenity.Title(nombre)) }
 
-func abrir(dir string) { exec.Command("explorer.exe", dir).Start() }
+// abrir muestra una carpeta o una página como si se le hiciera doble clic.
+func abrir(que string) {
+	p, _ := windows.UTF16PtrFromString(que)
+	if err := windows.ShellExecute(0, nil, p, nil, nil, windows.SW_SHOWNORMAL); err != nil {
+		log.Println("abrir:", err)
+	}
+}
 
 func pedirCarpeta(desde string) string {
 	for { // si no existe, el cuadro arranca en cualquier lado: se sube hasta una que exista
@@ -68,46 +64,47 @@ func pedirCarpeta(desde string) string {
 	return d
 }
 
-func rutaAtajo() string {
-	d, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(d, nombre+".lnk")
-}
-
-func existeAtajo() bool {
-	_, err := os.Stat(rutaAtajo())
-	return err == nil
-}
-
+// crearAtajo deja en el escritorio un acceso directo común de Windows (interfaz IShellLinkW).
 func crearAtajo(destino string) error {
+	escritorio, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
+	if err != nil {
+		return err
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err == nil {
 		defer ole.CoUninitialize()
 	}
-	o, err := oleutil.CreateObject("WScript.Shell")
+	l, err := ole.CreateInstance(ole.NewGUID("{00021401-0000-0000-C000-000000000046}"), ole.NewGUID("{000214F9-0000-0000-C000-000000000046}"))
 	if err != nil {
 		return err
 	}
-	defer o.Release()
-	sh, err := o.QueryInterface(ole.IID_IDispatch)
-	if err != nil {
-		return err
-	}
-	defer sh.Release()
-	v, err := oleutil.CallMethod(sh, "CreateShortcut", rutaAtajo())
-	if err != nil {
-		return err
-	}
-	l := v.ToIDispatch()
 	defer l.Release()
-	for _, p := range [][2]string{{"TargetPath", destino}, {"WorkingDirectory", filepath.Dir(destino)}, {"Description", nombre}} {
-		if _, err := oleutil.PutProperty(l, p[0], p[1]); err != nil {
+	for _, x := range []struct {
+		metodo int
+		texto  string
+	}{{20, destino}, {9, filepath.Dir(destino)}, {7, nombre}} { // SetPath, SetWorkingDirectory, SetDescription
+		if err := llamar(l, x.metodo, x.texto, 0); err != nil {
 			return err
 		}
 	}
-	_, err = oleutil.CallMethod(l, "Save")
-	return err
+	var f *ole.IUnknown
+	if err := l.PutQueryInterface(ole.NewGUID("{0000010B-0000-0000-C000-000000000046}"), &f); err != nil { // IPersistFile
+		return err
+	}
+	defer f.Release()
+	return llamar(f, 6, filepath.Join(escritorio, nombre+".lnk"), 1) // Save
+}
+
+// llamar usa el método número n de un objeto de Windows; el que no lleva segundo dato lo ignora.
+func llamar(o *ole.IUnknown, n int, texto string, dato uintptr) error {
+	t, err := windows.UTF16PtrFromString(texto)
+	if err != nil {
+		return err
+	}
+	tabla := (*[32]uintptr)(unsafe.Pointer(o.RawVTable))
+	if hr, _, _ := syscall.SyscallN(tabla[n], uintptr(unsafe.Pointer(o)), uintptr(unsafe.Pointer(t)), dato); int32(hr) < 0 {
+		return ole.NewError(hr)
+	}
+	return nil
 }

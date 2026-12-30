@@ -20,12 +20,13 @@ func main() {
 	flag.StringVar(&p.Juego, "juego", "", "carpeta con el juego exportado")
 	flag.StringVar(&p.Version, "version", "", "por ejemplo 0.1.41")
 	flag.StringVar(&p.Exe, "exe", "LaCuentaPorFavor.exe", "programa que abre el botón Jugar")
+	solo := flag.String("solo-launcher", "", "versión de GitHub donde subirlo: deja el juego publicado y cambia el launcher")
 	flag.StringVar(&p.Launcher, "launcher", "", "launcher compilado")
 	vl := flag.String("version-launcher", "", "número entero")
 	previo := flag.String("previo", "", "ultima.json de la versión publicada antes")
 	flag.StringVar(&p.Salida, "salida", "", "dónde armar todo")
 	flag.Parse()
-	if p.Juego == "" || p.Version == "" || p.Salida == "" {
+	if (*solo == "") != (p.Juego != "" && p.Version != "") || *solo != "" && (*previo == "" || p.Launcher == "") || p.Salida == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -47,6 +48,12 @@ func main() {
 		if l := p.Previo.Launcher; l != nil && p.Launcher != "" && l.Version > p.VLaunch {
 			log.Fatalf("ya hay publicado un launcher más nuevo (%d): subí launcher/VERSION", l.Version)
 		}
+	}
+	if *solo != "" {
+		if p.Previo.Launcher != nil && p.Previo.Launcher.Version == p.VLaunch {
+			log.Fatal("ese launcher ya está publicado: subí launcher/VERSION")
+		}
+		p.Version, p.Exe, p.Etiqueta = p.Previo.Version, p.Previo.Exe, *solo
 	}
 	r, err := empaquetar.Armar(p)
 	if err != nil {

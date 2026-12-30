@@ -14,8 +14,9 @@ import (
 )
 
 type Pedido struct {
-	Juego    string // carpeta con el juego exportado
+	Juego    string // carpeta con el juego exportado; vacía = el mismo juego de Previo, solo cambia el launcher
 	Version  string // "0.1.41"
+	Etiqueta string // versión de GitHub donde se sube, si no es "v" + Version
 	Exe      string
 	Launcher string // .exe del launcher, opcional
 	VLaunch  int
@@ -31,7 +32,10 @@ type Resultado struct {
 }
 
 func Armar(p Pedido) (*Resultado, error) {
-	etiqueta := "v" + p.Version
+	etiqueta := p.Etiqueta
+	if etiqueta == "" {
+		etiqueta = "v" + p.Version
+	}
 	dir := filepath.Join(p.Salida, etiqueta)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -53,7 +57,7 @@ func Armar(p Pedido) (*Resultado, error) {
 	}
 	for _, q := range m.Paquetes {
 		if q == propio {
-			return nil, fmt.Errorf("la versión %s ya está publicada: subí el número", p.Version)
+			return nil, fmt.Errorf("%s ya está publicada: subí el número", etiqueta)
 		}
 	}
 	m.Paquetes = append(m.Paquetes, propio)
@@ -92,14 +96,15 @@ func Armar(p Pedido) (*Resultado, error) {
 	}
 
 	var nombres []string
-	err = filepath.WalkDir(p.Juego, func(q string, d fs.DirEntry, err error) error {
+	if p.Juego == "" {
+		m.Archivos = p.Previo.Archivos
+	} else if err = filepath.WalkDir(p.Juego, func(q string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			n, _ := filepath.Rel(p.Juego, q)
 			nombres = append(nombres, filepath.ToSlash(n))
 		}
 		return err
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	sort.Strings(nombres)

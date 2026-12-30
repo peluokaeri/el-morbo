@@ -288,11 +288,6 @@ func (in *Instalador) Instalar(ctx context.Context, m *formato.Manifiesto, dir s
 	return in.Terminar(ctx, dir)
 }
 
-// Suelto arma un solo archivo (el launcher nuevo) en destino, bajando lo que falte.
-func (in *Instalador) Suelto(ctx context.Context, m *formato.Manifiesto, a formato.Archivo, destino string) error {
-	return Traducir(in.armar(ctx, m, []formato.Archivo{a}, func(formato.Archivo) string { return destino }, filepath.Dir(destino), nil))
-}
-
 func (in *Instalador) armar(ctx context.Context, m *formato.Manifiesto, as []formato.Archivo, donde func(formato.Archivo) string, disco string, fuentes []string) error {
 	// Lugar: los que quedaron a medias ya ocupan lo suyo
 	var falta int64
@@ -757,7 +752,7 @@ func (in *Instalador) Terminar(ctx context.Context, dir string) error {
 }
 
 // Quitar borra de dir solo lo que puso el launcher. Lo demás, y la carpeta si queda algo, se deja.
-func Quitar(dir string, extras ...string) error {
+func Quitar(dir string) error {
 	m := Instalada(dir)
 	if m == nil {
 		return nil
@@ -770,9 +765,6 @@ func Quitar(dir string, extras ...string) error {
 		if d := filepath.Dir(ruta(dir, a.Nombre)); d != filepath.Clean(dir) {
 			os.Remove(d)
 		}
-	}
-	for _, e := range extras {
-		os.Remove(filepath.Join(dir, e))
 	}
 	if primero != nil {
 		return Traducir(primero)
