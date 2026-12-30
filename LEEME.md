@@ -424,3 +424,10 @@ y agregarlo en `scripts/catalogo.gd`.
 - La cerveza y el maní quedan un poco más adentro de la mesa, y las banquetas de la barra se corrieron para dejarle paso.
 - Si la partida termina mientras está llevando un premio, el final se estira hasta que lo entrega (`ESPERA_PREMIO_SEG`, 10 s como mucho).
 - Lista de famosos nueva (`datos/famosos.txt`).
+
+## Alfa 0.1.44
+
+Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, micrófono y red simulados:
+- El micrófono se lee directo del driver (`AudioServer.get_input_frames`). `AudioStreamMicrophone` lee siempre 50 ms atrás, y si el micrófono va apenas más lento que los parlantes lo alcanza y mezcla audio viejo.
+- Un micrófono fuerte ya no satura: `Micro._comprimir` baja el volumen de a poco, y hay un limitador en las voces y otro en la salida general. Si ya viene roto de Windows, el lobby avisa "Entra muy fuerte: bajalo en Windows."
+- La voz que llega pasa por una cola con colchón (`scripts/voz_cola.gd`): arranca en 60 ms y crece hasta 240 ms si la conexión o la PC de ese jugador son lentas. Los paquetes van numerados, así se tapan los perdidos y se tiran los que llegan tarde.

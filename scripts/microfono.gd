@@ -7,11 +7,11 @@ extends Node
 ## Usá auriculares para que no se acople.
 
 const FRECUENCIA_VOZ := 16000
-const BUS := "Microfono"
 const BUS_VOCES := "Voces"
 const RUTA_CFG := "user://config.cfg"
 const UMBRAL_HABLA := 0.12      ## nivel (0..1) a partir del cual se considera que hablás
 const SOSTEN_HABLA := 0.35      ## segundos que sigue mandando después de que dejás de hablar
+const TECHO := 0.9              ## pico máximo de la voz que se manda
 const TAM_PAQUETE := 320        ## muestras por paquete (20 ms a 16 kHz)
 
 signal estado_cambio
@@ -34,18 +34,21 @@ var tecla_susurro: int = KEY_B
 var susurro_a := 0                 ## a quién le estás susurrando ahora (0 = a nadie)
 var susurrando: Dictionary = {}    ## todos: id que susurra -> id que escucha (para el cartelito)
 
-var _captura: AudioEffectCapture = null
-var _player: AudioStreamPlayer = null
-var _paso := 3.0            ## muestras de entrada por muestra de salida
-var _acum := 0.0
+var satura := 0.0           ## > 0: el micrófono entra tan fuerte que ya viene roto de Windows (aviso del lobby)
+
+var _grabando := false
+var _tam_entrada := 0       ## tamaño del búfer del micrófono (cambia si cambia el dispositivo)
+var _acum := 0.0            ## lo que ya se juntó de la próxima muestra de salida (en muestras de entrada)
 var _suma := 0.0
-var _cuenta := 0
+var _gan_lim := 1.0         ## limitador: cuánto está bajando la voz ahora
+var _sec := 0               ## número del próximo paquete (0 a 255)
+var _sec_de: Dictionary = {}       ## id -> [número del último paquete, segundo en que llegó]
 var _pendiente := PackedFloat32Array()
 var _sosten := 0.0
 var _ulaw_dec := PackedFloat32Array()
 var eco := false            ## prueba del lobby: te escuchás como te escuchan los demás
 var _eco_player: AudioStreamPlayer = null
-var _eco_pb: AudioStreamGeneratorPlayback = null
+var _eco_cola: VozCola = null
 
 
 func _ready() -> void:
@@ -83,6 +86,17 @@ func _crear_bus_voces() -> void:
 	rev.wet = 0.08
 	rev.dry = 1.0
 	AudioServer.add_bus_effect(idx, rev)
+	# Al lado tuyo una voz suena hasta 6 dB más fuerte: sin esto, el que habla fuerte rompe el parlante
+	_poner_limitador(idx, -1.5)
+	_poner_limitador(AudioServer.get_bus_index("Master"), -0.3)
+
+
+func _poner_limitador(bus: int, techo_db: float) -> void:
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = techo_db
+	lim.pre_gain_db = 0.0
+	lim.release = 0.12
+	AudioServer.add_bus_effect(bus, lim)
 
 
 const BUS_EFECTOS := "Efectos"
@@ -273,49 +287,57 @@ func _guardar() -> void:
 	cfg.save(RUTA_CFG)
 
 
+## Lee el micrófono directo del driver. (AudioStreamMicrophone lee siempre 50 ms atrás de lo que se
+## graba: si el micrófono va apenas más lento que los parlantes, lo alcanza, mezcla audio viejo
+## con nuevo y petardea.)
 func encender() -> void:
-	if _player != null:
+	if _grabando:
 		return
-	var idx := AudioServer.get_bus_index(BUS)
-	if idx < 0:
-		idx = AudioServer.bus_count
-		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, BUS)
-		_captura = AudioEffectCapture.new()
-		_captura.buffer_length = 0.5
-		AudioServer.add_bus_effect(idx, _captura)
-		AudioServer.set_bus_volume_db(idx, -80.0)  # no queremos escucharnos a nosotros mismos
-	else:
-		_captura = AudioServer.get_bus_effect(idx, 0) as AudioEffectCapture
-	_paso = AudioServer.get_mix_rate() / float(FRECUENCIA_VOZ)
-	_player = AudioStreamPlayer.new()
-	_player.stream = AudioStreamMicrophone.new()
-	_player.bus = BUS
-	add_child(_player)
-	_player.play()
+	_grabando = AudioServer.set_input_device_active(true) == OK
+	_tam_entrada = AudioServer.get_input_buffer_length_frames()
 
 
 func apagar() -> void:
-	if _player:
-		_player.stop()
-		_player.queue_free()
-		_player = null
-	if _captura:
-		_captura.clear_buffer()
+	if _grabando:
+		AudioServer.set_input_device_active(false)
+	_grabando = false
 	hablando = false
 
 
+## Lo que entró por el micrófono desde la última vez.
+func _leer_entrada() -> PackedVector2Array:
+	if AudioServer.get_input_buffer_length_frames() != _tam_entrada:   # cambió el dispositivo
+		AudioServer.set_input_device_active(false)
+		_grabando = false
+		encender()
+		return PackedVector2Array()
+	var n := AudioServer.get_input_frames_available()
+	if n <= 0:
+		return PackedVector2Array()
+	var buf := AudioServer.get_input_frames(n)
+	var tope := int(AudioServer.get_input_mix_rate() * 0.4)
+	return buf.slice(n - tope) if n > tope else buf   # tras un tirón, lo viejo no se manda
+
+
 func _process(delta: float) -> void:
-	if _player == null or _captura == null:
+	if _eco_cola:
+		_eco_cola.actualizar(delta)
+	satura = maxf(satura - delta, 0.0)
+	if not _grabando:
 		nivel = move_toward(nivel, 0.0, delta * 4.0)
 		return
-	var frames := _captura.get_frames_available()
+	var buf := _leer_entrada()
+	var frames := buf.size()
 	if frames <= 0:
 		return
-	var buf := _captura.get_buffer(frames)
 	var suma := 0.0
+	var topes := 0
 	for f in buf:
 		suma += f.x * f.x
+		if absf(f.x) > 0.985:
+			topes += 1
+	if topes > 8:
+		satura = 2.0
 	var rms := sqrt(suma / float(frames)) * ganancia
 	var obj := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -48.0, -18.0, 0.0, 1.0), 0.0, 1.0)
 	nivel = lerpf(nivel, obj, 0.6 if obj > nivel else 0.25)
@@ -333,21 +355,20 @@ func _process(delta: float) -> void:
 	if not mandar and not probar:
 		_pendiente.clear()
 		return
-	# Bajar a 16 kHz (promediando) y juntar en paquetes de 20 ms
+	# Bajar a 16 kHz (promedio exacto, también si la entrada no es múltiplo) y juntar paquetes de 20 ms
+	var paso := maxf(AudioServer.get_input_mix_rate() / float(FRECUENCIA_VOZ), 1.0)
 	for f in buf:
-		_suma += (f.x + f.y) * 0.5
-		_cuenta += 1
-		_acum += 1.0
-		if _acum >= _paso:
-			_acum -= _paso
-			_pendiente.append(_suma / float(_cuenta))
-			_suma = 0.0
-			_cuenta = 0
+		var x := (f.x + f.y) * 0.5
+		if _acum + 1.0 < paso:
+			_acum += 1.0
+			_suma += x
+		else:
+			var parte := paso - _acum
+			_pendiente.append((_suma + x * parte) / paso)
+			_acum = 1.0 - parte
+			_suma = x * _acum
 	while _pendiente.size() >= TAM_PAQUETE:
-		var bytes := PackedByteArray()
-		bytes.resize(TAM_PAQUETE)
-		for i in TAM_PAQUETE:
-			bytes[i] = _ulaw(_pendiente[i] * 1.4 * ganancia)
+		var bytes := _comprimir(_pendiente.slice(0, TAM_PAQUETE))
 		_pendiente = _pendiente.slice(TAM_PAQUETE)
 		if mandar:
 			if susurro_a != 0:
@@ -356,6 +377,36 @@ func _process(delta: float) -> void:
 				Red.enviar_voz(bytes)
 		if probar:
 			_eco_empujar(bytes)
+
+
+## Arma un paquete: número (para saber si se perdió alguno) + la voz comprimida.
+## Si va a pasarse del máximo baja el volumen de a poco en vez de cortar los picos (eso petardea).
+func _comprimir(voz: PackedFloat32Array) -> PackedByteArray:
+	var k := 1.4 * ganancia
+	var pico := 0.0
+	for x in voz:
+		pico = maxf(pico, absf(x) * k)
+	var meta := minf(TECHO / maxf(pico, 0.0001), 1.0)
+	if meta > _gan_lim:
+		meta = minf(meta, _gan_lim + 0.05)     # vuelve de a poco (unos 0,4 s)
+	var bytes := PackedByteArray()
+	bytes.resize(TAM_PAQUETE + 1)
+	bytes[0] = _sec
+	_sec = (_sec + 1) % 256
+	for i in TAM_PAQUETE:
+		var g := lerpf(_gan_lim, meta, minf(float(i) / 32.0, 1.0))
+		bytes[i + 1] = _ulaw(voz[i] * k * g)
+	_gan_lim = meta
+	return bytes
+
+
+func _descomprimir(bytes: PackedByteArray, k: float = 1.0) -> PackedVector2Array:
+	var frames := PackedVector2Array()
+	frames.resize(maxi(bytes.size() - 1, 0))
+	for i in frames.size():
+		var v := _ulaw_dec[bytes[i + 1]] * k
+		frames[i] = Vector2(v, v)
+	return frames
 
 
 ## Prueba de micrófono: te devuelve tu voz tal cual les llega a los demás
@@ -371,22 +422,16 @@ func set_eco(valor: bool) -> void:
 		_eco_player.bus = BUS_VOCES
 		add_child(_eco_player)
 		_eco_player.play()
-		_eco_pb = _eco_player.get_stream_playback() as AudioStreamGeneratorPlayback
+		_eco_cola = VozCola.new(_eco_player.get_stream_playback(), FRECUENCIA_VOZ)
 	elif not eco and _eco_player != null:
 		_eco_player.queue_free()
 		_eco_player = null
-		_eco_pb = null
+		_eco_cola = null
 
 
 func _eco_empujar(bytes: PackedByteArray) -> void:
-	if _eco_pb == null or _eco_pb.get_frames_available() < bytes.size():
-		return
-	var frames := PackedVector2Array()
-	frames.resize(bytes.size())
-	for i in bytes.size():
-		var v := _ulaw_dec[bytes[i]]
-		frames[i] = Vector2(v, v)
-	_eco_pb.push_buffer(frames)
+	if _eco_cola:
+		_eco_cola.empujar(_descomprimir(bytes))
 
 
 func _actualizar_susurro() -> void:
@@ -444,24 +489,31 @@ func esta_hablando(id: int) -> bool:
 ## Llega un paquete de voz de otro jugador.
 func recibir_voz(id: int, bytes: PackedByteArray, boca_k: float = 1.0) -> void:
 	var mesa = Juego.mesa
-	if mesa == null:
+	if mesa == null or bytes.size() < 2:
 		return
 	var p = mesa.personaje_de(redireccion.get(id, id))
 	if p == null:
 		return
-	var frames := PackedVector2Array()
-	frames.resize(bytes.size())
+	# Se numeran para saber si faltan: el que llega tarde (ya sonó el siguiente) se tira
+	var ahora := Time.get_ticks_msec() / 1000.0
+	var perdidos := 0
+	var antes: Array = _sec_de.get(id, [0, -10.0])
+	if ahora - float(antes[1]) < 0.3:
+		var salto := posmod(bytes[0] - int(antes[0]), 256)
+		if salto == 0 or salto > 200:
+			return
+		perdidos = salto - 1
+	_sec_de[id] = [bytes[0], ahora]
+	var frames := _descomprimir(bytes, float(atenuar.get(id, 1.0)))
 	var suma := 0.0
-	var k := float(atenuar.get(id, 1.0))
-	for i in bytes.size():
+	for i in range(1, bytes.size()):
 		var v := _ulaw_dec[bytes[i]]
-		frames[i] = Vector2(v, v) * k
 		suma += v * v
-	var rms := sqrt(suma / maxf(float(bytes.size()), 1.0))
+	var rms := sqrt(suma / float(bytes.size() - 1))
 	var boca := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -40.0, -12.0, 0.0, 1.0), 0.0, 1.0)
 	if boca_k >= 1.0 and boca > 0.08:   # voz de verdad (no el silencio del final de cada frase)
-		_ultima_voz[id] = Time.get_ticks_msec() / 1000.0
-	p.empujar_voz(frames, boca * boca_k)
+		_ultima_voz[id] = ahora
+	p.empujar_voz(frames, boca * boca_k, perdidos)
 
 
 func _ulaw(x: float) -> int:

@@ -12,7 +12,7 @@ var _malla: MeshInstance3D = null
 var _mod: MiradaModifier = null
 var _formas: Dictionary = {}
 var _voz: AudioStreamPlayer3D
-var _voz_playback: AudioStreamGeneratorPlayback = null
+var _voz_cola: VozCola = null
 var _boca_obj := 0.0
 var _boca_voz := 0.0
 var _boca := 0.0
@@ -122,17 +122,18 @@ func set_boca(apertura: float) -> void:
 	_boca_obj = clampf(apertura, 0.0, 1.0)
 
 
-func empujar_voz(frames: PackedVector2Array, nivel: float) -> void:
-	if _voz_playback == null:
+func empujar_voz(frames: PackedVector2Array, nivel: float, perdidos: int = 0) -> void:
+	if _voz_cola == null:
 		_voz.play()
-		_voz_playback = _voz.get_stream_playback()
-	if _voz_playback and _voz_playback.get_frames_available() >= frames.size():
-		_voz_playback.push_buffer(frames)
+		_voz_cola = VozCola.new(_voz.get_stream_playback(), Micro.FRECUENCIA_VOZ)
+	_voz_cola.empujar(frames, perdidos)
 	_boca_voz = maxf(_boca_voz, nivel)
 
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _voz_cola:
+		_voz_cola.actualizar(delta)
 	_boca_voz = move_toward(_boca_voz, 0.0, delta * 3.0)
 	_boca = lerpf(_boca, maxf(_boca_obj, _boca_voz), 1.0 - exp(-delta * 20.0))
 	_sonrisa = maxf(_sonrisa - delta * 0.5, 0.0)

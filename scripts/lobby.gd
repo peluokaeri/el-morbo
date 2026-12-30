@@ -111,6 +111,8 @@ func _process(_delta: float) -> void:
 			_lbl_mic.text = "Está apagado. Se prende en Opciones."
 		elif not Micro.abierto:
 			_lbl_mic.text = "Estás muteado (M). Igual podés probar."
+		elif Micro.satura > 0.0:
+			_lbl_mic.text = "Entra muy fuerte: bajalo en Windows."
 		else:
 			_lbl_mic.text = "Te escuchan bien." if supera else "Probá el micrófono"
 	for id in _carteles:
