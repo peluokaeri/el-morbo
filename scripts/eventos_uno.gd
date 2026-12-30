@@ -78,6 +78,7 @@ var _crema: UiCrema
 var _voz: VozRata
 var _rata_espera := 0.0             ## lo que le queda de saludo en la puerta
 var _rata_saludo := ""
+var _rata_contesta := 0.0           ## host: hasta cuándo está contestando el último "no"
 var _rata: Node3D
 var _rata_anim: AnimationPlayer
 var _rata_ruta: PackedVector3Array = PackedVector3Array()
@@ -718,14 +719,12 @@ func _humo_de(h: float) -> void:
 
 func _vendedor_host(gen: int, id: int) -> void:
 	_noes = 0
+	_rata_contesta = 0.0
 	var saludo := _voz.elegir("llega")
 	_vendedor_inicio.rpc(id, saludo)
 	_charla_rata(gen)
 	if Red.es_bot(id):
-		for i in VENDEDOR_NOES:
-			get_tree().create_timer(randf_range(14.0, 18.0) + i * randf_range(1.5, 3.5)).timeout.connect(func():
-				if gen == _gen and corriendo == "vendedor":
-					_srv_no(id))
+		_bot_dice_no(gen, id)
 	var hasta := _ahora() + VENDEDOR_SEG + VozRata.duracion(saludo)
 	while _ahora() < hasta and _noes < VENDEDOR_NOES:
 		await _esperar(0.25)
@@ -744,6 +743,13 @@ func _vendedor_host(gen: int, id: int) -> void:
 		_vendedor_fin.rpc()
 
 
+func _bot_dice_no(gen: int, id: int) -> void:
+	await _esperar(randf_range(14.0, 18.0))
+	while gen == _gen and corriendo == "vendedor":
+		_srv_no(id)
+		await _esperar(randf_range(1.5, 3.5))
+
+
 ## Host: qué dice la rata y cuándo. No se calla nunca: apenas termina una frase, arranca otra.
 func _charla_rata(gen: int) -> void:
 	if VozRata.frases().is_empty():
@@ -758,7 +764,7 @@ func _charla_rata(gen: int) -> void:
 			break
 	while sigue.call() and corriendo == "vendedor" and not _rata_llego:
 		await _esperar(0.1)
-	# En la mesa: ofrece dos veces y después apura. Con cada "no" deja menos silencio.
+	# En la mesa: el pregón, ofrece dos veces y después apura. Con cada "no" deja menos silencio.
 	var dichas := 0
 	while sigue.call() and corriendo == "vendedor":
 		if _noes < VENDEDOR_NOES and not _voz.hablando():
@@ -766,18 +772,19 @@ func _charla_rata(gen: int) -> void:
 			if not sigue.call() or corriendo != "vendedor":
 				break
 			if _noes < VENDEDOR_NOES and not _voz.hablando():   # en el medio le pudieron decir que no
-				var ofrece := dichas < 2 or randf() < 0.3
-				_rata_dice.rpc(_voz.elegir("ofrece" if ofrece else "tarda"))
+				var frase := _voz.elegir("mesa") if dichas == 0 else ""
+				if frase == "":
+					frase = _voz.elegir("ofrece" if dichas < 3 else "tarda")
+				_rata_dice.rpc(frase)
 				dichas += 1
 		await _esperar(0.1)
-	# Se va: la ofensa al darse vuelta (va en _vendedor_se_va) y después rezonga bajito hasta la puerta.
+	# Se va: la ofensa al darse vuelta (va en _vendedor_se_va) y otra distinta caminando a la puerta.
 	await _esperar(2.8)
-	while sigue.call() and corriendo == "vendedor_sale":
-		if not _voz.hablando():
-			var frase := _voz.elegir("yendo")
-			_rata_dice.rpc(frase if frase != "" else _voz.elegir("ofendida"))
-			await _esperar(VozRata.duracion(frase) + randf_range(0.8, 1.6))
+	while sigue.call() and _voz.hablando():
 		await _esperar(0.1)
+	await _esperar(0.8)
+	if sigue.call() and corriendo == "vendedor_sale":
+		_rata_dice.rpc(_voz.elegir("yendo"))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -796,8 +803,13 @@ func _decir_no() -> void:
 func _srv_no(de: int) -> void:
 	if corriendo != "vendedor" or de != _de or _noes >= VENDEDOR_NOES:
 		return
+	# Hasta que no termina de contestarte, el próximo "no" no cuenta: hay que bancársela.
+	if _ahora() < _rata_contesta:
+		return
 	_noes += 1
-	_vendedor_no.rpc(_noes, _voz.elegir("no%d" % _noes) if _noes < VENDEDOR_NOES else "")
+	var frase := _voz.elegir("no%d" % _noes) if _noes < VENDEDOR_NOES else ""
+	_rata_contesta = _ahora() + VozRata.duracion(frase)
+	_vendedor_no.rpc(_noes, frase)
 
 
 ## El camino: puerta, alrededor de la mesa por afuera, entre dos sillas, salto, y sobre la mesa.

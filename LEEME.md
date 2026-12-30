@@ -409,3 +409,10 @@ y agregarlo en `scripts/catalogo.gd`.
 
 - Escenario del bodegón modelado (hoy es con formas básicas).
 - Que los que entran tarde puedan mirar como espectadores.
+
+## Alfa 0.1.42
+
+- La rata vendedora habla, con las frases que grabó pelu y voz de ardilla (`scripts/voz_rata.gd`, audios en `datos/audio/rata/`).
+- Al llegar a la mesa pregona, después ofrece, contesta distinto a cada "no" y se va con una de las cinco ofensas. Todos escuchan la misma frase a la vez: al que le toca, en la oreja; al resto, más bajito. Mueve la boca con la voz.
+- Hasta que no termina de contestar un "no", el siguiente no cuenta.
+- Para cambiar o sumar frases: `datos/audio/rata/procesar.py` (saca silencios, limpia, afina y arma `frases.json`).

@@ -5,9 +5,12 @@ Necesita ffmpeg (con rubberband), numpy, scipy, soundfile y, para transcribir, s
 
   procesar.py cortar grabacion.m4a TRABAJO [--modelo CARPETA_WHISPER]
       Limpia el ruido, corta en cada silencio y deja TRABAJO/toma_NN.wav + tomas.txt (con lo que dice cada una).
-  procesar.py armar TRABAJO elegidas.json SALIDA --afinacion media
+  procesar.py sueltos archivos.json TRABAJO
+      Para audios ya separados, uno por frase: {"mesa_1": {"archivo": "x.wav", "texto": "..."}, ...}.
+      Saca el silencio de las puntas y limpia; deja TRABAJO/toma_NN.wav y TRABAJO/elegidas.json para "armar".
+  procesar.py armar TRABAJO elegidas.json SALIDA [--afinacion ardilla]
       elegidas.json: {"ofrece_1": {"toma": 3, "texto": "..."}, ...}. La parte antes del último _ es el momento
-      (llega, ofrece, no1, no2, tarda, ofendida, yendo). Escribe SALIDA/*.ogg y SALIDA/frases.json.
+      (ver scripts/voz_rata.gd). Escribe SALIDA/*.ogg y SALIDA/frases.json.
 """
 import argparse, glob, json, os, subprocess
 import numpy as np, soundfile as sf
@@ -15,7 +18,9 @@ from scipy.signal import butter, sosfilt, resample_poly
 
 SR = 44100
 # (semitonos que sube la voz, cuánto se achica la "garganta", velocidad)
-AFINACIONES = {"poca": (5.0, 1.15, 1.03), "media": (7.5, 1.26, 1.05), "mucha": (10.5, 1.40, 1.05)}
+# "ardilla" sube el tono lo mismo que el evento "Alvin y las ardillas" (x1,75), pero achica menos la
+# garganta: con las dos cosas al mismo nivel no se entendía lo que dice.
+AFINACIONES = {"ardilla": (9.7, 1.5, 1.0), "ardilla_mas": (12.0, 1.5, 1.0), "ardilla_menos": (7.0, 1.5, 1.05)}
 NIVEL_DB = -17.0   # volumen parejo (RMS de lo hablado)
 MAS_BAJO = {"yendo": -2.0}   # las que rezonga caminando a la puerta
 
@@ -63,6 +68,25 @@ def cortar(o):
             pico = np.abs(s).max()
             linea = f"{n:02d}  {a/100:7.2f}s  {(b-a)/100:5.2f}s  RMS {np.percentile(niveles(s, paso), 75):6.1f}  pico {pico:.2f}{' SATURA' if pico > 0.985 else ''}  {texto}"
             print(linea); f.write(linea + "\n")
+
+
+def sueltos(o):
+    os.makedirs(o.trabajo, exist_ok=True)
+    lista = {}
+    for n, (clave, d) in enumerate(json.load(open(o.lista)).items(), 1):
+        tmp = os.path.join(o.trabajo, "_limpio.wav")
+        ff("-i", d["archivo"], "-ac", 1, "-ar", SR, "-af", "highpass=f=80,afftdn=nr=10:nf=-50", "-c:a", "pcm_f32le", tmp)
+        x, _ = sf.read(tmp)
+        paso = SR // 100
+        db = niveles(x, paso)
+        voz = np.where(db > db.max() - 38)[0]
+        a, b = max(voz[0] - 4, 0) * paso, min((voz[-1] + 12) * paso, len(x))
+        # Si el archivo termina justo después de la última palabra, se le agrega aire para que no corte seco.
+        s = np.concatenate([x[a:b], np.zeros(int(0.08 * SR))])
+        sf.write(os.path.join(o.trabajo, f"toma_{n:02d}.wav"), s, SR)
+        lista[clave] = {"toma": n, "texto": d["texto"]}
+        print(f"{clave:12s} de {len(x)/SR:6.2f}s a {len(s)/SR:5.2f}s  (silencio al principio: {a/SR:.2f}s)")
+    json.dump(lista, open(os.path.join(o.trabajo, "elegidas.json"), "w"), ensure_ascii=False, indent=1)
 
 
 def transcribir(rec, s):
@@ -123,6 +147,8 @@ if __name__ == "__main__":
     q = p.add_subparsers(required=True)
     c = q.add_parser("cortar"); c.set_defaults(f=cortar)
     c.add_argument("grabacion"); c.add_argument("trabajo"); c.add_argument("--modelo"); c.add_argument("--silencio", type=float, default=0.7)
+    u = q.add_parser("sueltos"); u.set_defaults(f=sueltos)
+    u.add_argument("lista"); u.add_argument("trabajo")
     a = q.add_parser("armar"); a.set_defaults(f=armar)
-    a.add_argument("trabajo"); a.add_argument("elegidas"); a.add_argument("salida"); a.add_argument("--afinacion", choices=AFINACIONES, default="media")
+    a.add_argument("trabajo"); a.add_argument("elegidas"); a.add_argument("salida"); a.add_argument("--afinacion", choices=AFINACIONES, default="ardilla")
     o = p.parse_args(); o.f(o)

@@ -10,13 +10,18 @@ const CARPETA := "res://datos/audio/rata/"
 const LISTA := CARPETA + "frases.json"
 const BOCA_FPS := 30.0
 
-## Momentos: llega, ofrece, no1, no2, tarda, ofendida (al darse vuelta) y yendo (bajito, caminando a la
-## puerta). Cada uno puede tener todas las frases que se quiera.
+## Momentos con frases grabadas: mesa (lo primero que dice al llegar a la mesa), ofrece, no (cuando le
+## decís que no) y ofendida (cuando se va). Si algún día se graban, también entiende: llega (en la
+## puerta), no1 y no2 (para cada "no"), tarda (si no le contestás) y yendo (caminando a la puerta).
+## Mientras no estén, esos momentos usan las frases de acá:
+const EN_LUGAR_DE := {"no1": ["no"], "no2": ["no"], "tarda": ["mesa", "ofrece"], "yendo": ["ofendida"]}
+
 static var _frases: Dictionary = {}       ## clave -> {momento, dur, boca}
 static var _leido := false
 
 var _mazos: Dictionary = {}               ## host: momento -> frases que faltan salir
 var _ultima: Dictionary = {}              ## host: momento -> la última que salió
+var _dicha := ""                          ## host: la última que salió, de cualquier momento
 
 var _rata: Node3D
 var _mallas: Array = []                   ## [malla, índice de jaw_open]
@@ -44,20 +49,34 @@ static func duracion(clave: String) -> float:
 
 ## Host: una frase al azar del momento. Salen todas antes de repetir, y nunca la misma dos veces seguidas.
 func elegir(momento: String) -> String:
-	var mazo: Array = _mazos.get(momento, [])
+	var de: Array = [momento]
+	if EN_LUGAR_DE.has(momento) and _del_momento([momento]).is_empty():
+		de = EN_LUGAR_DE[momento]
+	var cual: String = "+".join(de)
+	var mazo: Array = _mazos.get(cual, [])
 	if mazo.is_empty():
-		for clave in frases():
-			if frases()[clave].get("momento", "") == momento:
-				mazo.append(clave)
+		mazo = _del_momento(de)
 		mazo.shuffle()
-		if mazo.size() > 1 and mazo.back() == _ultima.get(momento, ""):
-			mazo.push_front(mazo.pop_back())
 	if mazo.is_empty():
 		return ""
-	var elegida: String = mazo.pop_back()
-	_mazos[momento] = mazo
-	_ultima[momento] = elegida
+	# Sale la última del mazo; si es la que se acaba de escuchar, va otra antes.
+	var i := mazo.size() - 1
+	while i > 0 and (mazo[i] == _ultima.get(cual, "") or mazo[i] == _dicha):
+		i -= 1
+	var elegida: String = mazo[i]
+	mazo.remove_at(i)
+	_mazos[cual] = mazo
+	_ultima[cual] = elegida
+	_dicha = elegida
 	return elegida
+
+
+func _del_momento(momentos: Array) -> Array:
+	var r: Array = []
+	for clave in frases():
+		if momentos.has(frases()[clave].get("momento", "")):
+			r.append(clave)
+	return r
 
 
 ## Le cuelga la voz a la boca de una rata recién creada.
