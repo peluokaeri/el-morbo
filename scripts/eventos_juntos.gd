@@ -312,7 +312,7 @@ func _lugar_cuenta(id: int) -> Transform3D:
 func _cargar(ruta: String, escala: float) -> Node3D:
 	if not ResourceLoader.exists(ruta):
 		return null
-	var n: Node3D = (load(ruta) as PackedScene).instantiate()
+	var n: Node3D = Catalogo.modelo(ruta).instantiate()
 	n.scale = Vector3.ONE * escala
 	return n
 
@@ -480,7 +480,7 @@ func _armar_pila(id: int, cuantos: int) -> void:
 	_platos_3d.global_transform = _lugar_pila(id)
 	_platos_lista.clear()
 	for i in cuantos:
-		var escena := load("res://modelos/eventos/lavar_platos/plato_sucio_%d.glb" % (i % 4 + 1)) as PackedScene
+		var escena := Catalogo.modelo("res://modelos/eventos/lavar_platos/plato_sucio_%d.glb" % (i % 4 + 1))
 		var pl: Node3D
 		if i == cuantos - 1:
 			pl = PlatoLavableScript.crear(escena)   # solo el de arriba se puede lavar
@@ -491,11 +491,31 @@ func _armar_pila(id: int, cuantos: int) -> void:
 		pl.rotation.y = randf() * TAU
 		_platos_3d.add_child(pl)
 		_platos_lista.append(pl)
-	var esp := load("res://modelos/eventos/lavar_platos/esponja.glb") as PackedScene
+	var esp := Catalogo.modelo("res://modelos/eventos/lavar_platos/esponja.glb")
 	if esp:
 		_esponja = esp.instantiate()
 		_platos_3d.add_child(_esponja)
 		_mover_esponja(0.0)
+
+
+## Mientras está el cartel de reglas: arma un plato de cada uno, chiquito, delante de la cámara.
+## Así la mugre y su dibujo ya están listos y el evento no se tilda al empezar ni al cambiar de plato.
+func precalentar() -> void:
+	var cam: Camera3D = mesa.camara()
+	for i in range(1, 5):
+		var ruta := "res://modelos/eventos/lavar_platos/plato_sucio_%d.glb" % i
+		if not ResourceLoader.exists(ruta):
+			continue
+		while not Catalogo.cargado(ruta):
+			await get_tree().process_frame
+		var pl: Node3D = PlatoLavableScript.crear(Catalogo.modelo(ruta))
+		pl.scale = Vector3.ONE * 0.01
+		mesa.add_child(pl)
+		if cam:
+			pl.global_position = cam.global_position - cam.global_basis.z * 0.6
+		await _esperar(0.15)
+		if is_instance_valid(pl):
+			pl.queue_free()
 
 
 func _sacar_pila() -> void:

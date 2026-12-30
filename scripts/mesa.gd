@@ -1086,6 +1086,8 @@ func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float, a
 	if not _gore_listo:
 		_gore_listo = true
 		Gore.precalentar(self, _camara)
+		if eventos:
+			eventos.precalentar()
 	_intro_t = segundos
 	set_reloj_rol("Arranca en %d" % ceili(segundos))
 

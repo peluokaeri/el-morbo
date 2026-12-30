@@ -1,14 +1,20 @@
 extends Node
 ## Eventos random durante la partida, con jackpot en pantalla.
 ##
-## El host sortea cuándo y cuál (cada ENTRE_MIN..ENTRE_MAX segundos, sin límite por partida,
-## nunca durante una explosión ni una votación) y avisa a todos a la vez.
+## El host sortea cuándo y cuál (ENTRE_MIN..ENTRE_MAX segundos después de que termina el anterior, sin
+## límite por partida, nunca durante una explosión ni una votación) y avisa a todos a la vez.
 ## En cada PC: cae la palanca, giran los rodillos, salen tres iguales, cartel con el nombre
 ## y arranca el efecto por DURACION segundos.
 ## Para cambiar tiempos o duraciones: tocá las constantes de acá abajo.
 
-const ENTRE_MIN := 75.0             ## más seguido y sin tope por partida (pelu, 2026-12-28)
-const ENTRE_MAX := 150.0
+const ENTRE_MIN := 30.0             ## desde que termina uno hasta el próximo (pelu, 2026-12-30: más seguido)
+const ENTRE_MAX := 60.0
+const PRIMERO_MIN := 20.0           ## el primero de cada minijuego (antes, en uno corto no llegaba a salir ninguno)
+const PRIMERO_MAX := 40.0
+const SIN_REPETIR := 5              ## cuántos otros tienen que salir antes de que uno se repita
+## Los que se parecen: después de uno, es raro que salga otro del mismo grupo.
+const GRUPOS := {"ardillas": "voz", "atados": "voz", "modorra": "uno", "silla": "uno", "cumple": "uno", "tinto": "uno",
+	"vendedor": "uno", "platos": "uno", "cuenta": "mesa", "ultimo": "mesa", "parrilla": "mesa", "policia": "mesa", "temblor": "mesa"}
 const JACKPOT_SEG := 3.0            ## palanca + rodillos
 const CARTEL_SEG := 2.2             ## cartel con el nombre antes de que arranque
 
@@ -42,7 +48,9 @@ var mesa: Node3D
 # Host
 var _prox := -1.0
 var _cuantos := 0
-var _ultimo := ""
+var _primero := true                ## falta el primero de este minijuego
+var _salieron: Array = []           ## los que ya salieron en la noche, en orden (sigue de un minijuego al otro)
+var _tocados: Array = []            ## a quiénes les tocó, del más viejo al más nuevo
 
 # Todos
 var activo := ""                    ## evento que está corriendo ahora ("" = ninguno)
@@ -144,8 +152,10 @@ func _process(delta: float) -> void:
 		_medir_charla(delta)
 	if mesa == null or mesa.en_lobby() or mesa.minijuego == null:
 		return
+	if activo != "":
+		return   # se cuenta desde que termina
 	if _prox < 0.0:
-		_prox = randf_range(ENTRE_MIN, ENTRE_MAX)
+		_prox = randf_range(PRIMERO_MIN, PRIMERO_MAX) if _primero else randf_range(ENTRE_MIN, ENTRE_MAX)
 	_prox -= delta
 	if _prox > 0.0:
 		return
@@ -170,7 +180,6 @@ func _bloqueado() -> bool:
 func _lanzar(clave: String = "") -> void:
 	var claves := EVENTOS.keys()
 	if clave == "":
-		claves.erase(_ultimo)
 		if not mesa.minijuego.admite_policia():
 			claves.erase("policia")
 		if _temblo:
@@ -192,7 +201,10 @@ func _lanzar(clave: String = "") -> void:
 		return
 	if clave == "cuenta":
 		_cuenta_ya = true
-	_ultimo = clave
+	_primero = false
+	_salieron.append(clave)
+	if _salieron.size() > 40:
+		_salieron.pop_front()
 	_cuantos += 1
 	_prox = -1.0
 	var objetivo := 0
@@ -214,17 +226,32 @@ static func apagados() -> Array:
 	return cfg.get_value("partida", "eventos_apagados", [])
 
 
-## Al azar según el "peso" de cada uno (2 si no dice nada).
+## Al azar según el "peso" de cada uno (2 si no dice nada), pero variando: los últimos que salieron no
+## se repiten, los que hace mucho que no salen tienen más chances y rara vez van dos parecidos seguidos.
 func _sortear(claves: Array) -> String:
+	var descanso := mini(SIN_REPETIR, claves.size() / 2)
+	var pesos: Array = []
 	var total := 0.0
 	for c in claves:
-		total += float(EVENTOS[c].get("peso", 2.0))
+		var p := float(EVENTOS[c].get("peso", 2.0))
+		var i := _salieron.rfind(c)
+		var hace := _salieron.size() - i if i >= 0 else 99
+		if hace <= descanso:
+			p = 0.0
+		else:
+			p *= clampf(float(hace) / 8.0, 0.5, 2.0)
+		if not _salieron.is_empty() and GRUPOS.get(c, c) == GRUPOS.get(_salieron[-1], ""):
+			p *= 0.3
+		pesos.append(p)
+		total += p
+	if total <= 0.0:
+		return claves[randi() % claves.size()]
 	var r := randf() * total
-	for c in claves:
-		r -= float(EVENTOS[c].get("peso", 2.0))
-		if r <= 0.0:
-			return c
-	return claves[-1]
+	for k in claves.size():
+		r -= pesos[k]
+		if r <= 0.0 and pesos[k] > 0.0:
+			return claves[k]
+	return claves[pesos.find(pesos.max())]
 
 
 ## Para probar: el host puede forzar uno (F9, o el panel de desarrollo con F10, ver mesa).
@@ -242,8 +269,31 @@ func elegir(lista: Array) -> int:
 	var a := forzar_a
 	forzar_a = 0
 	if a != 0 and lista.has(a):
-		return a
-	return lista[randi() % lista.size()]
+		return _le_toca(a)
+	# Que no le toque siempre al mismo: los últimos a los que les tocó descansan.
+	var pueden: Array = lista.duplicate()
+	var descansan := (lista.size() - 1) / 2
+	for i in range(_tocados.size() - 1, -1, -1):
+		if descansan <= 0:
+			break
+		if pueden.has(_tocados[i]):
+			pueden.erase(_tocados[i])
+			descansan -= 1
+	return _le_toca(pueden[randi() % pueden.size()])
+
+
+func _le_toca(id: int) -> int:
+	_tocados.erase(id)
+	_tocados.append(id)
+	return id
+
+
+## Todos, mientras está el cartel de reglas: carga y dibuja una vez lo que aparece de golpe.
+func precalentar() -> void:
+	Catalogo.precargar_eventos()
+	_set_mesa_juntos()
+	uno.precalentar()
+	await juntos.precalentar()
 
 
 @rpc("authority", "call_local", "reliable")
@@ -365,6 +415,7 @@ func limpiar() -> void:
 	_gen += 1
 	activo = ""
 	_cuantos = 0
+	_primero = true
 	_prox = -1.0
 	_resta = 0.0
 	if _maquina:

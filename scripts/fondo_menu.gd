@@ -118,6 +118,7 @@ func _armar() -> void:
 	_listo = true
 	if carga and is_instance_valid(carga) and carga.has_method("terminar"):
 		carga.terminar()
+	Catalogo.precargar_eventos()
 
 
 func _esperar_modelo(ruta: String, carga: Node, p: float) -> void:

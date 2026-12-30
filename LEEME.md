@@ -140,6 +140,13 @@ Controles:
 - Revólver más grande (escala 1.9). Agarre según las fotos de pelu: tres dedos envuelven la culata, el pulgar arriba y el índice estirado al costado, que se dobla sobre el gatillo al disparar.
 - Vaso con los dedos un poco separados (foto de la lata). Señalar con el pulgar recogido abajo, y rock con el pulgar afuera (fotos de pelu).
 
+## Después de la 0.1.44 (eventos)
+
+- **Se quema la parrilla**: el humo ahora es de la escena, no un dibujo en la pantalla (`scripts/humo_mesa.gd`, `shaders/humo_mesa.gdshader`). Sale de la cocina, en 4 segundos tapa todo y cada uno despeja solo su zona soplando al micrófono (o sacudiendo el mouse, más lento). El humo de los demás vuelve: se termina cuando está limpio para todos, o a los 40 segundos.
+- **A lavar los platos** ya no traba el juego al empezar: los modelos de los eventos se cargan en segundo plano desde el menú (`Catalogo.precargar_eventos`) y se preparan durante el cartel de reglas (`Eventos.precalentar`).
+- **La rata vendedora** se escucha más fuerte y las voces bajan unos 6 dB mientras habla (canal "Rata" en `scripts/voz_rata.gd`).
+- **Eventos más seguidos**: el primero a los 20 a 40 segundos de cada minijuego y después entre 30 y 60 segundos desde que termina el anterior. No se repite uno hasta que salieron otros 5, rara vez van dos parecidos seguidos y no le toca siempre al mismo.
+
 ## Alfa 0.1.41
 
 - Jonathan Quilates y Beto rehechos desde cero, al nivel de Camila-chan (cara, boca, ropa, cadenas, manos). Mismos nombres de archivo: trapstar.glb y beto.glb.
