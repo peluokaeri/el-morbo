@@ -27,8 +27,11 @@ var casos = []struct {
 	{"1-instalar", ui.Vista{Titulo: "¿Dónde guardo el juego?", Texto: "Baja 331 MB y ocupa 420 MB en el disco.", Carpeta: `C:\Users\Santiago\Juegos\La cuenta, por favor`,
 		Casilla: &ui.Casilla{Texto: "Dejar un acceso directo en el escritorio", Marcada: true}, Boton: "Instalar", Accion: nada, Enlaces: e("Elegir otra carpeta"), Numero: "alfa 0.1.41"}},
 	{"2-bajando", ui.Vista{Titulo: "Bajando el juego", Barra: true, Progreso: 0.38, Izq: "126 de 331 MB", Der: "8,4 MB por segundo, falta medio minuto", Numero: "alfa 0.1.41", Enlaces: e("Pausar")}},
-	{"3-listo", ui.Vista{Titulo: "La mesa está servida", Texto: "Tenés la última versión.", Boton: "Jugar", Accion: nada, Numero: "alfa 0.1.41", Enlaces: e("Cambiar de carpeta", "Abrir la carpeta", "Reparar")}},
-	{"4-actualizar", ui.Vista{Titulo: "Salió una versión nueva", Texto: "Tenés la alfa 0.1.37 y ya está la 0.1.41. Son 45 MB. Para sentarse a la misma mesa, todos tienen que tener la misma.", Boton: "Actualizar", Accion: nada, Numero: "alfa 0.1.41", Enlaces: e("Jugar con la que tengo", "Cambiar de carpeta", "Abrir la carpeta")}},
+	{"3-listo", ui.Vista{Titulo: "La mesa está servida", Texto: "Tenés la última versión.", Boton: "Jugar", Accion: nada, Numero: "alfa 0.1.41", Enlaces: e("Hay un launcher nuevo", "Cambiar de carpeta", "Abrir la carpeta", "Reparar", "Acceso directo", "Desinstalar")}},
+	{"4-actualizar", ui.Vista{Titulo: "Salió una versión nueva", Texto: "Tenés la alfa 0.1.37 y ya está la 0.1.41. Son 45 MB. Para sentarse a la misma mesa, todos tienen que tener la misma.", Boton: "Actualizar", Accion: nada, Numero: "alfa 0.1.41", Enlaces: e("Jugar con la que tengo", "Hay un launcher nuevo", "Cambiar de carpeta", "Abrir la carpeta", "Desinstalar")}},
+	{"6-desinstalar", ui.Vista{Titulo: "¿Desinstalar el juego?", Alerta: true, Texto: "Borro el juego y el acceso directo del escritorio. Si en la carpeta hay otras cosas, no las toco.", Carpeta: `C:\Users\Santiago\Juegos\La cuenta, por favor`,
+		Boton: "Desinstalar", Accion: nada, Enlaces: e("Mejor no")}},
+	{"7-desinstalado", ui.Vista{Titulo: "Listo, desinstalado", Texto: "Ya no está el juego. Dejé la carpeta porque tiene otros archivos. Este programa también lo podés borrar.", Boton: "Cerrar", Accion: nada, Enlaces: e("Instalar de nuevo")}},
 	{"5-error", ui.Vista{Titulo: "No hay lugar en el disco", Texto: "Faltan 212 MB en C:. Liberá lugar o elegí una carpeta en otro disco. Lo que ya se bajó queda guardado.", Alerta: true, Boton: "Seguir", Accion: nada, Detalle: "faltan 222298112 bytes en el disco", Enlaces: e("Elegir otra carpeta")}},
 }
 

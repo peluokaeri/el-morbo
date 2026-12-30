@@ -38,6 +38,7 @@ var (
 
 type config struct {
 	Carpeta string `json:"carpeta"`
+	Atajo   string `json:"atajo,omitempty"` // adónde apunta y qué ícono lleva el acceso directo
 }
 
 type app struct {
@@ -74,12 +75,12 @@ func main() {
 	}
 	a.in = &instalar.Instalador{Base: servidor + "download/"}
 	a.vista = ui.Vista{Titulo: "Un segundito", Texto: "Me fijo si hay una versión nueva.", Barra: true, Progreso: -1}
-	go a.arrancar()
-
 	ebiten.SetWindowTitle(titulo)
 	ebiten.SetWindowIcon([]image.Image{ui.Icono()})
+	a.ponerIcono()
 	ebiten.SetWindowSize(ui.Ancho, ui.Alto)
 	ebiten.SetTPS(30)
+	go a.arrancar()
 	v := ui.Nueva(func() ui.Vista { a.mu.Lock(); defer a.mu.Unlock(); return a.vista }, a.salir.Load)
 	if err := ebiten.RunGame(v); err != nil {
 		log.Println("ventana:", err)
@@ -155,7 +156,7 @@ func (a *app) inicio() {
 	}
 	v := instalar.Instalada(dir)
 	sana := v != nil && instalar.Completa(dir, v)
-	carpetas := append(a.launcherNuevo(), ui.Enlace{Texto: "Cambiar de carpeta", Hacer: a.tarea(a.mudar)}, ui.Enlace{Texto: "Abrir la carpeta", Hacer: func() { abrir(dir) }})
+	carpetas := append(a.launcherNuevo(), ui.Enlace{Texto: "Cambiar de carpeta", Hacer: a.tarea(a.mudar)}, ui.Enlace{Texto: "Abrir la carpeta", Hacer: func() { abrir(dir) }}, ui.Enlace{Texto: "Desinstalar", Hacer: a.tarea(a.preguntarDesinstalar)})
 	switch {
 	case a.ultima == nil && !sana:
 		a.fallo(a.porque, a.tarea(a.reintentar))
@@ -174,7 +175,7 @@ func (a *app) inicio() {
 			Boton: "Instalar de nuevo", Accion: a.tarea(func() { a.elegir(a.carpetaInicial()) })})
 	case !sana:
 		a.mostrar(ui.Vista{Titulo: "Quedó a medio instalar", Texto: "Sigo desde donde había quedado, no hace falta bajar todo otra vez.", Boton: "Seguir", Numero: "alfa " + a.ultima.Version,
-			Accion: a.tarea(func() { a.bajar(v != nil) }), Enlaces: []ui.Enlace{{Texto: "Elegir otra carpeta", Hacer: a.tarea(a.otraCarpeta)}}})
+			Accion: a.tarea(func() { a.bajar(v != nil) }), Enlaces: []ui.Enlace{{Texto: "Elegir otra carpeta", Hacer: a.tarea(a.otraCarpeta)}, {Texto: "Desinstalar", Hacer: a.tarea(a.preguntarDesinstalar)}}})
 	case !v.Igual(a.ultima):
 		t := fmt.Sprintf("Tenés la alfa %s y ya está la %s. Son %s. Para sentarse a la misma mesa, todos tienen que tener la misma.", v.Version, a.ultima.Version, megas(instalar.Pesa(a.ultima, dir)))
 		if v.Version == a.ultima.Version {
@@ -197,14 +198,15 @@ func (a *app) listo(titulo, texto string) {
 		{Texto: "Cambiar de carpeta", Hacer: a.tarea(a.mudar)},
 		{Texto: "Abrir la carpeta", Hacer: func() { abrir(dir) }},
 		{Texto: "Reparar", Hacer: a.tarea(func() { a.bajar(true) })},
-		{Texto: "Acceso directo en el escritorio", Hacer: a.tarea(func() {
-			if err := crearAtajo(yo()); err != nil {
+		{Texto: "Acceso directo", Hacer: a.tarea(func() {
+			if err := a.atajar(); err != nil {
 				log.Println("acceso directo:", err)
 				a.listo(titulo, "No pude crear el acceso directo.")
 				return
 			}
 			a.listo(titulo, "Listo, ya está en el escritorio. Abre este mismo programa, así que no lo borres.")
 		})},
+		{Texto: "Desinstalar", Hacer: a.tarea(a.preguntarDesinstalar)},
 	}...)})
 }
 
@@ -304,7 +306,35 @@ func (a *app) mudarA(v *formato.Manifiesto, vieja, nueva string) {
 		log.Println("quitar:", err)
 	}
 	a.guardar()
+	a.ponerIcono()
 	a.inicio()
+}
+
+func (a *app) preguntarDesinstalar() {
+	a.mostrar(ui.Vista{Titulo: "¿Desinstalar el juego?", Alerta: true, Texto: "Borro el juego y el acceso directo del escritorio. Si en la carpeta hay otras cosas, no las toco.", Carpeta: a.cfg.Carpeta,
+		Boton: "Desinstalar", Accion: a.tarea(a.desinstalar), Enlaces: []ui.Enlace{{Texto: "Mejor no", Hacer: a.tarea(a.inicio)}}})
+}
+
+func (a *app) desinstalar() {
+	dir := a.cfg.Carpeta
+	a.mostrar(ui.Vista{Titulo: "Levantando la mesa", Barra: true, Progreso: -1})
+	quedo, err := instalar.Desinstalar(dir)
+	if err != nil {
+		a.fallo(err, a.tarea(a.desinstalar))
+		return
+	}
+	texto := "Ya no está el juego. "
+	if quedo {
+		texto = "Ya no está el juego. Dejé la carpeta porque tiene otros archivos. "
+	}
+	if err := borrarAtajo(); err != nil {
+		log.Println("acceso directo:", err)
+		texto += "No pude sacar el acceso directo del escritorio: borralo a mano. "
+	}
+	a.cfg = config{}
+	a.guardar()
+	a.mostrar(ui.Vista{Titulo: "Listo, desinstalado", Texto: texto + "Este programa también lo podés borrar.",
+		Boton: "Cerrar", Accion: func() { a.salir.Store(true) }, Enlaces: []ui.Enlace{{Texto: "Instalar de nuevo", Hacer: a.tarea(a.reintentar)}}})
 }
 
 func nombres(m *formato.Manifiesto) (l []string) {
@@ -369,11 +399,12 @@ func (a *app) bajar(revisar bool) {
 		a.fallo(err, a.tarea(func() { a.bajar(revisar) }))
 		return
 	}
+	a.ponerIcono()
 	texto := "Ya tenés la última versión."
 	if primera {
 		texto += " Para jugar y actualizar se abre siempre este programa: no lo borres."
 		if a.atajo {
-			if err := crearAtajo(yo()); err != nil {
+			if err := a.atajar(); err != nil {
 				log.Println("acceso directo:", err)
 				texto += " No pude crear el acceso directo."
 			}

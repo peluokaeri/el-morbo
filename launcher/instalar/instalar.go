@@ -778,6 +778,59 @@ func Quitar(dir string) error {
 	return nil
 }
 
+// deTodo junta lo que el launcher puso en dir, también si una actualización quedó por la mitad.
+func deTodo(dir string) (l []string) {
+	if m := Instalada(dir); m != nil {
+		for _, a := range m.Archivos {
+			l = append(l, a.Nombre)
+		}
+	}
+	var c cambio
+	d, err := os.ReadFile(trabajo(dir, "cambio.json"))
+	if err != nil || json.Unmarshal(d, &c) != nil || c.Nuevo == nil || c.Nuevo.Validar() != nil {
+		return l
+	}
+	nuestro := map[string]bool{}
+	for _, n := range l {
+		nuestro[strings.ToLower(n)] = true
+	}
+	for _, a := range c.Nuevo.Archivos { // solo si es el que se bajó: puede haber uno del jugador con ese nombre
+		if !nuestro[strings.ToLower(a.Nombre)] {
+			if h, err := hashArchivo(context.Background(), ruta(dir, a.Nombre)); err == nil && h == a.Hash {
+				l = append(l, a.Nombre)
+			}
+		}
+	}
+	return l
+}
+
+// Desinstalar borra de dir solo lo que puso el launcher, aunque la instalación haya quedado por la
+// mitad. Con el juego abierto no toca nada y devuelve ErrAbierto. Dice si la carpeta quedó con otras cosas.
+func Desinstalar(dir string) (quedo bool, err error) {
+	if !EsNuestra(dir) {
+		return false, nil
+	}
+	todo := deTodo(dir)
+	if JuegoAbierto(dir, todo) {
+		return true, ErrAbierto
+	}
+	for _, n := range todo {
+		if e := os.Remove(ruta(dir, n)); e != nil && !errors.Is(e, fs.ErrNotExist) && err == nil {
+			err = e
+		}
+		for d := filepath.Dir(ruta(dir, n)); len(d) > len(filepath.Clean(dir)); d = filepath.Dir(d) {
+			os.Remove(d) // solo sale si quedó vacía
+		}
+	}
+	if err != nil { // se deja anotado lo que había, para poder probar de nuevo
+		return true, Traducir(err)
+	}
+	if err := os.RemoveAll(trabajo(dir)); err != nil {
+		return true, Traducir(err)
+	}
+	return os.Remove(dir) != nil, nil
+}
+
 // Abandonar limpia una instalación que nunca llegó a completarse.
 func Abandonar(dir string) {
 	if Instalada(dir) != nil || !EsNuestra(dir) {

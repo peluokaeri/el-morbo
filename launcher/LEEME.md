@@ -20,6 +20,13 @@ Si cambia algo del launcher, subir el número de `VERSION`: el launcher 1 se cam
 del 2 en adelante aparece "Hay un launcher nuevo", que lleva a la página. No se copia ni se reemplaza
 a sí mismo a propósito: es lo que hacen muchos virus y Defender marcó al 1 (2026-12-30).
 
+El ícono: el archivo .exe lleva el suyo adentro y solo cambia bajándolo de nuevo. El del acceso directo
+y el de la ventana salen de `icono-<huella>.ico`, que `publicar.sh` hace con el `icon.ico` de esa versión del
+juego: para cambiarlos alcanza con publicar el juego (desde el launcher 4).
+
+Desinstalar borra solo los archivos que puso el launcher y el acceso directo. No se borra a sí mismo:
+le avisa al jugador que ya puede tirar el .exe.
+
 ## Probar
 
 `go test ./...`. En Windows (o con Wine) `GOOS=windows go test -c ./instalar` suma la prueba con el juego abierto.

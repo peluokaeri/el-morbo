@@ -75,6 +75,9 @@ rm -f "$tmp/juego/"*.console.exe
 for f in LaCuentaPorFavor.exe EOSSDK-Win64-Shipping.dll libeosg.windows.template_release.x86_64.dll; do [ -s "$tmp/juego/$f" ] || { tail -30 "$tmp/godot.log"; falla "no salió $f"; }; done
 [ -z "$(find "$tmp/juego" -name '*debug*')" ] || falla "salió una exportación de prueba"
 [ "$(stat -c %s "$tmp/juego/LaCuentaPorFavor.exe")" -gt 200000000 ] || falla "el .exe salió demasiado chico: falta el juego adentro"
+# El ícono del acceso directo y de la ventana del launcher viaja con el juego (ver cmd/launcher/icono.go)
+git -C "$repo" show "$commit:icon.ico" >"$tmp/icon.ico"
+cp "$tmp/icon.ico" "$tmp/juego/icono-$(sha256sum "$tmp/icon.ico" | cut -c1-8).ico"
 ls -l "$tmp/juego"
 fi
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -64,9 +65,34 @@ func pedirCarpeta(desde string) string {
 	return d
 }
 
-// crearAtajo deja en el escritorio un acceso directo común de Windows (interfaz IShellLinkW).
-func crearAtajo(destino string) error {
-	escritorio, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
+func rutaAtajo() (string, error) {
+	d, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0)
+	return filepath.Join(d, nombre+".lnk"), err
+}
+
+func existeAtajo() bool {
+	p, err := rutaAtajo()
+	if err == nil {
+		_, err = os.Stat(p)
+	}
+	return err == nil
+}
+
+func borrarAtajo() error {
+	p, err := rutaAtajo()
+	if err == nil {
+		err = os.Remove(p)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// crearAtajo deja en el escritorio un acceso directo común de Windows (interfaz IShellLinkW). Sin
+// ícono, Windows usa el del programa.
+func crearAtajo(destino, icono string) error {
+	donde, err := rutaAtajo()
 	if err != nil {
 		return err
 	}
@@ -83,7 +109,7 @@ func crearAtajo(destino string) error {
 	for _, x := range []struct {
 		metodo int
 		texto  string
-	}{{20, destino}, {9, filepath.Dir(destino)}, {7, nombre}} { // SetPath, SetWorkingDirectory, SetDescription
+	}{{20, destino}, {9, filepath.Dir(destino)}, {7, nombre}, {17, icono}} { // SetPath, SetWorkingDirectory, SetDescription, SetIconLocation
 		if err := llamar(l, x.metodo, x.texto, 0); err != nil {
 			return err
 		}
@@ -93,7 +119,7 @@ func crearAtajo(destino string) error {
 		return err
 	}
 	defer f.Release()
-	return llamar(f, 6, filepath.Join(escritorio, nombre+".lnk"), 1) // Save
+	return llamar(f, 6, donde, 1) // Save
 }
 
 // llamar usa el método número n de un objeto de Windows; el que no lleva segundo dato lo ignora.

@@ -409,3 +409,75 @@ func TestElegirCarpeta(t *testing.T) {
 		t.Fatal("no reconoció la suya")
 	}
 }
+
+// Desinstalar no puede llevarse nada del jugador, esté como esté la instalación.
+func TestDesinstalar(t *testing.T) {
+	m := nuevo(t)
+	mios := map[string][]byte{"tarea.docx": []byte("mía"), "sub/foto.jpg": []byte("foto"), "otra/cosa.exe": []byte("ajeno")}
+	soloMios := func(dir string) {
+		t.Helper()
+		var hay []string
+		filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				r, _ := filepath.Rel(dir, p)
+				hay = append(hay, filepath.ToSlash(r))
+				if x, _ := os.ReadFile(p); !bytes.Equal(x, mios[filepath.ToSlash(r)]) {
+					t.Error("sobra o cambió", r)
+				}
+			}
+			return nil
+		})
+		if len(hay) != len(mios) {
+			t.Fatal("quedó:", hay)
+		}
+	}
+	// Entera, con cosas ajenas
+	dir := filepath.Join(t.TempDir(), "j")
+	guardar(t, dir, mios)
+	m.instalar(m.v1, dir, false)
+	if quedo, err := instalar.Desinstalar(dir); err != nil || !quedo {
+		t.Fatal(quedo, err)
+	}
+	soloMios(dir)
+	// Repetir, o apuntar a una carpeta que nunca fue del juego, no hace nada
+	if _, err := instalar.Desinstalar(dir); err != nil {
+		t.Fatal(err)
+	}
+	soloMios(dir)
+	// Sin nada ajeno se va la carpeta
+	dir = filepath.Join(t.TempDir(), "j")
+	m.instalar(m.v1, dir, false)
+	if quedo, err := instalar.Desinstalar(dir); err != nil || quedo || existe(dir) {
+		t.Fatal(quedo, err)
+	}
+	// Cortada en medio de una actualización; el jugador puso un archivo con el nombre de uno que llegaba
+	for _, movido := range []bool{false, true} {
+		dir = filepath.Join(t.TempDir(), "j")
+		guardar(t, dir, mios)
+		m.instalar(m.v1, dir, false)
+		in := m.in()
+		in.Avisar = func(a instalar.Avance) {
+			if a.Fase == instalar.Reemplazando {
+				panic("apagón")
+			}
+		}
+		func() {
+			defer func() { recover() }()
+			in.Instalar(context.Background(), m.v2, dir, nil, false)
+		}()
+		if !existe(filepath.Join(dir, formato.Reservada, "cambio.json")) {
+			t.Fatal("no quedó por la mitad")
+		}
+		if movido {
+			os.Rename(filepath.Join(dir, formato.Reservada, "nuevo", "nueva.dll"), filepath.Join(dir, "nueva.dll"))
+		} else {
+			mios["nueva.dll"] = []byte("del jugador")
+			guardar(t, dir, mios)
+		}
+		if _, err := instalar.Desinstalar(dir); err != nil {
+			t.Fatal(err)
+		}
+		soloMios(dir)
+		delete(mios, "nueva.dll")
+	}
+}

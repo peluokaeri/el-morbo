@@ -2,6 +2,7 @@ package instalar_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,6 +34,10 @@ func TestJuegoAbierto(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(500 * time.Millisecond)
+	if _, err := instalar.Desinstalar(dir); !errors.Is(err, instalar.ErrAbierto) {
+		t.Fatal("desinstaló con el juego abierto:", err)
+	}
+	m.igual(dir, m.j1, r.Manifiesto)
 	espero := false
 	in := m.in()
 	in.Avisar = func(a instalar.Avance) {
