@@ -7,7 +7,7 @@ extends Minijuego
 ##   (mirarlo + E) o Enter.
 ## - O en vez de preguntar, adivinás: mirás tu anotador, E, escribís el número y Enter.
 ##   Adivinar usa tu turno. Tenés 2 intentos. Si le pegás, ganaste (seguís en la mesa,
-##   contestando). Si errás los dos, te explota la cabeza: pasás a espectador y no hablás más.
+##   contestando). Si errás los dos, te explota la cabeza: pasás a espectador y solo te escuchan los otros muertos.
 ## - Mano a mano: si quedan dos sin adivinar y uno le pega, el otro tiene 1 minuto seguido para
 ##   preguntar y jugarse con los intentos que le queden. Si no adivina, explota.
 ## - Si queda uno solo sin adivinar y todos los demás están muertos: última chance, un intento y 1 minuto.

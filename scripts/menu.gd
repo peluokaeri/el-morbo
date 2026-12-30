@@ -12,7 +12,7 @@ const MODOS := [
 • Turnos en sentido del reloj, de 1 minuto. En tu turno hacés UNA pregunta para acercarte ("¿es más de 50?", "¿es par?") y los demás contestan… o mienten. Para pasar el turno: mirás el botón rojo y apretás E (o Enter).
 • O en vez de preguntar, adivinás: mirás tu anotador sobre la mesa y apretás E. Tu personaje agarra la hoja y todos ven que te vas a jugar. Escribís el número y Enter. Con Esc la soltás sin gastar intento. Adivinar usa tu turno.
 • Tenés 2 intentos. Si le pegás, ganaste: seguís en la mesa mirando y hablando.
-• Si errás los dos, te explota la cabeza. Pasás a espectador (3 cámaras desde arriba) y los muertos no hablan: solo escuchan.
+• Si errás los dos, te explota la cabeza. Pasás a espectador (3 cámaras desde arriba) y seguís hablando, pero solo te escuchan los otros muertos.
 • Mano a mano: si quedan dos y uno adivina, el otro tiene 1 minuto para preguntar y jugarse (con los intentos que le queden). Si no adivina a tiempo, explota.
 • Si te quedás solo y los demás están todos muertos, nadie te puede ayudar: tenés una última chance, un solo intento.
 • La partida termina cuando ya nadie puede adivinar. El primero en adivinar suma más puntos.""",

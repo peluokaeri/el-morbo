@@ -108,7 +108,8 @@ func _process(_delta: float) -> void:
 	var pausa = get_parent().get("_pausa")
 	_todo.visible = not (pausa is Control and pausa.visible) and get_parent().get("_foto") != true
 	# En el lobby va más arriba (abajo están los nombres y la prueba de micrófono)
-	var y := -350.0 if Juego.en_lobby else -200.0
+	var lobby = get_parent().get("lobby")
+	var y: float = -lobby.alto_ocupado() if Juego.en_lobby and lobby else -200.0
 	_todo.offset_top = y
 	_todo.offset_bottom = y
 	if escribiendo or _lista.get_child_count() == 0:

@@ -28,6 +28,7 @@ var _conectando := false
 
 ## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
 var jugadores: Dictionary = {}
+var mirones: Dictionary = {}    ## id -> {nombre, personaje}: entraron con la partida empezada y miran de afuera.
 var _espera: Dictionary = {}    ## Solo host. id -> {nombre, personaje}: entraron con una ronda en curso.
 var _ausentes: Dictionary = {}  ## Solo host. nombre en minúscula -> {asiento, personaje, puntos}: se cayeron.
 var mi_nombre := ""
@@ -315,6 +316,18 @@ func _voz(bytes: PackedByteArray) -> void:
 	Micro.recibir_voz(multiplayer.get_remote_sender_id(), bytes)
 
 
+## Voz de los muertos y de los que miran de afuera: cada PC la hace sonar solo si el suyo también
+## está muerto o mirando (Micro.muerto). Los vivos la tiran: así nadie sopla desde el más allá.
+func enviar_voz_muertos(bytes: PackedByteArray) -> void:
+	if en_partida() and jugadores.size() + mirones.size() > 1:
+		_voz_muertos.rpc(bytes)
+
+
+@rpc("any_peer", "call_remote", "unreliable", 1)
+func _voz_muertos(bytes: PackedByteArray) -> void:
+	Micro.recibir_voz_muerto(multiplayer.get_remote_sender_id(), bytes)
+
+
 ## Susurro: la voz va a un solo jugador (el de al lado).
 func enviar_susurro(a: int, bytes: PackedByteArray) -> void:
 	if en_partida() and jugadores.has(a) and a != mi_id() and not es_bot(a):
@@ -572,6 +585,7 @@ func _fallar(motivo: String) -> void:
 
 
 func _on_peer_disconnected(id: int) -> void:
+	Micro.olvidar(id)
 	Micro.set_susurro(id, 0)
 	if Micro.susurro_a == id:
 		Micro.susurro_a = 0

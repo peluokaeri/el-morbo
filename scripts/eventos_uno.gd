@@ -117,7 +117,7 @@ func _ready() -> void:
 
 
 func _avisar_micro() -> void:
-	if multiplayer.has_multiplayer_peer() and is_inside_tree():
+	if is_inside_tree() and multiplayer.has_multiplayer_peer():
 		_srv_micro.rpc_id(1, Micro.activo and Micro.abierto)
 
 

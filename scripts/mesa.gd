@@ -1021,6 +1021,7 @@ func _armar_ui() -> void:
 	arriba.offset_left = -640
 	arriba.offset_right = -44
 	arriba.offset_top = 32
+	arriba.grow_horizontal = Control.GROW_DIRECTION_BEGIN   # un aviso largo no empuja el micrófono afuera
 	_ui.add_child(arriba)
 	_lbl_controles = Tema.suelto("", 26)
 	_lbl_controles.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1162,17 +1163,16 @@ func _actualizar_controles() -> void:
 			_lbl_camara.text = "Cámara %d: %s" % [_toma + 1, nombre]
 	var lineas: Array = []
 	if espectador:
-		lineas.append("Estás mirando de afuera: escuchás, pero no te escuchan")
+		lineas.append("Te escuchan solo los muertos")
 	if Red.soy_host() and minijuego == null and not Juego.en_lobby and not Juego.noche_activa and not _foto:
 		lineas.append("R para otra ronda")
-	var mudo := Micro.muerto or not Micro.activo or not Micro.abierto
-	if not Micro.muerto:
-		if not Micro.activo:
-			lineas.append("Micrófono apagado")
-		elif not Micro.abierto:
-			lineas.append("Estás muteado (M)")
-		elif Micro.push_to_talk and not Micro.hablando:
-			lineas.append("Mantené %s para hablar" % OS.get_keycode_string(Micro.tecla_ptt))
+	var mudo := not Micro.activo or not Micro.abierto
+	if not Micro.activo:
+		lineas.append("Micrófono apagado")
+	elif not Micro.abierto:
+		lineas.append("Estás muteado (M)")
+	elif Micro.push_to_talk and not Micro.hablando:
+		lineas.append("Mantené %s para hablar" % OS.get_keycode_string(Micro.tecla_ptt))
 	_ico_mic.texture = preload("res://datos/ui/mic_no.png") if mudo else preload("res://datos/ui/mic.png")
 	_ico_mic.modulate = Color(1, 0.55, 0.45) if mudo else (Color(0.7, 1.0, 0.6) if Micro.hablando else Color(1, 1, 1, 0.75))
 	var yo_id := Red.mi_id()
