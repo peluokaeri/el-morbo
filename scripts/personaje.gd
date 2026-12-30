@@ -1389,6 +1389,7 @@ const RECIBE_SEG := 1.75         ## la apoya y vuelve
 var _recibe := ""                ## "vaso" o "plato" mientras lo está agarrando
 var _recibe_t := 0.0
 var _recibe_desde := Vector3.ZERO   ## dónde se lo ofrecen (espacio del personaje)
+var _beber := Vector3.ZERO   ## corrimiento del vaso al tomar (picos largos)
 var _alcanza := 0.0              ## 0 a 1: cuánto se inclina para llegar a lo que está lejos sobre la mesa
 
 
@@ -1483,6 +1484,8 @@ func _tomar(delta: float) -> void:
 	var boca := _ojos_sin_camara() + Vector3(0.02, -0.15, -0.17)
 	if es_local:
 		boca += Vector3(0.02, -0.1, -0.12)   # en primera persona, un poco más abajo para que se vea el vaso
+	else:
+		boca += _beber
 	# 0-0.5 va al vaso · 0.5-1.0 lo sube · 1.0-1.7 toma · 1.7-2.2 lo baja · 2.2-2.6 suelta
 	var sube := clampf((t - 0.5) / 0.5, 0.0, 1.0) * clampf((2.2 - t) / 0.5, 0.0, 1.0)
 	sube = sube * sube * (3.0 - 2.0 * sube)
@@ -2324,6 +2327,7 @@ func _cargar_modelo() -> void:
 		_skeleton.add_child(_cabeza_att)
 		_papel.reparent(_cabeza_att, false)
 		_papel.position = d["papel"]
+		_beber = d.get("beber", Vector3.ZERO)
 		_papel.rotation = Vector3(float(d["papel_giro"]), 0.0, 0.05)
 		_voz.reparent(_cabeza_att, false)
 		_voz.position = Vector3(0, 0.05, 0.1)

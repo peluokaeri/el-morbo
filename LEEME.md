@@ -445,3 +445,9 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 - **La rata vendedora** se escucha más fuerte y las voces bajan unos 6 dB mientras habla (canal "Rata" en `scripts/voz_rata.gd`).
 - **La silla coja** es más difícil: ráfagas más fuertes y seguidas. Se ajusta con un solo número, `SILLA_DIFICULTAD` en `scripts/eventos_uno.gd`.
 - **Eventos más seguidos**: el primero a los 20 a 40 segundos de cada minijuego y después entre 30 y 60 segundos desde que termina el anterior. No se repite uno hasta que salieron otros 5, rara vez van dos parecidos seguidos y no le toca siempre al mismo.
+
+## Alfa 0.1.46
+
+- Tito, El Tano y Cacho Glamour rehechos: las expresiones mueven la cara entera y se sientan con las rodillas dobladas. Fotos de cara nuevas.
+- El papel de Tito va sobre la gorra (se le ven las cejas) y la silla del Tano está 6 cm más atrás (`silla_atras`).
+- Al tomar cerveza el vaso llega a la boca de cada uno: `beber` en `catalogo.gd` lo corre según el hocico. Antes quedaba a la altura del cuello, y al Tano y a Don Mario se les metía en el pecho.

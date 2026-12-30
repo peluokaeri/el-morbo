@@ -11,6 +11,7 @@ extends RefCounted
 ## (en metros del modelo, +Y arriba, +Z hacia la cara).
 ## silla: cuánto más alta (+) o más baja (-) es su silla, para emparejar la altura de los ojos.
 ## silla_atras: cuánto más atrás va su silla (ropa con volumen, para que no la atraviese el respaldo).
+## beber: cuánto se corre el vaso al tomar (picos y hocicos largos: si no, queda metido en el pecho).
 ## ojos: dónde están los ojos relativo al hueso "head" (si no es lo de siempre).
 
 const PERSONAJES := {
@@ -25,6 +26,8 @@ const PERSONAJES := {
 		"pecho_z": -0.27,
 		"papel": Vector3(0, 0.34, 0.17),
 		"papel_giro": -0.05,
+		"silla_atras": 0.06,   ## la espalda se comía el respaldo
+		"beber": Vector3(0, 0.06, -0.26),
 		"color": Color(0.15, 0.15, 0.18),
 	},
 	"don_mono": {
@@ -38,6 +41,7 @@ const PERSONAJES := {
 		"pecho_z": -0.28,
 		"papel": Vector3(0, 0.25, 0.24),
 		"papel_giro": -0.2,
+		"beber": Vector3(0, 0.06, -0.08),
 		"color": Color(0.9, 0.75, 0.3),
 	},
 	"beto": {
@@ -52,6 +56,7 @@ const PERSONAJES := {
 		"papel": Vector3(0, 0.24, 0.18),   ## pegado a la frente del modelo nuevo (2026-12-29)
 		"papel_giro": -0.45,
 		"silla_atras": 0.1,   ## la pollera y el moño quedaban atravesados por el respaldo
+		"beber": Vector3(0, 0.05, -0.03),
 		"color": Color(0.85, 0.78, 0.65),
 	},
 	"trapstar": {
@@ -65,6 +70,7 @@ const PERSONAJES := {
 		"pecho_z": -0.22,
 		"papel": Vector3(0, 0.28, 0.17),   ## apoyado en la frente, asomando por arriba de los anteojos (2026-12-29)
 		"papel_giro": -0.3,
+		"beber": Vector3(0, 0.07, -0.18),
 		"color": Color(0.92, 0.92, 0.9),
 	},
 	"cacapoop": {
@@ -76,8 +82,9 @@ const PERSONAJES := {
 		"alto": 0.12,
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
-		"papel": Vector3(0, 0.24, 0.22),
+		"papel": Vector3(0, 0.24, 0.195),
 		"papel_giro": -0.2,
+		"beber": Vector3(0, 0.06, -0.04),
 		"color": Color(0.95, 0.6, 0.7),
 	},
 	"drowned": {
@@ -103,6 +110,7 @@ const PERSONAJES := {
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.21, 0.17),
 		"papel_giro": -0.2,
+		"beber": Vector3(0, 0.1, -0.14),
 		"color": Color(0.45, 0.7, 0.35),
 		"silla": 0.15,
 	},
@@ -115,9 +123,10 @@ const PERSONAJES := {
 		"alto": 0.12,
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
-		"papel": Vector3(0, 0.33, 0.21),
+		"papel": Vector3(0, 0.355, 0.185),   ## apoyado en la gorra, para que se le vean las cejas (2026-12-30)
 		"papel_giro": -0.1,
 		"ojos": Vector3(0, 0.23, 0.1),
+		"beber": Vector3(0, 0.07, -0.1),
 		"color": Color(0.45, 0.27, 0.15),
 	},
 	"coneja": {
@@ -131,6 +140,7 @@ const PERSONAJES := {
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.25, 0.25),   ## más adelante: el flequillo tapaba el número
 		"papel_giro": -0.15,
+		"beber": Vector3(0, 0.08, -0.01),
 		"color": Color(0.93, 0.88, 0.82),
 		"silla": 0.08,   ## más chiquita: con esto tiene los ojos a la altura del resto
 	},
