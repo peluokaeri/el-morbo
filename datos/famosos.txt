@@ -24,7 +24,6 @@ Saramalacara | sara malacara
 Lucho SSJ | lucho
 Bhavi
 Homer el Mero Mero | homer, homer el mero
-Acru
 Nathy Peluso | nathy
 María Becerra | maria becerra
 Emilia | emilia mernes
@@ -38,9 +37,7 @@ Dibu Martínez | dibu, emiliano martinez
 Kun Agüero | kun, aguero
 Juan Román Riquelme | riquelme, roman
 Mirtha Legrand | mirtha, la chiqui
-Susana Giménez | susana, su
 Marcelo Tinelli | tinelli
-Moria Casán | moria
 Ricardo Fort | fort, el comandante
 Guillermo Francella | francella
 Ricardo Darín | darin
@@ -50,15 +47,8 @@ Fito Páez | fito
 Andrés Calamaro | calamaro
 Indio Solari | el indio, indio
 Wanda Nara | wanda
-Javier Milei | milei
-Cristina Kirchner | cristina, cfk
 Papa Francisco | el papa, francisco, bergoglio
-Santiago Maratea | maratea
-Alfa | alfa de gran hermano
-Furia | furia de gran hermano
 Yao Cabrera | yao
-Jorge Rial | rial
-Pity Álvarez | pity
 
 # --- Streamers argentinos
 Coscu | coscu army
@@ -89,3 +79,34 @@ Homero Simpson | homero, homer simpson
 Bob Esponja | bob esponja
 Shrek
 Goku
+Daddy Yankee | yankee
+Karol G | la bichota, bichota
+Rosalía | la rosalia
+Taylor Swift | taylor
+Eminem | slim shady
+Travis Scott | travis
+Freddie Mercury | freddie, freddy mercury, mercury
+Chayanne
+Neymar | neymar jr, ney
+Kylian Mbappé | mbappe, mbape
+Ronaldinho | dinho
+Mike Tyson | tyson
+Michael Jordan | jordan
+MrBeast | mister beast
+IShowSpeed | speed, show speed
+Ibai Llanos | ibai
+El Rubius | rubius
+Luisito Comunica | luisito
+Albert Einstein | einstein
+Leonardo da Vinci | da vinci, leonardo
+Papá Noel | santa claus, santa, san nicolas
+El Chavo del 8 | el chavo, chavo, chavo del 8, el chavo del ocho, chavo del ocho
+Super Mario | mario, mario bros, super mario bros
+Pikachu
+Sonic | sonic the hedgehog
+Batman | bruce wayne, bruno diaz
+El Hombre Araña | hombre araña, spiderman, spider man, peter parker
+Harry Potter | harry
+Darth Vader | vader, anakin
+Barbie
+Naruto | naruto uzumaki
