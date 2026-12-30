@@ -438,7 +438,7 @@ func _silla(delta: float) -> void:
 	if p == null:
 		return
 	if p.caido > 0.0 or _resultado == "cayó":
-		p.caido = move_toward(p.caido, 1.0, delta * 2.6)
+		p.caido = move_toward(p.caido, 1.0, delta * 1.7)   # acelera al caer (Personaje._suave_caida)
 		return
 	if _de == _yo():
 		# Ráfagas que te tiran para un lado; A y D te enderezan. Arranca suave (las primeras ráfagas

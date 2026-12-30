@@ -19,7 +19,9 @@ var es_local := false
 var ladeo := 0.0          ## evento "La silla coja": cuánto se inclina (radianes, + a su derecha)
 var caido := 0.0          ## 0 a 1: se cayó de la silla y mira desde el piso
 var caido_lado := 1.0     ## para qué lado se cae (+1 a su derecha, -1 a su izquierda)
-const CAIDA_ANGULO := 1.4 ## radianes: queda casi acostado en el piso
+var _t_piso := -1.0       ## segundos desde que tocó el piso (el rebote)
+var _cadera_piso := Vector3(0.24, 0.0, 0.3)   ## dónde le queda la cadera
+var _hacia_piso := Vector3.BACK   ## hacia dónde le queda la cabeza en el piso (elegido al caer)
 var sueno := 0.0          ## 0 a 1: "Modorra", cabeza que se va para abajo
 var clave := ""
 
@@ -377,7 +379,14 @@ func celebrar() -> void:
 		get_tree().call_group("bodegon", "set_animo", "gana", 5.0)
 
 
+## Los ojos sentado derecho, pase lo que pase con el cuerpo ahora.
+func ojos_sentado() -> Vector3:
+	return global_transform * _ojos_local
+
+
 func posicion_ojos() -> Vector3:
+	if caido > 0.0 and _mod and _mod.tirado > 0.0:
+		return global_transform * (_mod.cabeza_final * _ojos_hueso)   # en el piso: donde quedó la cabeza
 	if _skeleton:
 		var i := _skeleton.find_bone("head")
 		if i >= 0:
@@ -616,6 +625,8 @@ func _reventar() -> void:
 	# se esconden sus materiales (los que terminan en "__cabeza").
 	_mod.sin_cabeza = not _munon_modelo
 	_mod.escala_cabeza = Vector3.ONE
+	_mod.cachete = 0.0
+	_ojos_golpe = _ojos_cuerpo()
 	if _munon_modelo:
 		_tapar_cabeza(true)
 	_papel.visible = false
@@ -747,6 +758,7 @@ func _process(delta: float) -> void:
 		_herida(delta)
 		# Silla coja: las manos y los codos se van con el cuerpo (si no, los brazos se estiran hasta
 		# la mesa mientras el cuerpo se ladea o está en el piso).
+		_en_el_piso(delta)
 		var dv := Transform3D()
 		if (ladeo != 0.0 or caido > 0.0) and _modelo and not explotado:
 			var quieto := Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * _escala_base), Vector3(0, _y_base, 0))
@@ -883,7 +895,7 @@ func _aplicar_gesto(delta: float) -> void:
 	# Mientras hacés un gesto, el cuerpo propio se desvanece solo muy cerca de la cámara: así se ven
 	# enteras las manos y los guantes (en algunos personajes son del mismo material que la ropa)
 	if es_local and not _mats_1p.is_empty():
-		var corte := 0.12 if _gesto != "" else DIST_CORTE_1P
+		var corte := 0.12 if _gesto != "" else (0.22 if caido > 0.3 else DIST_CORTE_1P)
 		if not is_equal_approx(corte, _corte_1p):
 			_corte_1p = corte
 			for mt in _mats_1p:
@@ -1507,9 +1519,6 @@ func _borracho(delta: float) -> void:
 		_mod.pitch -= sueno * 0.75
 		if _modelo:
 			_modelo.transform = _pose_modelo(w)
-			# Desde el piso, tu propio cuerpo quedaba pegado a la cámara (moño, manos) y se veía deforme.
-			if es_local:
-				_modelo.visible = caido < 0.3
 	_aplicar_pedo_visual(w)
 
 
@@ -1604,11 +1613,16 @@ func _rebotar(delta: float) -> void:
 # --- Ruleta rusa ---------------------------------------------------------------------
 
 ## El tiro le pega y le quedan vidas: cabeza para atrás, cae sobre la mesa ~3 s, se cura y se
-## levanta de golpe, mareado.
-func recibir_tiro() -> void:
+## levanta de golpe, mareado. dir: hacia dónde iba la bala (la cabeza cae para ese lado).
+func recibir_tiro(dir: Vector3 = Vector3.ZERO) -> void:
 	if explotado:
 		return
 	_herido_t = 0.0
+	_golpe_lado = _lado_del_golpe(dir)
+	_preparar_contorno()
+	if _mod:
+		_mod.cachete = _golpe_lado
+		_ojos_golpe = _ojos_cuerpo()
 	_expresion = "eyes_wide"
 	_expresion_t = 0.4
 
@@ -1640,6 +1654,7 @@ func _herida(delta: float) -> void:
 	else:
 		_herido_t = -1.0
 		_mod.desplome = 0.0
+		_mod.cachete = 0.0
 		emborrachar(3.5)                          # queda mareado
 		return
 	_mod.desplome = d
@@ -1649,16 +1664,238 @@ func _herida(delta: float) -> void:
 		_mano_l = _mano_l.lerp(Vector3(-0.26, MESA_Y, _z_mano - 0.14), k)
 
 
-## Dónde está el modelo: sentado derecho, ladeado (silla coja, + = a su derecha) o caído al piso
-## para el lado de caido_lado y un poco para atrás (lejos de la mesa y del de al lado).
-## Antes el modelo se iba para un lado y la cámara para el otro (partida de 2026-12-29).
+## Dónde está el modelo: sentado derecho, ladeado (silla coja, + = a su derecha) o en el piso, boca
+## arriba y medio de costado, con la cabeza para el lado de caido_lado y para atrás (lejos de la mesa
+## y del de al lado). La pose floja y el apoyo en el piso los hace MiradaModifier._aflojar.
 func _pose_modelo(pedo: float = 0.0) -> Transform3D:
-	var base := Basis(Vector3.UP, PI).scaled(Vector3.ONE * _escala_base)
+	var base := Basis(Vector3.UP, PI)
 	var lado := Basis(Vector3.FORWARD, ladeo * (1.0 - caido) + pedo * 0.06 * sin(_t * 0.9))
-	var hacia := (Vector3.RIGHT * caido_lado * 0.8 + Vector3.BACK * 0.6).normalized()
-	var caida := Basis(Vector3.UP.cross(hacia).normalized(), CAIDA_ANGULO * caido)
-	var origen := Vector3(0, _y_base * (1.0 - caido), 0) + hacia * 0.15 * caido
-	return Transform3D(caida * lado * base, origen)
+	var sentado := lado * base
+	var origen := Vector3(0, _y_base, 0)
+	if caido > 0.0:
+		var e := _suave_caida()
+		# Acostado: +Y del modelo (la cabeza) hacia _hacia_piso, el frente para arriba y algo hacia la mesa
+		var al_costado := Vector3.UP.cross(_hacia_piso) * caido_lado
+		var frente := (Vector3.UP * cos(PISO_ROLIDO) + al_costado * sin(PISO_ROLIDO)).normalized()
+		var acostado := Basis(_hacia_piso.cross(frente), _hacia_piso, frente)
+		sentado = Basis(Quaternion(sentado).slerp(Quaternion(acostado), e))
+		# La cadera hace una curva: primero se va para el costado y después baja
+		var final := _cadera_piso
+		origen = Vector3(final.x * sin(e * PI / 2.0), lerpf(_y_base, 0.0, e), final.z * sin(e * PI / 2.0))
+	return Transform3D(sentado.scaled_local(Vector3.ONE * _escala_base), origen)
+
+
+const PISO_ROLIDO := 0.4      ## radianes: cuánto queda girado hacia la mesa (0 = bien boca arriba)
+const PISO_LARGO := 1.75      ## lo que ocupa acostado, desde la cadera hasta las orejas
+
+
+## La caída acelera, como cualquier cosa que se cae.
+func _suave_caida() -> float:
+	var c := clampf(caido, 0.0, 1.0)
+	return c * c
+
+
+const PISO_ANGULOS := [0.64, 0.8, 0.95, 1.1, 1.25, 1.4, 1.5, 0.45, 0.25, 0.05]
+const BARRA_Z := -2.08        ## más allá están las banquetas y la barra
+const METEGOL := Vector2(-3.05, 2.35)   ## BarVivo._rincon
+const METEGOL_RADIO := 1.2    ## con las varillas y el ancho de un cuerpo
+
+
+## Para dónde cae: atrás y al costado. Si ahí están la barra, el metegol o una pared, prueba otro ángulo.
+func _elegir_piso() -> void:
+	for cadera in [Vector2(0.24, 0.3), Vector2(0.4, 0.12)]:   # la segunda, más pegado a la mesa
+		_cadera_piso = Vector3(cadera.x * caido_lado, 0, cadera.y)
+		for ang in PISO_ANGULOS:
+			_hacia_piso = Vector3(sin(ang) * caido_lado, 0, cos(ang))
+			if _piso_libre(_hacia_piso):
+				return
+	_hacia_piso = Vector3(sin(1.45) * caido_lado, 0, cos(1.45))
+
+
+func _piso_libre(hacia: Vector3) -> bool:
+	for k in [0.6, 0.8, 1.0]:
+		var q: Vector3 = global_transform * (_cadera_piso + hacia * PISO_LARGO * k)
+		if absf(q.x) > Bodegon.ANCHO / 2.0 - 0.4 or absf(q.z) > Bodegon.LARGO / 2.0 - 0.4:
+			return false
+		if q.x < 1.5 and q.z < BARRA_Z:
+			return false
+		if Vector2(q.x, q.z).distance_to(METEGOL) < METEGOL_RADIO:
+			return false
+	return true
+
+
+## Mientras está en el piso: la silla volcada, el golpe y qué manos están sueltas.
+func _en_el_piso(delta: float) -> void:
+	if caido <= 0.0:
+		if _mod.tirado > 0.0:
+			_mod.tirado = 0.0
+			_mod.sacude = 0.0
+			_t_piso = -1.0
+			_volcar_silla(0.0)
+		return
+	if _mod.tirado <= 0.0:
+		_elegir_piso()
+		_preparar_contorno()
+		terminar_gesto()
+	var e := _suave_caida()
+	if caido >= 1.0:
+		if _t_piso < 0.0:
+			_t_piso = 0.0
+		_t_piso += delta
+	_mod.tirado = maxf(smoothstep(0.15, 1.0, e), 0.002)
+	_mod.tirado_lado = caido_lado
+	_mod.sacude = sin(clampf(_t_piso / 0.32, 0.0, 1.0) * PI) if _t_piso >= 0.0 else 0.0
+	# Tirado mira apenas para los costados: la cabeza está apoyada en el piso
+	_mod.yaw *= lerpf(1.0, 0.45, e)
+	_mod.pitch *= lerpf(1.0, 0.25, e)
+	var ocupada_r := _arma_peso > 0.05 or _estado_papel != "" or _tomar_t >= 0.0 or _tiro_t >= 0.0 or _gesto != "" or esposado
+	var ocupada_l := _izq_peso > 0.05 or _apretar_t >= 0.0 or _gesto != "" or esposado
+	_mod.suelta_r = move_toward(_mod.suelta_r, 0.0 if ocupada_r else 1.0, delta * 5.0)
+	_mod.suelta_l = move_toward(_mod.suelta_l, 0.0 if ocupada_l else 1.0, delta * 5.0)
+	_volcar_silla(e)
+
+
+## La silla se vuelca para atrás y para el otro lado, y queda tirada al costado.
+func _volcar_silla(e: float) -> void:
+	if not _silla.has_meta("parada"):
+		_silla.set_meta("parada", _silla.transform)
+	var parada: Transform3D = _silla.get_meta("parada")
+	if e <= 0.0:
+		_silla.transform = parada
+		_silla.remove_meta("parada")
+		return
+	var k := smoothstep(0.0, 0.85, e)
+	# Acostada sobre el respaldo (el respaldo está del lado +Z)
+	var giro := Basis(Vector3.UP, -0.75 * caido_lado * k) * Basis(Vector3.RIGHT, 1.5 * k + sin(k * PI) * 0.12)
+	var o := parada.origin + Vector3(-0.38 * caido_lado, 0.0, -0.1) * k
+	o.y = lerpf(o.y, 0.19, k)   # apoyada en el borde del asiento
+	_silla.transform = Transform3D(giro * parada.basis, o)
+
+
+## Los bordes del cuerpo de cada modelo, para apoyarlo en el piso o en la mesa sin números a mano.
+## Se mide una sola vez por personaje, con la malla que tenga.
+static var _contornos: Dictionary = {}
+const CONTORNO_PARTES := ["hips", "spine", "chest", "head", "jaw", "hat", "thigh.R", "thigh.L", "foot.R", "foot.L"]
+const CONTORNO_RADIO_CABEZA := 0.32   ## orejas y pelo largo no cuentan: son blandos
+
+
+func _preparar_contorno() -> void:
+	if _mod == null or not _mod.contorno.is_empty():
+		return
+	if not _contornos.has(clave):
+		_contornos[clave] = _medir_contorno()
+	_mod.contorno = _contornos[clave]
+
+
+func _medir_contorno() -> Dictionary:
+	var nubes := {}
+	for n in CONTORNO_PARTES:
+		nubes[n] = []
+	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or mi.skin == null or mi.name == "Z_munon":
+			continue
+		var nombres := []
+		for b in mi.skin.get_bind_count():
+			var n := String(mi.skin.get_bind_name(b))
+			nombres.append(n if n != "" else _skeleton.get_bone_name(mi.skin.get_bind_bone(b)))
+		for su in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(su)
+			var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var huesos: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var pesos: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			if vs.is_empty() or huesos.is_empty():
+				continue
+			var c := huesos.size() / vs.size()
+			for v in range(0, vs.size(), maxi(vs.size() / 1000, 1)):
+				var mejor := v * c
+				for q in range(v * c + 1, v * c + c):
+					if pesos[q] > pesos[mejor]:
+						mejor = q
+				var n: String = nombres[huesos[mejor]]
+				if not nubes.has(n):
+					continue
+				var p: Vector3 = mi.skin.get_bind_pose(huesos[mejor]) * vs[v]
+				if n == "head" and p.distance_to(Vector3(0, 0.12, 0.03)) > (CONTORNO_RADIO_CABEZA if absf(p.x) > 0.12 else 0.42):
+					continue
+				nubes[n].append(p)
+	var out := {}
+	for n in nubes:
+		var nube: Array = nubes[n]
+		if nube.is_empty():
+			continue
+		if n in ["hips", "spine", "chest"]:
+			# La cola y los moños también siguen a estos huesos, pero no sostienen al cuerpo
+			var anchos := nube.map(func(p: Vector3): return absf(p.x))
+			anchos.sort()
+			var tope: float = anchos[int(anchos.size() * 0.9)]
+			nube = nube.filter(func(p: Vector3): return absf(p.z) <= tope)
+		var bordes := {}
+		for i in 40:   # direcciones repartidas en una esfera
+			var y := 1.0 - 2.0 * (i + 0.5) / 40.0
+			var d := Vector3(cos(i * 2.39996) * sqrt(1.0 - y * y), y, sin(i * 2.39996) * sqrt(1.0 - y * y))
+			var mejor: Vector3 = nube[0]
+			for p: Vector3 in nube:
+				if p.dot(d) > mejor.dot(d):
+					mejor = p
+			bordes[mejor] = true
+		out[n] = PackedVector3Array(bordes.keys())
+	return out
+
+
+# --- La cámara va con el cuerpo ----------------------------------------------------------
+# En primera persona, cuando te pegan un tiro, te explota la cabeza o te caés de la silla, la cámara
+# hace lo mismo que la cabeza. Antes se quedaba en el aire, a la altura de estar sentado.
+
+var _golpe_lado := 1.0             ## de qué cachete cae sobre la mesa (+1 / -1)
+var _ojos_golpe := Vector3.ZERO    ## dónde estaban los ojos cuando empezó el golpe
+const CAM_ALTO_MESA := 0.10        ## lo más cerca del mantel que llega la cámara
+const CAM_ALTO_PISO := 0.16
+
+
+func _lado_del_golpe(dir: Vector3) -> float:
+	var x := (global_basis.inverse() * dir).x
+	if absf(x) > 0.05:
+		return signf(x)
+	return 1.0 if peer_id % 2 == 0 else -1.0   # de frente: siempre el mismo lado en todas las PC
+
+
+## Dónde están los ojos ahora según el hueso de la cabeza (espacio del personaje), con el mismo
+## corrimiento para adelante que usa la cámara.
+func _ojos_cuerpo() -> Vector3:
+	return _mod.cabeza_final * (_ojos_hueso + Vector3(0, 0, CAMARA_ADELANTE / _escala_base))
+
+
+func cuerpo_mueve_camara() -> bool:
+	return _mod != null and (explotado or _herido_t >= 0.0 or (caido > 0.0 and _mod.tirado > 0.0))
+
+
+## vista: hacia dónde mira el jugador (sin contar el golpe). giro: su mouse (yaw, pitch) desde el
+## frente. ojos: los ojos sentado derecho.
+func camara_del_cuerpo(vista: Basis, giro: Vector2, ojos: Vector3) -> Transform3D:
+	var gb := global_basis.orthonormalized()
+	if explotado or _herido_t >= 0.0:
+		var pos := ojos + gb * (_ojos_cuerpo() - _ojos_golpe)
+		var d := _mod.desplome / (_desplome_k if explotado else 1.0)
+		if not explotado and _herido_t > 3.25:
+			pos = pos.lerp(ojos, smoothstep(3.25, 3.6, _herido_t))
+		var w := smoothstep(0.1, 1.0, d)
+		pos.y = maxf(pos.y, global_position.y + lerpf(0.0, _mod.y_mesa + CAM_ALTO_MESA, w))
+		# De cachete contra el mantel: el mundo queda de costado. Con el mouse mirás apenas.
+		var mira := Basis(Vector3.UP, giro.x * 0.3 - _golpe_lado * 0.35) * Basis(Vector3.RIGHT, 0.1 + giro.y * 0.25)
+		var acostada := gb * mira * Basis(Vector3.BACK, -_golpe_lado * 1.25)
+		var latigazo := Basis(Vector3.RIGHT, maxf(-d, 0.0) * 1.1)
+		return Transform3D(Basis(Quaternion(vista * latigazo).slerp(Quaternion(acostada), w)), pos)
+	var e := _suave_caida()
+	var pos := ojos.lerp(global_transform * _ojos_cuerpo(), smoothstep(0.0, 0.25, e))
+	pos.y = maxf(pos.y + 0.09 * e, global_position.y + CAM_ALTO_PISO)   # apenas más arriba: si no, tu panza tapa la mesa
+	var con_cuerpo := Basis(Quaternion(desvio().basis.orthonormalized())) * vista
+	# Ya en el piso: mira hacia la mesa desde donde quedó la cabeza, un poco torcido
+	var a_mesa := global_transform.affine_inverse() * pos
+	var hacia := Vector2(a_mesa.x, a_mesa.z + global_position.length())
+	var tirada := Basis(Vector3.UP, atan2(hacia.x, hacia.y)) * vista * Basis(Vector3.RIGHT, 0.2) \
+			* Basis(Vector3.BACK, (0.3 + _mod.sacude * 0.15) * -caido_lado)
+	return Transform3D(Basis(Quaternion(con_cuerpo).slerp(Quaternion(tirada), smoothstep(0.1, 0.9, e))), pos)
 
 
 ## Cuánto se movió el modelo desde sentado derecho, en el mundo: la cámara en primera persona
@@ -1672,9 +1909,10 @@ func desvio() -> Transform3D:
 
 
 ## La última bala: la cabeza explota en el acto (sin inflarse).
-func reventar_ya() -> void:
+func reventar_ya(dir: Vector3 = Vector3.ZERO) -> void:
 	if explotado or _modelo == null:
 		return
+	_golpe_lado = _lado_del_golpe(dir)
 	_herido_t = -1.0
 	_inflando = -1.0
 	soltar_papel()

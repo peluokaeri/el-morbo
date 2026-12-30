@@ -662,7 +662,7 @@ func _actualizar_jugadores() -> void:
 		p.configurar(id, Red.nombre_de(id), Red.personaje_de(id), id == Red.mi_id())
 	var yo = personajes.get(Red.mi_id())
 	if yo != null:
-		_ojos = yo.posicion_ojos()
+		_ojos = yo.ojos_sentado()
 		_yaw_base = yo.global_rotation.y
 	_aplicar_camara()
 	_actualizar_tabla()
@@ -692,17 +692,15 @@ func _aplicar_camara() -> void:
 	if yo != null and "sueno" in yo:
 		# Modorra: la cabeza se va para abajo.
 		extra += Vector3(-0.7 * yo.sueno, 0.0, 0.0)
-		# Silla coja: la cámara sigue al cuerpo cuando se ladea o se cae (mismo lado, mismo giro).
-		if yo.ladeo != 0.0 or yo.caido > 0.0:
+		# Silla coja: la cámara se ladea con el cuerpo (mismo lado, mismo giro).
+		if yo.ladeo != 0.0:
 			desvio = yo.desvio()
-			# En el piso, girar la vista tanto como el cuerpo (casi acostado) marea y se ve deforme:
-			# la posición sigue entera al cuerpo, el giro solo una parte.
-			var k := lerpf(1.0, 0.35, clampf(yo.caido, 0.0, 1.0))
-			var q := Quaternion(desvio.basis.orthonormalized())
-			var b := Basis(Quaternion.IDENTITY.slerp(q, k))
-			desvio = Transform3D(b, desvio.origin + (desvio.basis * ojos - b * ojos))
-	var cam := Transform3D(Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra), ojos)
-	_camara.global_transform = desvio * cam
+	var vista := Basis.from_euler(Vector3(PITCH_BASE + _pitch, _yaw_base + _yaw, 0.0) + extra)
+	# Un tiro, la cabeza que explota o caerse al piso: la cámara va con la cabeza.
+	if yo != null and "sueno" in yo and yo.cuerpo_mueve_camara():
+		_camara.global_transform = yo.camara_del_cuerpo(vista, Vector2(_yaw, _pitch), ojos)
+		return
+	_camara.global_transform = desvio * Transform3D(vista, ojos)
 
 
 ## Sacudón corto de cámara (0 a 1).
