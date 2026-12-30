@@ -451,3 +451,8 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 - Tito, El Tano y Cacho Glamour rehechos: las expresiones mueven la cara entera y se sientan con las rodillas dobladas. Fotos de cara nuevas.
 - El papel de Tito va sobre la gorra (se le ven las cejas) y la silla del Tano está 6 cm más atrás (`silla_atras`).
 - Al tomar cerveza el vaso llega a la boca de cada uno: `beber` en `catalogo.gd` lo corre según el hocico. Antes quedaba a la altura del cuello, y al Tano y a Don Mario se les metía en el pecho.
+
+## Alfa 0.1.47
+
+- Tito: cara nueva, con la boca cerrada en reposo (la risa queda para `smile`). Foto de cara nueva.
+- Los ocho personajes: al parpadear, el párpado ya no se mete adentro del ojo. El arreglo está en `blink_L` y `blink_R` de los modelos.
