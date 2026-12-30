@@ -81,10 +81,12 @@ var _mirada_obj := Vector2.ZERO
 # Los dedos parten estirados (no de la pose de la mesa). abre = separa el dedo hacia el meñique (negativo: hacia el pulgar).
 const GESTO_SEG := 2.8
 const PUNIO := [1.45, 1.55, 1.1]
+const PULGAR_CRUZADO := [0.49, 0.25, 0.25]   ## el pulgar apoyado por delante de los dedos cerrados
+const PULGAR_CRUZADO_ABRE := 1.05
 const GESTO_YAW_MAX := 1.2   ## hasta dónde (radianes a cada lado) el gesto sigue a la cabeza
 const GESTOS := {
 	"fuck": {"nombre": "Fuck you",
-		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, 0.9], "sube": 0.02}},
+		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.15), "palma": Vector3(0, 0, -1), "dedos": [PUNIO, 0.0, PUNIO, PUNIO, PULGAR_CRUZADO], "abre": [0.0, 0.0, 0.0, 0.0, PULGAR_CRUZADO_ABRE], "sube": 0.02}},
 	"coger": {"nombre": "Ñaca ñaca", "contacto": "anillo",
 		# Izquierda: el "OK" (índice y pulgar hacen el agujerito, los otros tres arriba), de costado a los demás.
 		# En tu propia vista (primera persona) la mano va inclinada hacia la otra: si no, se ve el dorso y el
@@ -93,24 +95,31 @@ const GESTOS := {
 			"dedos": [[1.05, 1.6, 0.7], [0.1, 0.1, 0.05], [0.12, 0.1, 0.05], [0.15, 0.1, 0.05], [-0.1, 1.04, 0.42]], "abre": [0.12, 0.0, 0.12, 0.25, 0.91]},
 		# Derecha: puño con el índice estirado. El índice apunta al centro del agujerito y entra y sale.
 		"r": {"pos": Vector3(0.16, -0.04, -0.02), "dir": Vector3(-1.0, 0.0, 0.0), "palma": Vector3(0.0, -1.0, 0.0),
-			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.5, 0.6, 0.4]]}},
+			"dedos": [0.0, PUNIO, PUNIO, PUNIO, PULGAR_CRUZADO], "abre": [0.0, 0.0, 0.0, 0.0, PULGAR_CRUZADO_ABRE]}},
 	"like": {"nombre": "Joya",
-		"r": {"pos": Vector3(0.04, 0.0, 0.9), "estira": true, "dir": Vector3(0, 0.2, 1), "palma": Vector3(-1, 0, 0), "dedos": [PUNIO, PUNIO, PUNIO, PUNIO, 0.0], "sube": 0.015}},
+		"r": {"pos": Vector3(0.04, 0.0, 0.9), "estira": true, "dir": Vector3(-0.35, 0.1, 0.94), "palma": Vector3(-0.94, 0, -0.35),
+			# En tu vista la mano va cruzada: si no, la tapa el propio antebrazo y no se ve el pulgar.
+			"dir_1p": Vector3(-0.75, 0.15, 0.66), "palma_1p": Vector3(-0.66, 0, -0.75),
+			"dedos": [PUNIO, PUNIO, PUNIO, PUNIO, [-0.35, -0.1, -0.05]], "abre": [0.0, 0.0, 0.0, 0.0, -0.75], "sube": 0.015}},
 	"saludo": {"nombre": "Saludar",
 		"r": {"pos": Vector3(0.12, 0.14, 0.8), "estira": true, "dir": Vector3(0, 1, 0), "palma": Vector3(0, 0, 1), "dedos": [0.1, 0.05, 0.1, 0.15, 0.1], "abre": [-0.05, 0.0, 0.08, 0.16, 0.0], "agita": 0.45}},
 	"manito": {"nombre": "¿Qué querés?",
-		# El montoncito: las puntas de los dedos juntas con la del pulgar, mano para arriba, y se sacude.
-		"r": {"pos": Vector3(0.05, -0.07, 0.85), "estira": true, "dir": Vector3(0.0, 1.0, 0.38), "palma": Vector3(0.0, -0.08, -1.0),
-			"dedos": [[0.2, 1.22, 1.2], [0.59, 1.22, 1.2], [0.2, 1.22, 1.2], [0.2, 1.22, 1.2], [0.3, 0.07, 0.09]], "abre": [0.6, 0.22, -0.18, -0.6, 1.18], "sacude": 0.03}},
+		# El montoncito: la palma ahuecada, las cinco puntas juntas para arriba, y se sacude. Va de perfil,
+		# que es como se entiende. "ahueca" corre la base de cada dedo (ver MiradaModifier.ahueca_r).
+		"r": {"pos": Vector3(0.05, -0.07, 0.85), "estira": true, "dir": Vector3(-0.1, 0.88, 0.45), "palma": Vector3(-0.95, 0.1, -0.25),
+			"dir_1p": Vector3(0.12, 0.95, 0.3), "palma_1p": Vector3(-1.0, 0.1, -0.12),
+			"dedos": [[0.38, 0.65, 0.53], [0.39, 0.68, 0.55], [0.45, 0.58, 0.44], [0.82, 0.1, 0.02], [0.33, 0.0, 0.0]], "abre": [0.5, 0.15, -0.28, -0.5, 1.1],
+			"ahueca": [Vector3(-0.007, 0, 0.012), Vector3(0, 0, 0.002), Vector3(0.001, 0, 0.005), Vector3(0.012, 0.002, 0.018), Vector3(-0.004, 0.024, 0.012)], "sacude": 0.03}},
 	"senalar": {"nombre": "Señalar",
 		# Foto de pelu: índice estirado para adelante, los otros tres doblados para abajo
 		# y el pulgar recogido por debajo, apoyado contra el mayor.
 		"r": {"pos": Vector3(-0.03, 0.04, 0.9), "estira": true, "dir": Vector3(-0.05, 0.05, 1.0), "palma": Vector3(-0.55, -0.85, 0.0),
-			"dedos": [0.0, PUNIO, PUNIO, PUNIO, [0.55, 0.75, 0.35]], "abre": [0.0, 0.0, 0.0, 0.0, 0.35]}},
+			"dir_1p": Vector3(-0.35, 0.35, 0.87), "palma_1p": Vector3(-0.75, -0.6, 0.0),   # si no, en tu vista el índice queda atrás del antebrazo
+			"dedos": [0.0, PUNIO, PUNIO, PUNIO, PULGAR_CRUZADO], "abre": [0.0, 0.0, 0.0, 0.0, PULGAR_CRUZADO_ABRE]}},
 	"cuernos": {"nombre": "Rock",
 		# Foto de pelu: índice y meñique estirados y algo abiertos, mayor y anular doblados del todo,
 		# pulgar estirado para afuera. Los demás ven el dorso.
-		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.0, 0.05, 0.05]], "abre": [-0.22, 0.0, 0.0, 0.3, 1.0], "sube": 0.02}},
+		"r": {"pos": Vector3(0.05, -0.02, 0.9), "estira": true, "dir": Vector3(0, 1, 0.1), "palma": Vector3(0, 0, -1), "dedos": [0.0, PUNIO, PUNIO, 0.0, [0.0, 0.05, 0.05]], "abre": [-0.22, 0.0, 0.0, 0.3, -0.15], "sube": 0.02}},
 }
 const ORDEN_GESTOS := ["fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
@@ -913,6 +922,7 @@ func _aplicar_gesto(delta: float) -> void:
 		_mod.dedos_abs_l = _mod.peso_orient_l
 		_mod.abre_r = [0.0, 0.0, 0.0, 0.0, 0.0]
 		_mod.abre_l = [0.0, 0.0, 0.0, 0.0, 0.0]
+		_mod.ahueca_r = []
 		if explotado or _estado_papel != "":
 			_gesto = ""
 		return
@@ -1043,6 +1053,7 @@ func _aplicar_gesto(delta: float) -> void:
 				_mano_r = _mano_r.lerp(obj, peso)
 				_codo_r = _codo_r.lerp(codo, peso)
 				_mod.orient_r = orient
+				_mod.ahueca_r = m.get("ahueca", [])
 			else:
 				_mano_l = _mano_l.lerp(obj, peso)
 				_codo_l = _codo_l.lerp(codo, peso)
@@ -1196,7 +1207,8 @@ func _apretar(delta: float) -> void:
 	_mod.orient_l = Basis(dir.cross(palma), dir, palma)
 	_mod.peso_orient_l = maxf(_mod.peso_orient_l, peso)
 	_mod.dedos_abs_l = maxf(_mod.dedos_abs_l, peso)
-	var objetivo := [0.05, PUNIO, PUNIO, PUNIO, [0.6, 0.6, 0.4]]
+	var objetivo := [0.05, PUNIO, PUNIO, PUNIO, PULGAR_CRUZADO]
+	_mod.abre_l[4] = lerpf(float(_mod.abre_l[4]), PULGAR_CRUZADO_ABRE, peso)
 	for i in 5:
 		_mod.dedos_l[i] = _a_v3(_mod.dedos_l[i]).lerp(_a_v3(objetivo[i]), peso)
 	if t >= 1.15:

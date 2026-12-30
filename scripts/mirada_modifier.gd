@@ -69,6 +69,10 @@ var dedos_abs_r := 0.0
 var dedos_abs_l := 0.0
 var abre_r := [0.0, 0.0, 0.0, 0.0, 0.0]
 var abre_l := [0.0, 0.0, 0.0, 0.0, 0.0]
+## Ahuecar la mano derecha: cuánto se corre la base de cada dedo (metros del modelo, ejes de la mano: X hacia
+## el pulgar, Y hacia los dedos, Z afuera de la palma). Vacío = nada. Sin esto, la palma queda plana como una
+## tabla y las cinco puntas no llegan a juntarse (el montoncito).
+var ahueca_r: Array = []
 
 ## Dónde quedó de verdad la muñeca derecha (espacio del personaje), por si el brazo no llega.
 var mano_final_r := Vector3.ZERO
@@ -153,6 +157,10 @@ func _process_modification() -> void:
 		_orientar(sk, "hand.L", a_skel.basis, orient_l, peso_orient_l)
 	for i in DEDOS.size():
 		_dedo(sk, DEDOS[i], "R", dedos_r[i], dedos_abs_r, abre_r[i])
+		if not ahueca_r.is_empty():
+			var base: int = _huesos.get(DEDOS[i] + "_01.R", -1)
+			if base >= 0:
+				sk.set_bone_pose_position(base, sk.get_bone_pose_position(base) + (ahueca_r[i] as Vector3) * dedos_abs_r)
 		_dedo(sk, DEDOS[i], "L", dedos_l[i], dedos_abs_l, -abre_l[i])
 	if peso_pinza > 0.001:
 		for i in pose_pinza:
@@ -370,34 +378,46 @@ func _orientar(sk: Skeleton3D, hueso: String, a_skel: Basis, orient: Basis, peso
 	var i: int = _huesos.get(hueso, -1)
 	if i < 0 or peso < 0.001:
 		return
+	peso = clampf(peso, 0.0, 1.0)
+	var lado := hueso.right(1)
 	var gp := sk.get_bone_global_pose(i)
 	var actual := gp.basis.orthonormalized()
 	var obj := (a_skel.orthonormalized() * orient).orthonormalized()
-	obj = _limitar_muneca(actual, obj)
-	sk.set_bone_global_pose(i, Transform3D(actual.slerp(obj, clampf(peso, 0.0, 1.0)), gp.origin))
-
-
-## Una muñeca de verdad no gira más que esto respecto del antebrazo. Sin límite, al mirar muy
-## de costado el gesto pedía media vuelta de mano y la piel de la muñeca quedaba como un hilo
-## (Gustavo saludando hacia la derecha, partida de 2026-12-28).
-const TORSION_MAX := 0.8     ## giro sobre el eje del antebrazo (rad)
-const DOBLEZ_MAX := 1.3      ## doblar la mano para arriba/abajo/los costados (rad)
-
-func _limitar_muneca(actual: Basis, obj: Basis) -> Basis:
+	# Lo que falta girar = torsión (sobre el eje del antebrazo) y después doblez de la muñeca.
 	var q := Quaternion(obj * actual.inverse()).normalized()
-	if q.w < 0.0:
-		q = -q
 	var eje := actual.y.normalized()   # el hueso de la mano apunta por Y (hacia los dedos)
-	var v := Vector3(q.x, q.y, q.z)
-	var p := eje * v.dot(eje)
-	var torsion := Quaternion(p.x, p.y, p.z, q.w)
-	if torsion.length_squared() < 1e-8:
-		torsion = Quaternion()
-	torsion = torsion.normalized()
-	var doblez := (q * torsion.inverse()).normalized()
-	torsion = _recortar(torsion, TORSION_MAX)
-	doblez = _recortar(doblez, DOBLEZ_MAX)
-	return (Basis(doblez * torsion) * actual).orthonormalized()
+	var tors := 2.0 * atan2(Vector3(q.x, q.y, q.z).dot(eje), q.w)
+	# Desde la palma para abajo, el brazo gira media vuelta larga para un lado (palma para arriba, el
+	# pulgar para afuera) y muy poco para el otro. Se elige la vuelta que haría un brazo de verdad.
+	var signo := 1.0 if lado == "R" else -1.0
+	tors = wrapf(tors * signo, -TORSION_ADENTRO, TAU - TORSION_ADENTRO)
+	if tors > TORSION_AFUERA:
+		tors = TORSION_AFUERA if tors - TORSION_AFUERA < TAU - TORSION_ADENTRO - tors else -TORSION_ADENTRO
+	tors *= signo
+	var doblez := _recortar((q * Quaternion(eje, tors).inverse()).normalized(), DOBLEZ_MAX)
+	tors *= peso
+	doblez = Quaternion().slerp(doblez, peso)
+	# La muñeca sola gira hasta TORSION_MAX: con más, la piel quedaba como un hilo (Gustavo saludando,
+	# partida de 2026-12-28). Lo que pasa de ahí lo giran el antebrazo y el brazo, como en una persona.
+	# Antes se perdía: la palma quedaba al revés y los gestos mostraban la mano de atrás (pelu, 2026-12-30).
+	var resto := tors - clampf(tors, -TORSION_MAX, TORSION_MAX)
+	if absf(resto) > 0.0001:
+		var b1: int = _huesos["upper_arm." + lado]
+		var b2: int = _huesos["forearm." + lado]
+		var g1 := sk.get_bone_global_pose(b1)
+		var g2 := sk.get_bone_global_pose(b2)
+		var eje1 := (g2.origin - g1.origin).normalized()
+		var eje2 := (gp.origin - g2.origin).normalized()
+		sk.set_bone_global_pose(b1, Transform3D(Basis(eje1, resto * TORSION_BRAZO) * g1.basis, g1.origin))
+		sk.set_bone_global_pose(b2, Transform3D(Basis(eje2, resto) * g2.basis, g2.origin))
+	sk.set_bone_global_pose(i, Transform3D(Basis(doblez * Quaternion(eje, tors)) * gp.basis, gp.origin))
+
+
+const TORSION_MAX := 0.8        ## giro de la muñeca sola sobre el eje del antebrazo (rad)
+const TORSION_AFUERA := 3.3     ## giro de todo el brazo desde la palma para abajo hasta la palma para arriba
+const TORSION_ADENTRO := 1.2    ## ídem para el otro lado
+const TORSION_BRAZO := 0.45     ## qué parte de lo que gira el antebrazo arranca ya desde el hombro
+const DOBLEZ_MAX := 1.3         ## doblar la mano para arriba/abajo/los costados (rad)
 
 
 func _recortar(q: Quaternion, maximo: float) -> Quaternion:
