@@ -12,6 +12,7 @@ const RUTA_CFG := "user://config.cfg"
 const UMBRAL_HABLA := 0.12      ## nivel (0..1) a partir del cual se considera que hablás
 const SOSTEN_HABLA := 0.35      ## segundos que sigue mandando después de que dejás de hablar
 const TECHO := 0.9              ## pico máximo de la voz que se manda
+const VOL_MUERTOS_DB := 3.0    ## la voz de los muertos, pareja con la de los que están en la mesa
 const TAM_PAQUETE := 320        ## muestras por paquete (20 ms a 16 kHz)
 
 signal estado_cambio
@@ -19,8 +20,10 @@ signal estado_cambio
 var activo := true          ## micrófono encendido (para la boca)
 var push_to_talk := false   ## solo manda voz mientras apretás la tecla
 var tecla_ptt: int = KEY_V
-var muerto := false         ## en el juego: los muertos no hablan (solo escuchan)
+var muerto := false         ## muerto o mirando de afuera: escuchás a todos, pero solo te escuchan los que están igual
 var preso := false          ## en cana (policía): nadie te escucha hasta que pierdas tu turno
+var _voces_muertos: Dictionary = {}  ## id -> [AudioStreamPlayer, VozCola]: los muertos que te están hablando
+var _nivel_de: Dictionary = {}       ## id -> [cuánto se lo escucha hablar (0 a 1), segundo]
 var _ultima_voz: Dictionary = {}   ## id -> segundo en que llegó su último paquete de voz (no susurro)
 var abierto := true         ## los demás te escuchan (M para mutear)
 var nivel := 0.0            ## 0..1, suavizado
@@ -133,7 +136,7 @@ func volumen(bus: String) -> float:
 	return float(cfg.get_value("volumen", bus, 1.0))
 
 
-## Muerto: deja de hablar recién cuando revienta (mientras se infla se lo sigue escuchando).
+## Muerto: los vivos dejan de escucharlo recién cuando revienta (mientras se infla, todavía sí).
 func morir_tras(segundos: float) -> void:
 	_morir_n += 1
 	var n := _morir_n
@@ -150,6 +153,8 @@ func morir_tras(segundos: float) -> void:
 func revivir() -> void:
 	_morir_n += 1
 	muerto = false
+	for id in _voces_muertos.keys():
+		_callar_muerto(id)
 	estado_cambio.emit()
 
 
@@ -218,6 +223,11 @@ func set_volumen_jugador(id: int, nombre_jugador: String, valor: float, guardar:
 		cfg.save(RUTA_CFG)
 
 
+## La voz de un jugador sale por su propio bus, con el volumen que le pusiste (también en el lobby).
+func preparar_voz(id: int, nombre_jugador: String) -> void:
+	set_volumen_jugador(id, nombre_jugador, volumen_jugador(nombre_jugador), false)
+
+
 func volumen_jugador(nombre_jugador: String) -> float:
 	var cfg := ConfigFile.new()
 	cfg.load(RUTA_CFG)
@@ -236,9 +246,10 @@ func set_tecla_ptt(tecla: int) -> void:
 	estado_cambio.emit()
 
 
-## ¿Ahora mismo te pueden escuchar? (micrófono prendido, sin mute, vivo y con la tecla si es push to talk)
+## ¿Ahora mismo te puede escuchar alguien? (micrófono prendido, sin mute y con la tecla si es push to talk).
+## Muerto también hablás, pero solo con los otros muertos.
 func puede_hablar() -> bool:
-	if not activo or not abierto or muerto or preso:
+	if not activo or not abierto or (preso and not muerto):
 		return false
 	if push_to_talk and (not Input.is_key_pressed(tecla_ptt) or _escribiendo_chat()):
 		return false
@@ -251,9 +262,9 @@ func _escribiendo_chat() -> bool:
 	return m != null and m.chat != null and m.chat.escribiendo
 
 
-## Cuánto abre la boca tu personaje: nada si estás muteado o no te escuchan.
+## Cuánto abre la boca tu personaje: nada si estás muteado, muerto o no te escuchan.
 func nivel_boca() -> float:
-	return nivel if puede_hablar() else 0.0
+	return nivel if puede_hablar() and not muerto else 0.0
 
 
 func set_activo(valor: bool) -> void:
@@ -322,6 +333,8 @@ func _leer_entrada() -> PackedVector2Array:
 func _process(delta: float) -> void:
 	if _eco_cola:
 		_eco_cola.actualizar(delta)
+	for v in _voces_muertos.values():
+		v[1].actualizar(delta)
 	satura = maxf(satura - delta, 0.0)
 	if not _grabando:
 		nivel = move_toward(nivel, 0.0, delta * 4.0)
@@ -347,7 +360,7 @@ func _process(delta: float) -> void:
 	# ¿Mando voz?
 	_sosten = SOSTEN_HABLA if nivel > UMBRAL_HABLA else maxf(_sosten - delta, 0.0)
 	var puede := puede_hablar() or (susurro_a != 0 and activo and abierto and not muerto and not preso)
-	var mandar := puede and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() > 1
+	var mandar := puede and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() + Red.mirones.size() > 1
 	if mandar != hablando:
 		hablando = mandar
 		estado_cambio.emit()
@@ -371,7 +384,9 @@ func _process(delta: float) -> void:
 		var bytes := _comprimir(_pendiente.slice(0, TAM_PAQUETE))
 		_pendiente = _pendiente.slice(TAM_PAQUETE)
 		if mandar:
-			if susurro_a != 0:
+			if muerto:
+				Red.enviar_voz_muertos(bytes)
+			elif susurro_a != 0:
 				Red.enviar_susurro(susurro_a, bytes)
 			else:
 				Red.enviar_voz(bytes)
@@ -494,26 +509,86 @@ func recibir_voz(id: int, bytes: PackedByteArray, boca_k: float = 1.0) -> void:
 	var p = mesa.personaje_de(redireccion.get(id, id))
 	if p == null:
 		return
-	# Se numeran para saber si faltan: el que llega tarde (ya sonó el siguiente) se tira
-	var ahora := Time.get_ticks_msec() / 1000.0
+	var perdidos := _faltan(id, bytes)
+	if perdidos < 0:
+		return
+	var boca := _medir(id, bytes)
+	if boca_k >= 1.0 and boca > 0.08:   # voz de verdad (no el silencio del final de cada frase)
+		_ultima_voz[id] = _ahora()
+	p.empujar_voz(_descomprimir(bytes, float(atenuar.get(id, 1.0))), boca * boca_k, perdidos)
+
+
+## Habla un muerto (o alguien que mira de afuera): lo escuchan solo los que están igual que él.
+## No sale de ningún personaje: explotó, o nunca tuvo silla. Suena parejo, sin venir de un costado.
+func recibir_voz_muerto(id: int, bytes: PackedByteArray) -> void:
+	if not muerto or bytes.size() < 2:
+		return
+	var perdidos := _faltan(id, bytes)
+	if perdidos < 0:
+		return
+	_medir(id, bytes)
+	if not _voces_muertos.has(id):
+		preparar_voz(id, Red.nombre_de(id))
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = FRECUENCIA_VOZ
+		gen.buffer_length = 0.5
+		var pl := AudioStreamPlayer.new()
+		pl.stream = gen
+		pl.bus = bus_jugador(id)
+		pl.volume_db = VOL_MUERTOS_DB
+		add_child(pl)
+		pl.play()
+		_voces_muertos[id] = [pl, VozCola.new(pl.get_stream_playback(), FRECUENCIA_VOZ)]
+	_voces_muertos[id][1].empujar(_descomprimir(bytes), perdidos)
+
+
+func _callar_muerto(id: int) -> void:
+	if _voces_muertos.has(id):
+		_voces_muertos[id][0].queue_free()
+		_voces_muertos.erase(id)
+
+
+## Se fue de la sala.
+func olvidar(id: int) -> void:
+	_callar_muerto(id)
+	_nivel_de.erase(id)
+
+
+func _ahora() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## Los paquetes vienen numerados: cuántos se perdieron antes de este,
+## o -1 si llegó tarde (ya sonó el siguiente) y hay que tirarlo.
+func _faltan(id: int, bytes: PackedByteArray) -> int:
+	var ahora := _ahora()
 	var perdidos := 0
 	var antes: Array = _sec_de.get(id, [0, -10.0])
 	if ahora - float(antes[1]) < 0.3:
 		var salto := posmod(bytes[0] - int(antes[0]), 256)
 		if salto == 0 or salto > 200:
-			return
+			return -1
 		perdidos = salto - 1
 	_sec_de[id] = [bytes[0], ahora]
-	var frames := _descomprimir(bytes, float(atenuar.get(id, 1.0)))
+	return perdidos
+
+
+## Cuán fuerte viene hablando en este paquete (0 a 1).
+func _medir(id: int, bytes: PackedByteArray) -> float:
 	var suma := 0.0
 	for i in range(1, bytes.size()):
 		var v := _ulaw_dec[bytes[i]]
 		suma += v * v
 	var rms := sqrt(suma / float(bytes.size() - 1))
-	var boca := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -40.0, -12.0, 0.0, 1.0), 0.0, 1.0)
-	if boca_k >= 1.0 and boca > 0.08:   # voz de verdad (no el silencio del final de cada frase)
-		_ultima_voz[id] = ahora
-	p.empujar_voz(frames, boca * boca_k, perdidos)
+	var n := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -40.0, -12.0, 0.0, 1.0), 0.0, 1.0)
+	_nivel_de[id] = [n, _ahora()]
+	return n
+
+
+## ¿Se lo está escuchando ahora? (los volúmenes marcan quién habla, para saber a quién tocar)
+func suena(id: int) -> bool:
+	var n: Array = _nivel_de.get(id, [0.0, -10.0])
+	return float(n[0]) > 0.08 and _ahora() - float(n[1]) < 0.25
 
 
 func _ulaw(x: float) -> int:

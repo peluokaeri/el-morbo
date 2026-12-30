@@ -73,7 +73,7 @@ y la cámara va un poquito adelante, así te ves el cuerpo y las manos sin cosas
 - **Turnos de 1 minuto** (como en ¿Quién soy?): en tu turno hacés una pregunta para acercarte a tu número ("¿es más de 50?") y los demás contestan. Para pasar el turno apretás el **botón rojo** de la mesa (mirándolo, **E**). Si se acaba el minuto, pasa solo.
 - **2 intentos** cada uno. Para adivinar mirás tu **anotador** sobre la mesa (abajo, adelante tuyo): aparece **[E] Adivinar**. Con **E** tu personaje agarra la hoja del anotador (que desaparece de la mesa) y la sostiene en pinza de una esquina, así todos ven que vas a jugarte. Escribís el número, **Enter** confirma y **Esc** la suelta sin gastar intento.
 - Si le pegás, ganaste: seguís en la mesa mirando y hablando. Si errás los dos, se te hincha la cabeza y explota, el cuerpo cae sobre la mesa y la sangre queda en el lugar hasta la próxima ronda (a los de al lado los salpica un rato, y la cámara también, apenas un segundo).
-- Muerto pasás a **espectador** con 4 cámaras (click o 1 2 3 4 para cambiar, abajo a la izquierda dice cuál es). La **Cámara 4** es un director, como en una serie: muestra al que habla, al del turno, o la mesa entera si hablan varios, y corta a la cabeza que se está inflando. Los muertos no hablan, solo escuchan.
+- Muerto pasás a **espectador** con 4 cámaras (click o 1 2 3 4 para cambiar, abajo a la izquierda dice cuál es). La **Cámara 4** es un director, como en una serie: muestra al que habla, al del turno, o la mesa entera si hablan varios, y corta a la cabeza que se está inflando. Los muertos escuchan a todos y siguen hablando entre ellos, pero los vivos no los escuchan.
 - **Mano a mano**: si quedan dos y uno adivina, el otro tiene **1 minuto** para preguntar y jugarse, con los intentos que le queden (si no intentó nunca, conserva los 2). Si no adivina a tiempo, explota.
 - Si queda uno solo sin adivinar y los demás están todos muertos, tiene una **última chance** de un solo intento (también con 1 minuto).
 - Cuando ya nadie puede adivinar, aparece el cartel con los ganadores (o "Perdieron todos") y vuelven al lobby.
@@ -123,7 +123,7 @@ Controles:
 
 - Si alguien se cae, la ronda sigue sin él y la mesa avisa. Si vuelve a entrar con el mismo nombre, recupera su silla, su personaje y sus puntos. Si entra alguien con una ronda en curso, espera en el menú y se sienta apenas termina (antes lo rebotaba).
 - Opciones > Pantalla > Calidad gráfica: Baja (sin niebla ni sombreado de rincones, 3D al 75 % con FSR), Media, Alta (como antes).
-- Lobby, abajo a la izquierda: prueba de micrófono (barra que se pone verde cuando te escuchan, tu volumen, y "Escucharme" para oírte como te oyen los demás, con auriculares).
+- Lobby, abajo a la izquierda: prueba de micrófono (barra que se pone verde cuando te escuchan, tu volumen, y "Escucharme" para oírte como te oyen los demás, con auriculares). "Volumen de los demás" (o Opciones, arriba) abre las opciones con el volumen de cada jugador: se guarda por nombre y vale también en la mesa. El que está hablando se marca en verde.
 - Ícono nuevo (el Tano sobre el mantel) en el .exe y la ventana, y el menú tiene de fondo el bodegón en vivo con personajes sentados.
 
 ## Alfa 0.1.13

@@ -387,6 +387,18 @@ func _voz(bytes: PackedByteArray) -> void:
 	Micro.recibir_voz(remitente(), bytes)
 
 
+## Voz de los muertos y de los que miran de afuera: cada PC la hace sonar solo si el suyo también
+## está muerto o mirando (Micro.muerto). Los vivos la tiran: así nadie sopla desde el más allá.
+func enviar_voz_muertos(bytes: PackedByteArray) -> void:
+	if en_partida() and jugadores.size() + mirones.size() > 1:
+		_voz_muertos.rpc(bytes)
+
+
+@rpc("any_peer", "call_remote", "unreliable", 1)
+func _voz_muertos(bytes: PackedByteArray) -> void:
+	Micro.recibir_voz_muerto(remitente(), bytes)
+
+
 ## Susurro: la voz va a un solo jugador (el de al lado).
 func enviar_susurro(a: int, bytes: PackedByteArray) -> void:
 	if en_partida() and jugadores.has(a) and alcanzable(a):
@@ -744,6 +756,7 @@ func _on_peer_disconnected(num: int) -> void:
 	var id := _id_de(num)
 	if id == -1:
 		return   # la conexión vieja de alguien que ya volvió
+	Micro.olvidar(id)
 	Micro.set_susurro(id, 0)
 	if Micro.susurro_a == id:
 		Micro.susurro_a = 0

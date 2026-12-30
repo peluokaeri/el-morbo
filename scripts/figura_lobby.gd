@@ -40,6 +40,8 @@ func _init() -> void:
 
 func configurar(id: int, personaje: String) -> void:
 	peer_id = id
+	if id != Red.mi_id():
+		_voz.bus = Micro.bus_jugador(id)   # su volumen también vale acá
 	if personaje == clave and _modelo != null:
 		return
 	clave = personaje

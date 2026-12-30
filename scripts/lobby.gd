@@ -9,6 +9,9 @@ const FILA_Z := 2.6          ## dónde se paran (lado de la puerta, mirando a la
 const SEPARACION := 0.95
 const FOV := 50.0
 const ANCHO_CARTEL := 184.0
+const ALTO_CARTEL := 112.0   ## del piso de la figura al borde de abajo de su papelito (con lo torcido)
+const TECHO_CARTELES := 158.0   ## hasta acá llegan los carteles de los minijuegos: abajo van las cabezas
+const ALTO_FIGURA := 1.82
 
 var mesa: Node3D
 var figuras: Dictionary = {}   ## peer_id -> figura
@@ -21,6 +24,11 @@ var _carteles: Dictionary = {} ## peer_id -> Control debajo de cada figura
 var _tabs: Control        ## los carteles colgados, uno por minijuego
 var _barra_mic: BarraVoz
 var _lbl_mic: Label
+var _ico_mic: TextureRect
+var _vol_mic: HSlider
+var _grilla_cats: GridContainer
+var _pop_opciones: Control   ## opciones y volumen de cada uno
+var _volumenes: UiVolumenes
 var _btn_eco: Button
 var _lbl_detalle: Label
 var _spin_max: SpinBox
@@ -44,6 +52,8 @@ func _ready() -> void:
 	maximo = int(cfg.get_value("partida", "maximo", 100))
 	_armar_ui()
 	Red.jugadores_cambiaron.connect(actualizar)
+	_ui.resized.connect(_acomodar)
+	_acomodar()
 	actualizar()
 	if Red.soy_host():
 		_enviar_eleccion()
@@ -59,6 +69,7 @@ func activar() -> void:
 func desactivar() -> void:
 	visible = false
 	_ui.visible = false
+	_cerrar_opciones()
 	if _btn_eco and _btn_eco.button_pressed:
 		_btn_eco.button_pressed = false
 
@@ -91,13 +102,55 @@ func actualizar() -> void:
 		f.configurar(id, Red.personaje_de(id))
 		f._ready()
 		_actualizar_cartel(id)
-	# La cámara se aleja según cuántos haya
-	var ancho := float(maxi(n, 2)) * SEPARACION
-	var fov_h := 2.0 * atan(tan(deg_to_rad(FOV) / 2.0) * 16.0 / 9.0)
-	var dist := clampf((ancho / 2.0 + 0.9) / tan(fov_h / 2.0), 3.4, 5.0)
-	_camara.global_position = global_transform * Vector3(0, 1.05, FILA_Z - dist)
-	_camara.look_at(global_transform * Vector3(0, 0.72, FILA_Z), Vector3.UP)
+		if id != Red.mi_id():
+			Micro.preparar_voz(id, Red.nombre_de(id))
+	if _pop_opciones.visible:
+		_volumenes.armar()
+	_encuadrar()
 	_actualizar_host()
+
+## La cámara se acomoda para que entre toda la fila de costado, y para que los pies y los papelitos
+## con los nombres queden siempre arriba de las comandas de abajo (con pocos, las tapaban).
+func _encuadrar() -> void:
+	var alto := _ui.size.y
+	if alto <= 0.0:
+		return
+	var aspecto := _ui.size.x / alto
+	var pies := alto - _alto_comandas() - ALTO_CARTEL
+	# Tan lejos como haga falta para que entren las dos cosas: el ancho de la fila y el alto de las figuras
+	var n := maxi(figuras.size(), 2)
+	var medio_ancho := float(n) * SEPARACION / 2.0 + (0.36 if n > 6 else 0.9)
+	var t := tan(deg_to_rad(FOV) / 2.0)
+	var dist := maxf(medio_ancho / (t * aspecto), ALTO_FIGURA * alto / (2.0 * t * (pies - TECHO_CARTELES)))
+	if dist > 5.0:   # más atrás está la barra: en pantallas cuadradas se abre el ángulo
+		t *= dist / 5.0
+		dist = 5.0
+	dist = maxf(dist, 3.4)
+	_camara.fov = rad_to_deg(2.0 * atan(t))
+	var y := 1.05
+	var bajo_eje := atan((pies / alto * 2.0 - 1.0) * t)
+	_camara.position = Vector3(0, y, FILA_Z - dist)
+	_camara.rotation = Vector3(bajo_eje - atan(y / dist), PI, 0)
+
+
+## Pantallas menos anchas (16:10, 4:3): la comanda de la partida se angosta para no pisar la del código.
+func _angosto() -> bool:
+	return _ui.size.x < 1890.0
+
+
+func _alto_comandas() -> float:
+	return 290.0 if _angosto() else 258.0
+
+
+## Cuánto ocupan, desde abajo, las comandas y los nombres (el chat va arriba de eso).
+func alto_ocupado() -> float:
+	return _alto_comandas() + ALTO_CARTEL
+
+
+func _acomodar() -> void:
+	_grilla_cats.columns = 2 if _angosto() else 4
+	_lbl_detalle.custom_minimum_size.x = 400 if _angosto() else 480
+	_encuadrar()
 
 
 func _process(_delta: float) -> void:
@@ -108,13 +161,17 @@ func _process(_delta: float) -> void:
 		_barra_mic.se_oye = supera
 		_barra_mic.nivel = Micro.nivel
 		if not Micro.activo:
-			_lbl_mic.text = "Está apagado. Se prende en Opciones."
+			_lbl_mic.text = "Está apagado (ver Opciones)"
 		elif not Micro.abierto:
-			_lbl_mic.text = "Estás muteado (M). Igual podés probar."
+			_lbl_mic.text = "Estás muteado (M)"
 		elif Micro.satura > 0.0:
-			_lbl_mic.text = "Entra muy fuerte: bajalo en Windows."
+			_lbl_mic.text = "Muy fuerte: bajalo en Windows"
 		else:
-			_lbl_mic.text = "Te escuchan bien." if supera else "Probá el micrófono"
+			_lbl_mic.text = "Te escuchan bien" if supera else "Probá el micrófono"
+		var mudo := not Micro.activo or not Micro.abierto
+		_lbl_mic.add_theme_color_override("font_color", Tema.ROJO if mudo else Tema.TINTA)
+		_ico_mic.texture = preload("res://datos/ui/mic_no.png") if mudo else preload("res://datos/ui/mic.png")
+		_ico_mic.modulate = Tema.ROJO if mudo else Tema.TINTA
 	for id in _carteles:
 		var f = figuras.get(id)
 		if f == null:
@@ -287,10 +344,15 @@ func _armar_ui() -> void:
 	salir.position = Vector2(48, 34)
 	salir.pressed.connect(Red.salir)
 	_ui.add_child(salir)
+	var op := Tema.boton_texto("Opciones", 30, Tema.CREMA, true)
+	op.position = Vector2(150, 34)
+	op.pressed.connect(_abrir_opciones)
+	_ui.add_child(op)
 
 	_armar_microfono()
 	_armar_codigo()
 	_armar_partida()
+	_armar_opciones()
 
 
 func _colgar_cartel(clave: String, nombre: String) -> void:
@@ -352,8 +414,11 @@ func _comanda_abajo(x: float, ancho: float, grados: float) -> VBoxContainer:
 func _armar_microfono() -> void:
 	var caja := _comanda_abajo(44, 450, -0.6)
 	var arriba := Tema.fila(12)
-	arriba.add_child(Tema.icono("mic", 30, Tema.TINTA))
+	_ico_mic = Tema.icono("mic", 30)
+	arriba.add_child(_ico_mic)
 	_lbl_mic = Tema.negrita("")
+	_lbl_mic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_mic.clip_text = true   # el papel no cambia de ancho con el texto (con M tapaba al de al lado)
 	arriba.add_child(_lbl_mic)
 	caja.add_child(arriba)
 	_barra_mic = BarraVoz.new()
@@ -370,6 +435,7 @@ func _armar_microfono() -> void:
 	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	vol.value_changed.connect(func(v): Micro.set_ganancia(v))
 	fila.add_child(vol)
+	_vol_mic = vol
 	_btn_eco = Tema.boton_texto("Escucharme", 24, Tema.TINTA, true)
 	_btn_eco.toggle_mode = true
 	_btn_eco.tooltip_text = "Te devuelve tu propia voz. Usá auriculares."
@@ -377,6 +443,10 @@ func _armar_microfono() -> void:
 		Micro.set_eco(on)
 		_btn_eco.text = "Cortar" if on else "Escucharme")
 	fila.add_child(_btn_eco)
+	var otros := Tema.boton_texto("Volumen de los demás", 24, Tema.TINTA, true)
+	otros.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	otros.pressed.connect(_abrir_opciones)
+	caja.add_child(otros)
 
 
 func _armar_codigo() -> void:
@@ -470,6 +540,7 @@ func _armar_partida() -> void:
 	izq.add_child(_caja_cats)
 	_caja_cats.add_child(Tema.negrita("De qué salen los famosos"))
 	var grilla := GridContainer.new()
+	_grilla_cats = grilla
 	grilla.columns = 4
 	grilla.add_theme_constant_override("h_separation", 22)
 	grilla.add_theme_constant_override("v_separation", 2)
@@ -569,6 +640,53 @@ func _armar_eventos() -> void:
 	_texto_eventos()
 
 
+## Las mismas opciones del menú, y al lado el volumen de cada jugador.
+func _armar_opciones() -> void:
+	_pop_opciones = Control.new()
+	_pop_opciones.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pop_opciones.visible = false
+	_ui.add_child(_pop_opciones)
+	var sombra := ColorRect.new()
+	sombra.color = Color(0.04, 0.02, 0.01, 0.55)
+	sombra.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sombra.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			_cerrar_opciones())
+	_pop_opciones.add_child(sombra)
+	var fila := Tema.fila(44)
+	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fila.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	fila.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	fila.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pop_opciones.add_child(fila)
+	var papel := Tema.comanda()
+	papel.custom_minimum_size.x = 580
+	papel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fila.add_child(papel)
+	_volumenes = UiVolumenes.new()
+	papel.add_child(_volumenes)
+	var op = preload("res://scripts/panel_opciones.gd").new()
+	op.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	op.cerrar.connect(_cerrar_opciones)
+	fila.add_child(op)
+	Micro.estado_cambio.connect(_volumenes.actualizar)
+
+
+func _abrir_opciones() -> void:
+	Sonidos.tocar("click")
+	_volumenes.armar()
+	_pop_opciones.move_to_front()
+	_pop_opciones.visible = true
+
+
+func _cerrar_opciones() -> void:
+	if _pop_opciones == null or not _pop_opciones.visible:
+		return
+	Sonidos.tocar("click")
+	_pop_opciones.visible = false
+	_vol_mic.set_value_no_signal(Micro.ganancia)   # se pudo cambiar desde acá
+
+
 func _abrir_eventos() -> void:
 	Sonidos.tocar("click")
 	_pop_eventos.move_to_front()
@@ -583,6 +701,9 @@ func _cerrar_eventos() -> void:
 func _input(event: InputEvent) -> void:
 	if _pop_eventos and _pop_eventos.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		_cerrar_eventos()
+		get_viewport().set_input_as_handled()
+	elif _pop_opciones and _pop_opciones.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		_cerrar_opciones()
 		get_viewport().set_input_as_handled()
 
 
