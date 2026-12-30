@@ -75,6 +75,9 @@ var _tortazo: Node3D
 var _crema: UiCrema
 
 # Vendedor
+var _voz: VozRata
+var _rata_espera := 0.0             ## lo que le queda de saludo en la puerta
+var _rata_saludo := ""
 var _rata: Node3D
 var _rata_anim: AnimationPlayer
 var _rata_ruta: PackedVector3Array = PackedVector3Array()
@@ -105,6 +108,9 @@ var _con_micro: Dictionary = {}
 
 
 func _ready() -> void:
+	_voz = VozRata.new()
+	_voz.name = "VozRata"
+	add_child(_voz)
 	Micro.estado_cambio.connect(_avisar_micro)
 	_avisar_micro.call_deferred()
 
@@ -712,20 +718,22 @@ func _humo_de(h: float) -> void:
 
 func _vendedor_host(gen: int, id: int) -> void:
 	_noes = 0
-	_vendedor_inicio.rpc(id)
+	var saludo := _voz.elegir("llega")
+	_vendedor_inicio.rpc(id, saludo)
+	_charla_rata(gen)
 	if Red.es_bot(id):
 		for i in VENDEDOR_NOES:
 			get_tree().create_timer(randf_range(14.0, 18.0) + i * randf_range(1.5, 3.5)).timeout.connect(func():
 				if gen == _gen and corriendo == "vendedor":
 					_srv_no(id))
-	var hasta := _ahora() + VENDEDOR_SEG
+	var hasta := _ahora() + VENDEDOR_SEG + VozRata.duracion(saludo)
 	while _ahora() < hasta and _noes < VENDEDOR_NOES:
 		await _esperar(0.25)
 		if gen != _gen:
 			return
 		if not Red.jugadores.has(id) or (mesa.personaje_de(id) and mesa.personaje_de(id).explotado):
 			break
-	_vendedor_se_va.rpc()
+	_vendedor_se_va.rpc(_voz.elegir("ofendida"))
 	# Hasta que salga por la puerta (o un tope, por las dudas).
 	var tope := _ahora() + 25.0
 	while is_instance_valid(_rata) and _ahora() < tope:
@@ -734,6 +742,48 @@ func _vendedor_host(gen: int, id: int) -> void:
 			return
 	if gen == _gen:
 		_vendedor_fin.rpc()
+
+
+## Host: qué dice la rata y cuándo. No se calla nunca: apenas termina una frase, arranca otra.
+func _charla_rata(gen: int) -> void:
+	if VozRata.frases().is_empty():
+		return
+	var sigue := func() -> bool: return gen == _gen and is_instance_valid(_rata)
+	# Entra saludando y grita otra vez mientras corre.
+	while sigue.call() and corriendo == "vendedor" and (_rata_espera > 0.0 or not _rata_llego):
+		await _esperar(0.1)
+		if sigue.call() and corriendo == "vendedor" and not _rata_llego and _rata_espera <= 0.0 and _rata_ruta.size() > 0 \
+				and _rata.global_position.distance_to(VENDEDOR_ADENTRO) > 1.0 and _rata.global_position.x < VENDEDOR_ADENTRO.x:
+			_rata_dice.rpc(_voz.elegir("llega"))
+			break
+	while sigue.call() and corriendo == "vendedor" and not _rata_llego:
+		await _esperar(0.1)
+	# En la mesa: ofrece dos veces y después apura. Con cada "no" deja menos silencio.
+	var dichas := 0
+	while sigue.call() and corriendo == "vendedor":
+		if _noes < VENDEDOR_NOES and not _voz.hablando():
+			await _esperar(randf_range(0.7, 1.5) / (1.0 + 0.6 * _noes) if dichas > 0 else 0.0)
+			if not sigue.call() or corriendo != "vendedor":
+				break
+			if _noes < VENDEDOR_NOES and not _voz.hablando():   # en el medio le pudieron decir que no
+				var ofrece := dichas < 2 or randf() < 0.3
+				_rata_dice.rpc(_voz.elegir("ofrece" if ofrece else "tarda"))
+				dichas += 1
+		await _esperar(0.1)
+	# Se va: la ofensa al darse vuelta (va en _vendedor_se_va) y después rezonga bajito hasta la puerta.
+	await _esperar(2.8)
+	while sigue.call() and corriendo == "vendedor_sale":
+		if not _voz.hablando():
+			var frase := _voz.elegir("yendo")
+			_rata_dice.rpc(frase if frase != "" else _voz.elegir("ofendida"))
+			await _esperar(VozRata.duracion(frase) + randf_range(0.8, 1.6))
+		await _esperar(0.1)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rata_dice(frase: String) -> void:
+	if is_instance_valid(_rata):
+		_voz.decir(frase)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -747,7 +797,7 @@ func _srv_no(de: int) -> void:
 	if corriendo != "vendedor" or de != _de or _noes >= VENDEDOR_NOES:
 		return
 	_noes += 1
-	_vendedor_no.rpc(_noes)
+	_vendedor_no.rpc(_noes, _voz.elegir("no%d" % _noes) if _noes < VENDEDOR_NOES else "")
 
 
 ## El camino: puerta, alrededor de la mesa por afuera, entre dos sillas, salto, y sobre la mesa.
@@ -780,7 +830,7 @@ func _camino_rata(p: Node3D) -> PackedVector3Array:
 
 
 @rpc("authority", "call_local", "reliable")
-func _vendedor_inicio(id: int) -> void:
+func _vendedor_inicio(id: int, saludo: String) -> void:
 	corriendo = "vendedor"
 	_de = id
 	_noes = 0
@@ -798,6 +848,8 @@ func _vendedor_inicio(id: int) -> void:
 	if _rata == null:
 		return
 	mesa.add_child(_rata)
+	_voz.poner_en(_rata)
+	_rata_espera = 0.0
 	_rata.global_position = VENDEDOR_PUERTA
 	_rata.rotation.y = atan2(VENDEDOR_ADENTRO.x - VENDEDOR_PUERTA.x, VENDEDOR_ADENTRO.z - VENDEDOR_PUERTA.z)
 	_rata_ruta = _camino_rata(p)
@@ -808,6 +860,10 @@ func _vendedor_inicio(id: int) -> void:
 	_rata_volver.append(VENDEDOR_PUERTA)
 	_rata_vel = VENDEDOR_VEL
 	_rata_anim_play("caminar", _vel_anim(VENDEDOR_VEL, VENDEDOR_VEL))
+	if VozRata.duracion(saludo) > 0.0:
+		# Se planta en la puerta a saludar, mirando a la mesa. Cada compu calcula la misma pausa.
+		_rata_espera = VozRata.duracion(saludo)
+		_rata_saludo = saludo
 	if id == _yo():
 		eventos.poner_indicador("Se te acerca un vendedor…", 0.0)
 
@@ -837,6 +893,12 @@ func _rata_anim_play(nombre: String, vel := 1.0) -> void:
 		_rata_anim.play(nombre, 0.18, vel)
 
 
+## Los "hum" del bartender, solo mientras no haya frases grabadas.
+func _hum_rata(nombre: String, donde: Vector3, db: float) -> void:
+	if VozRata.frases().is_empty():
+		Sonidos.tocar_en(nombre, donde, db)
+
+
 func _cara_rata(forma: String, v: float) -> void:
 	if not is_instance_valid(_rata):
 		return
@@ -850,6 +912,15 @@ func _vendedor_paso(delta: float) -> void:
 	var p = mesa.personaje_de(_de)
 	if _rata_salto >= 0.0:
 		_saltar(delta)
+	elif _rata_espera > 0.0 and _rata.global_position.distance_to(VENDEDOR_ADENTRO) < 0.01:
+		if _rata_saludo != "":
+			_voz.decir(_rata_saludo)
+			_rata_saludo = ""
+			_rata_anim_play("hablar")
+		_rata.rotation.y = lerp_angle(_rata.rotation.y, atan2(-_rata.global_position.x, -_rata.global_position.z), minf(delta * 8.0, 1.0))
+		_rata_espera -= delta
+		if _rata_espera <= 0.0:
+			_rata_anim_play("caminar", _vel_anim(VENDEDOR_VEL, VENDEDOR_VEL))
 	elif _rata_ruta.size() > 0:
 		var obj := _rata_ruta[0]
 		if absf(obj.y - _rata.global_position.y) > 0.3:
@@ -926,7 +997,8 @@ func _al_llegar() -> void:
 		_rata_anim.play("abrir_valija", 0.18)
 		_rata_anim.queue("ofrecer")
 	_cara_rata("smile", 0.8)
-	Sonidos.tocar_en("hum_si", _rata.global_position + Vector3(0, 0.2, 0), -4.0)
+	_voz.acercar(true, _de == _yo(), 0)
+	_hum_rata("hum_si", _rata.global_position + Vector3(0, 0.2, 0), -4.0)
 	if _de == _yo():
 		eventos.poner_indicador("Negá con la cabeza para que se vaya", 0.0)
 		_neg_ext = mesa._yaw
@@ -955,7 +1027,7 @@ func _negar(_delta: float) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _vendedor_no(n: int) -> void:
+func _vendedor_no(n: int, frase: String) -> void:
 	_noes = n
 	if n >= VENDEDOR_NOES or not is_instance_valid(_rata):
 		return
@@ -968,11 +1040,13 @@ func _vendedor_no(n: int) -> void:
 		var hacia: Vector3 = p.global_position - _rata.global_position
 		hacia.y = 0.0
 		_rata.global_position += hacia.normalized() * 0.05
-	Sonidos.tocar_en("hum_que", _rata.global_position + Vector3(0, 0.2, 0), -2.0)
+	_voz.acercar(true, _de == _yo(), n)
+	_voz.decir(frase)
+	_hum_rata("hum_que", _rata.global_position + Vector3(0, 0.2, 0), -2.0)
 
 
 @rpc("authority", "call_local", "reliable")
-func _vendedor_se_va() -> void:
+func _vendedor_se_va(frase: String) -> void:
 	corriendo = "vendedor_sale"
 	eventos.poner_indicador("", 0.0)
 	if not is_instance_valid(_rata):
@@ -982,7 +1056,9 @@ func _vendedor_se_va() -> void:
 	_cara_rata("eyes_wide", 0.0)
 	_cara_rata("angry", 0.8)
 	_cara_rata("frown", 1.0)
-	Sonidos.tocar_en("hum_no", _rata.global_position + Vector3(0, 0.2, 0), 0.0)
+	_rata_espera = 0.0
+	_voz.decir(frase)
+	_hum_rata("hum_no", _rata.global_position + Vector3(0, 0.2, 0), 0.0)
 	if _rata_anim:
 		_rata_anim.play("ofendido", 0.18)
 	await _esperar(2.5)
@@ -992,6 +1068,7 @@ func _vendedor_se_va() -> void:
 	_rata_ruta = _rata_volver.duplicate()
 	_rata_salto = -1.0
 	_rata_vel = VENDEDOR_VEL_OFENDIDO
+	_voz.acercar(false, false, 0)
 	_rata_anim_play("caminar_ofendido", _vel_anim(VENDEDOR_VEL_MESA, VENDEDOR_VEL_OFENDIDO))
 
 
