@@ -36,7 +36,8 @@ var _mi_texto := ""                ## lo que dice mi hoja (solo en mi PC)
 var _impostor := 0                 ## solo host
 var _famoso := ""                  ## solo host
 var _inicio := 0                   ## solo host: quién arranca cada vuelta de palabras
-var _hablaron := 0                 ## solo host: cuántos dijeron palabra en esta vuelta
+var _dijeron: Dictionary = {}      ## solo host: los que ya dijeron su palabra en esta vuelta
+var _pend: Array = []              ## solo host: [fase, segundos, turno] que quedó frenada por un corte
 var _t_fase := 0.0
 var _seg_mostrado := -1
 var _mirando_a := 0
@@ -67,8 +68,8 @@ func _al_iniciar_servidor() -> void:
 		var texto := "IMPOSTOR" if id == _impostor else _famoso
 		if id == yo():
 			_tu_hoja(texto)
-		elif not Red.es_bot(id):
-			_tu_hoja.rpc_id(id, texto)
+		elif Red.alcanzable(id):
+			_tu_hoja.rpc_id(Red.par(id), texto)
 	# Arranca alguien distinto al de la ronda anterior
 	var candidatos: Array = orden.duplicate()
 	if candidatos.size() > 1:
@@ -104,6 +105,7 @@ func _set_fase(nueva: String, segundos: float, vivos_: Array, turno: int) -> voi
 	_t_fase = 0.0
 	_seg_mostrado = -1
 	_tiempo_vencido = false
+	_boton_apretado = false   # si no, el botón andaba solo en la primera vuelta de palabras
 	turno_idx = orden.find(turno) if turno != 0 else -1
 	mesa.resaltar_turno(turno)
 	var p = mesa.personaje_de(yo())
@@ -128,7 +130,12 @@ func _set_fase(nueva: String, segundos: float, vivos_: Array, turno: int) -> voi
 
 
 func _process(delta: float) -> void:
-	if mesa == null or fase == "" or fase == "fin":
+	if mesa == null or finalizado:
+		return
+	if esperando_a != 0:
+		_paso_espera(delta)
+		return
+	if fase == "" or fase == "fin":
 		return
 	restante = maxf(restante - delta, 0.0)
 	_t_fase += delta
@@ -161,6 +168,8 @@ func _process(delta: float) -> void:
 
 
 func _actualizar_aviso() -> void:
+	if esperando_a != 0:
+		return
 	var seg := int(ceil(restante))
 	var reloj := "%d:%02d" % [seg / 60, seg % 60]
 	var vivo := vivos.has(yo())
@@ -178,7 +187,7 @@ func _actualizar_aviso() -> void:
 		"debate":
 			var pide := ""
 			if vivo:
-				pide = "  ·  Ya pediste votar (%d/%d)" % [_listos.size(), vivos.size() / 2 + 1] if _listos.has(yo()) else "  ·  Enter: votar ya"
+				pide = "  ·  Ya pediste votar (%d/%d)" % [_listos.size(), _presentes().size() / 2 + 1] if _listos.has(yo()) else "  ·  Enter: votar ya"
 			mesa.set_turno_grande("DEBATE · %s" % reloj, "Hablen: ¿quién es el impostor?" + pide + ("  ·  Q: ver lo tuyo" if vivo else ""), seg <= 10)
 		"votar":
 			var sub := ""
@@ -190,7 +199,7 @@ func _actualizar_aviso() -> void:
 				sub = "Votaste a %s · mirá a otro y E para cambiar" % Red.nombre_de(votos[yo()])
 			else:
 				sub = "Mirá al que creés que es el impostor y apretá E"
-			mesa.set_turno_grande("VOTACIÓN · %s  (%d/%d)" % [reloj, votos.size(), vivos.size()], sub, seg <= 10)
+			mesa.set_turno_grande("VOTACIÓN · %s  (%d/%d)" % [reloj, votos.size(), _cuantos_votan()], sub, seg <= 10)
 		_:
 			mesa.set_turno_grande("")
 	mesa.set_aviso(t)
@@ -200,29 +209,127 @@ func _actualizar_aviso() -> void:
 func _fin_de_tiempo() -> void:
 	match fase:
 		"leer":
-			_hablaron = 0
-			_set_fase.rpc("palabras", TIEMPO_PALABRA, vivos, _inicio)
+			_dijeron = {}
+			_ir_a("palabras", TIEMPO_PALABRA, _proximo_a_hablar(orden.find(_inicio)))
 		"palabras":
 			_siguiente_palabra()
 		"debate":
-			_set_fase.rpc("votar", TIEMPO_VOTO, vivos, 0)
+			_ir_a("votar", TIEMPO_VOTO, 0)
 		"votar":
 			_contar_votos()
 
 
-## Host: pasa la palabra al siguiente vivo; si ya hablaron todos, a votar.
-func _siguiente_palabra() -> void:
-	_hablaron += 1
-	if _hablaron >= vivos.size():
+## Host: pasa la palabra al siguiente; si ya hablaron todos, a debatir.
+## dijo = false: no la dijo (se le cortó); si vuelve en esta misma vuelta, le toca igual.
+func _siguiente_palabra(dijo := true) -> void:
+	var id := jugador_de_turno()
+	if dijo and id != 0:
+		_dijeron[id] = true
+	_ir_a("palabras", TIEMPO_PALABRA, _proximo_a_hablar(orden.find(id) + 1))
+
+
+## Host: el primero, desde ese lugar de la ronda, que está y todavía no dijo su palabra (0 = nadie).
+func _proximo_a_hablar(desde: int) -> int:
+	for paso in orden.size():
+		var id: int = orden[posmod(desde + paso, orden.size())]
+		if vivos.has(id) and not Red.caido(id) and not _dijeron.has(id):
+			return id
+	return 0
+
+
+## Host: arranca una fase, o la deja frenada si con los que se cayeron no alcanza la gente.
+func _ir_a(nueva: String, segundos: float, turno: int) -> void:
+	var falta := _falta_gente()
+	if falta != 0:
+		_pend = [nueva, segundos, turno]
+		_esperando.rpc(falta, ESPERA_JUEGO_SEG)
+	elif nueva == "palabras" and turno == 0:
 		_set_fase.rpc("debate", TIEMPO_DEBATE, vivos, 0)
+	else:
+		_set_fase.rpc(nueva, segundos, vivos, turno)
+
+
+# --- Cortes (ver Minijuego) ---------------------------------------------------------------
+
+func en_carrera(id: int) -> bool:
+	return vivos.has(id)
+
+
+func minimo_presentes() -> int:
+	return 3   # con dos no hay votación posible
+
+
+func _presentes() -> Array:
+	return vivos.filter(func(i): return not Red.caido(i))
+
+
+func _cuantos_votan() -> int:
+	return vivos.filter(func(i): return votos.has(i) or not Red.caido(i)).size()
+
+
+## Host: ya votaron todos los que están.
+func _todos_votaron() -> bool:
+	return not votos.is_empty() and _presentes().all(func(i): return votos.has(i))
+
+
+func revisar_caidos() -> void:
+	if finalizado or esperando_a != 0 or fase == "" or fase == "fin":
+		return   # entre una fase y otra lo revisa _ir_a
+	var falta := _falta_gente()
+	if falta != 0:
+		_pausar(falta, true)
 		return
-	var n := orden.size()
-	var idx := orden.find(jugador_de_turno())
-	for paso in range(1, n + 1):
-		var otro: int = orden[(idx + paso) % n]
-		if vivos.has(otro):
-			_set_fase.rpc("palabras", TIEMPO_PALABRA, vivos, otro)
-			return
+	match fase:
+		"palabras":
+			if Red.caido(jugador_de_turno()):
+				_siguiente_palabra(false)
+		"debate":
+			if _listos.size() * 2 > _presentes().size():
+				_ir_a("votar", TIEMPO_VOTO, 0)
+		"votar":
+			if _todos_votaron():
+				_contar_votos()
+
+
+func _guardar_turno() -> void:
+	_pend = [fase, restante, jugador_de_turno()]
+
+
+func _reanudar() -> void:
+	if _pend.is_empty():
+		return
+	var p := _pend
+	_pend = []
+	var turno: int = p[2]
+	if p[0] == "palabras" and (turno == 0 or not vivos.has(turno) or Red.caido(turno)):
+		turno = _proximo_a_hablar(orden.find(turno) + 1)
+	_ir_a(p[0], maxf(p[1], 15.0), turno)
+
+
+func _al_pausar() -> void:
+	mesa.ocultar_rol()
+
+
+func _estado_extra(id: int) -> Dictionary:
+	var hoja := ""   # el que mira de afuera no sabe quién es el impostor
+	if orden.has(id) and _famoso != "":
+		hoja = "IMPOSTOR" if id == _impostor else _famoso
+	return {"fase": fase, "vivos": vivos, "votos": votos, "listos": _listos, "hoja": hoja}
+
+
+func _al_restaurar(e: Dictionary) -> void:
+	_mi_texto = e["hoja"]
+	if e["fase"] == "":
+		return
+	if e["fase"] == "fin" or esperando_a != 0:
+		fase = e["fase"]
+		vivos = e["vivos"]
+		return
+	_set_fase(e["fase"], restante, e["vivos"], jugador_de_turno())
+	_listos = e["listos"]
+	votos = e["votos"]
+	_actualizar_marcas()
+	_actualizar_aviso()
 
 
 func _contar_votos() -> void:
@@ -262,6 +369,12 @@ func _contar_votos() -> void:
 func _nueva_vuelta() -> void:
 	if finalizado:
 		return
+	if not vivos.has(_impostor):   # se lo sacó de la partida mientras se veía el resultado
+		_terminar(false)
+		return
+	if vivos.size() <= 2:
+		_terminar(true)
+		return
 	# La próxima vuelta la arranca el siguiente vivo después del que arrancó esta.
 	var n := orden.size()
 	var idx := orden.find(_inicio)
@@ -270,8 +383,8 @@ func _nueva_vuelta() -> void:
 		if vivos.has(otro):
 			_inicio = otro
 			break
-	_hablaron = 0
-	_set_fase.rpc("palabras", TIEMPO_PALABRA, vivos, _inicio)
+	_dijeron = {}
+	_ir_a("palabras", TIEMPO_PALABRA, _proximo_a_hablar(orden.find(_inicio)))
 
 
 func _terminar(gano_impostor: bool) -> void:
@@ -292,19 +405,18 @@ func _terminar(gano_impostor: bool) -> void:
 	Juego.fin_de_minijuego()
 
 
-func _al_salir(id: int) -> void:
+func _al_salir(id: int) -> bool:
 	vivos.erase(id)
 	votos.erase(id)
-	if finalizado:
-		return
+	if finalizado or (fase == "fin" and _pend.is_empty()):
+		return true   # se está viendo un resultado: después sigue _nueva_vuelta
 	if id == _impostor:
 		_terminar(false)
-	elif vivos.size() <= 2:
+		return true
+	if vivos.size() <= 2:
 		_terminar(true)
-	elif fase == "palabras" and id == jugador_de_turno():
-		_siguiente_palabra()
-	elif fase == "votar" and votos.size() >= vivos.size():
-		_contar_votos()
+		return true
+	return false
 
 
 # --- Entrada local --------------------------------------------------------------------
@@ -381,7 +493,7 @@ func _srv_listo() -> void:
 
 
 func bloquea_eventos() -> bool:
-	return finalizado or fase == "votar" or fase == "fin"
+	return super() or fase == "votar" or fase == "fin"
 
 
 func boton_habilitado() -> bool:
@@ -395,7 +507,7 @@ func _al_apretar_boton(_id: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _srv_votar(a: int) -> void:
-	if not multiplayer.is_server() or fase != "votar":
+	if not multiplayer.is_server() or fase != "votar" or esperando_a != 0:
 		return
 	var id := quien_llama()
 	if not vivos.has(id) or not vivos.has(a) or a == id or votos.get(id, 0) == a:
@@ -403,7 +515,7 @@ func _srv_votar(a: int) -> void:
 	_voto.rpc(id, a)
 	# Termina cuando votaron todos o cuando alguien ya tiene la mayoría (si son 3 y 2 votan al
 	# mismo, no hace falta esperar el minuto).
-	if votos.size() >= vivos.size() or _hay_mayoria():
+	if _todos_votaron() or _hay_mayoria():
 		_contar_votos()
 
 
@@ -420,21 +532,21 @@ func _hay_mayoria() -> bool:
 
 @rpc("any_peer", "call_local", "reliable")
 func _srv_a_votar() -> void:
-	if not multiplayer.is_server() or fase != "debate":
+	if not multiplayer.is_server() or fase != "debate" or esperando_a != 0:
 		return
 	var id := quien_llama()
 	if not vivos.has(id):
 		return
 	_listos_votar.rpc(id)
-	if _listos.size() * 2 > vivos.size():
-		_set_fase.rpc("votar", TIEMPO_VOTO, vivos, 0)
+	if _listos.size() * 2 > _presentes().size():
+		_ir_a("votar", TIEMPO_VOTO, 0)
 
 
 @rpc("authority", "call_local", "reliable")
 func _listos_votar(id: int) -> void:
 	_listos[id] = true
 	if id != yo():
-		mesa.aviso_temporal("%s quiere votar ya (%d/%d)" % [Red.nombre_de(id), _listos.size(), vivos.size() / 2 + 1])
+		mesa.aviso_temporal("%s quiere votar ya (%d/%d)" % [Red.nombre_de(id), _listos.size(), _presentes().size() / 2 + 1])
 	_actualizar_aviso()
 
 

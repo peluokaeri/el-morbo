@@ -148,7 +148,7 @@ var _sin_items := 0   ## host: el preso que en este turno no puede usar objetos
 
 
 func bloquea_eventos() -> bool:
-	return finalizado or fase == "disparo" or fase == "cargando"
+	return super() or fase == "disparo" or fase == "cargando"
 
 
 # --- Host: carga, turnos y tiros ----------------------------------------------------------
@@ -176,15 +176,20 @@ func _recargar() -> void:
 func _siguiente_turno(repite: bool) -> void:
 	if finalizado:
 		return
-	if repite and vivos.has(jugador_de_turno()):
+	repite = repite and vivos.has(jugador_de_turno()) and not Red.caido(jugador_de_turno())
+	var falta := _falta_gente()
+	if falta != 0:
+		_pausar(falta, repite)
+		return
+	if repite:
 		_set_fase.rpc("turno", vidas, vivos)
 		_set_turno.rpc(turno_idx)
 		return
 	var n := orden.size()
-	for paso in range(1, n + 1):
+	for paso in range(1, n * 2 + 1):   # dos vueltas: en la primera puede que solo se suelten esposados
 		var idx := (turno_idx + paso) % n
 		var id: int = orden[idx]
-		if not vivos.has(id):
+		if not vivos.has(id) or Red.caido(id):
 			continue
 		if esposados.has(id):
 			esposados.erase(id)
@@ -215,7 +220,7 @@ func _srv_disparar(blanco: int) -> void:
 	if not multiplayer.is_server() or fase != "turno" or finalizado:
 		return
 	var id := quien_llama()
-	if id != jugador_de_turno() or not vivos.has(blanco):
+	if id != jugador_de_turno() or not vivos.has(blanco) or Red.caido(blanco):
 		return
 	_disparar(id, blanco)
 
@@ -270,7 +275,8 @@ func _recargar_y_seguir(repite: bool) -> void:
 				lista.append(ITEMS.keys()[randi() % ITEMS.size()])
 	_cargado.rpc(n, buenas, items)
 	await get_tree().create_timer(MOSTRAR_BALAS_SEG).timeout
-	_siguiente_turno(repite)
+	if not finalizado:
+		_siguiente_turno(repite)
 
 
 func _terminar() -> void:
@@ -288,10 +294,61 @@ func _terminar() -> void:
 	Juego.fin_de_minijuego()
 
 
-func _al_salir(id: int) -> void:
+func _al_salir(id: int) -> bool:
 	vivos.erase(id)
 	if vivos.size() <= 1 and not finalizado:
 		_terminar()
+		return true
+	return false
+
+
+# --- Cortes (ver Minijuego) ---------------------------------------------------------------
+# Mientras alguien está caído no se le puede tirar, robar ni esposar.
+
+func en_carrera(id: int) -> bool:
+	return vivos.has(id)
+
+
+func al_caer(id: int) -> void:
+	if id == jugador_de_turno() and _robo_resp == -2:
+		_robo_resp = -1   # estaba eligiendo qué robar: uno al azar
+	super(id)
+
+
+func revisar_caidos() -> void:
+	if fase == "turno":   # con un tiro o un ítem en marcha, se revisa cuando termina
+		super()
+
+
+func _saltear_caido() -> void:
+	_siguiente_turno(false)
+
+
+func _reanudar() -> void:
+	_siguiente_turno(false)
+
+
+func _estado_extra(_id: int) -> Dictionary:
+	return {"fase": fase, "vidas": vidas, "vivos": vivos, "items": items, "esposados": esposados.keys(), "cortado": _facon}
+
+
+func _al_restaurar(e: Dictionary) -> void:
+	fase = e["fase"]
+	vidas = e["vidas"]
+	vivos = e["vivos"]
+	items = e["items"]
+	_set_cortado(e["cortado"])
+	_actualizar_marcadores()
+	for id in e["esposados"]:
+		var q = mesa.personaje_de(id)
+		if q:
+			var par := _modelo_item("esposas")
+			mesa.add_child(par)
+			par.global_transform = Transform3D(_basis_de(id) * ESCALA_ITEM, q.posicion_munecas())
+			_esposas_nodos[id] = par
+	var p = mesa.personaje_de(jugador_de_turno())
+	if p and fase in ["turno", "item"]:
+		p.arma_modo = "baja"
 
 
 # --- Host: ítems ------------------------------------------------------------------------
@@ -306,8 +363,8 @@ func _srv_item(indice: int, mirando: int) -> void:
 	if id == _sin_items:
 		if id == 1:
 			_preso_sin_items(id)
-		elif not Red.es_bot(id):
-			_preso_sin_items.rpc_id(id, id)
+		elif Red.alcanzable(id):
+			_preso_sin_items.rpc_id(Red.par(id), id)
 		return
 	var lista: Array = items[id]
 	if indice < 0 or indice >= lista.size():
@@ -321,6 +378,7 @@ func _srv_item(indice: int, mirando: int) -> void:
 	if jugador_de_turno() == id and vivos.has(id):
 		fase = "turno"
 		_set_fase.rpc("turno", vidas, vivos)
+		revisar_caidos()
 
 
 ## Host: aplica el ítem, avisa a todos (con lo que necesita la animación) y espera que termine.
@@ -347,7 +405,7 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 			vidas[id] = mini(int(vidas[id]) + 1, VIDAS)
 			detalle = "Recuperó una vida"
 		"esposas":
-			var obj := mirando if vivos.has(mirando) and mirando != id else _proximo_vivo(id)
+			var obj := mirando if vivos.has(mirando) and mirando != id and not Red.caido(mirando) else _proximo_vivo(id)
 			if obj != 0:
 				esposados[obj] = true
 				detalle = "%s pierde su próximo turno" % Red.nombre_de(obj)
@@ -368,14 +426,14 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 		"mano_larga":
 			# Robar (pelu, 2026-12-28): la cámara del que roba se pone arriba de los ítems del otro,
 			# elige uno y se lo guarda (no se usa en el momento).
-			var vict := mirando if vivos.has(mirando) and mirando != id and not (items[mirando] as Array).is_empty() else 0
+			var vict := mirando if vivos.has(mirando) and mirando != id and not Red.caido(mirando) and not (items[mirando] as Array).is_empty() else 0
 			if vict != 0:
 				var suyos: Array = items[vict]
 				_robo_resp = -2
 				if id == yo():
 					_elegir_robo(vict)
-				elif not Red.es_bot(id):
-					_elegir_robo.rpc_id(id, vict)
+				elif Red.alcanzable(id):
+					_elegir_robo.rpc_id(Red.par(id), vict)
 				else:
 					_robo_resp = randi() % suyos.size()
 				var espera := 0.0
@@ -417,6 +475,8 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 					_muere_empanada.rpc(id)
 					fase = "disparo"
 					await get_tree().create_timer(3.5).timeout
+					if finalizado:
+						return
 					if vivos.size() <= 1:
 						_terminar()
 					else:
@@ -428,8 +488,8 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 		var bala_s: bool = extra.get("bala_secreta", false)
 		if id == yo():
 			_secreto(secreto, es_bala, bala_s)
-		elif not Red.es_bot(id):
-			_secreto.rpc_id(id, secreto, es_bala, bala_s)
+		elif Red.alcanzable(id):
+			_secreto.rpc_id(Red.par(id), secreto, es_bala, bala_s)
 	await get_tree().create_timer(DURACION_ANIM.get(item, 2.0)).timeout
 	# Sifón (sacó la última de verdad) o moneda (la dio vuelta): si ya no queda ninguna de verdad,
 	# seguir jugando no tiene sentido (pelu): se recarga.
@@ -561,7 +621,7 @@ func _proximo_vivo(id: int) -> int:
 	var i := orden.find(id)
 	for paso in range(1, orden.size()):
 		var otro: int = orden[(i + paso) % orden.size()]
-		if vivos.has(otro):
+		if vivos.has(otro) and not Red.caido(otro):
 			return otro
 	return 0
 
@@ -812,7 +872,7 @@ func _a_quien_miro() -> int:
 	var mejor := 0
 	var mejor_ang := ANGULO_APUNTAR
 	for id in vivos:
-		if id == yo():
+		if id == yo() or Red.caido(id):
 			continue
 		var q = mesa.personaje_de(id)
 		if q == null:

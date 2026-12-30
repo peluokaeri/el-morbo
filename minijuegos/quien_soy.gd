@@ -31,6 +31,7 @@ var _entrada := ""
 var _limite_id := 0                ## a quién le corre la última chance (0 = turnos normales)
 var _ultima_chance := false
 var _mano_a_mano := false
+var _limite_pend: Array = []       ## host: [id, segundos, un_intento], última chance frenada por un corte
 var _ultimo_murio := false
 var _seg_mostrado := -1
 
@@ -58,8 +59,10 @@ func _al_iniciar_servidor() -> void:
 		visibles.erase(id)
 		if id == yo():
 			_recibir_nombres(visibles)
-		elif not Red.es_bot(id):
-			_recibir_nombres.rpc_id(id, visibles)
+		elif Red.alcanzable(id):
+			_recibir_nombres.rpc_id(Red.par(id), visibles)
+	for id in Red.mirones:
+		_recibir_nombres.rpc_id(id, _nombres)   # el que mira ve todos
 	# Arranca alguien al azar
 	turno_idx = randi() % orden.size() - 1
 	pasar_turno()
@@ -111,6 +114,8 @@ func _al_cambiar_turno(id: int) -> void:
 
 func _actualizar_aviso() -> void:
 	var id := jugador_de_turno()
+	if esperando_a != 0 and not finalizado:
+		return   # se ve el cartel de la espera
 	if id == 0 or finalizado:
 		mesa.set_aviso("")
 		mesa.set_turno_grande("")
@@ -255,7 +260,7 @@ func _srv_adivinar(texto: String) -> void:
 		var otro: int = pendientes_antes[0] if pendientes_antes[1] == id else pendientes_antes[1]
 		if _puede_adivinar(otro):
 			_mano_a_mano = true
-			_empezar_limite.rpc(otro, TIEMPO_ULTIMA, false)
+			_dar_limite(otro, TIEMPO_ULTIMA, false)
 			return
 	if _chequear_fin():
 		return
@@ -276,8 +281,93 @@ func _muerto(id: int) -> bool:
 	return not acertaron.has(id) and restantes.get(id, 0) <= 0
 
 
-func _al_salir(_id: int) -> void:
-	_chequear_fin()
+func _al_salir(id: int) -> bool:
+	if not _limite_pend.is_empty():
+		if _limite_pend[0] != id:
+			return false   # la última chance que estaba frenada sigue en pie
+		_limite_pend = []
+	return _chequear_fin()
+
+
+# --- Cortes (ver Minijuego) ----------------------------------------------------------
+
+func en_carrera(id: int) -> bool:
+	return orden.has(id) and not _muerto(id)
+
+
+func al_caer(id: int) -> void:
+	_solto.rpc(id)
+	super(id)
+
+
+func _saltear_caido() -> void:
+	if _limite_id != 0 and _limite_id == jugador_de_turno():
+		_pausar(_limite_id, true)   # su última chance no se saltea: se lo espera
+	else:
+		pasar_turno()
+
+
+func _guardar_turno() -> void:
+	if _limite_id != 0:
+		_limite_pend = [_limite_id, restante, false]
+		_limite_id = 0
+	else:
+		super()
+
+
+func _falta_para_seguir() -> int:
+	return _limite_pend[0] if not _limite_pend.is_empty() and Red.caido(_limite_pend[0]) else 0
+
+
+func _reanudar() -> void:
+	if _limite_pend.is_empty():
+		pasar_turno()
+		return
+	var l := _limite_pend
+	_limite_pend = []
+	_empezar_limite.rpc(l[0], l[1], l[2])
+
+
+## Host: arranca la última chance de "id" (o la deja frenada hasta que vuelva, si se le cortó).
+func _dar_limite(id: int, segundos: float, un_intento: bool) -> void:
+	if esperando_a != 0:
+		_sigue.rpc()
+	_limite_pend = [id, segundos, un_intento]
+	_retomar()
+
+
+func _al_pausar() -> void:
+	_escribiendo = false
+	for p in mesa.personajes.values():
+		if p.sostiene_papel():
+			p.soltar_papel()
+
+
+func _estado_extra(id: int) -> Dictionary:
+	# Lo que tiene en la frente solo lo sabe si ya lo adivinó, si perdió o si está mirando de afuera.
+	var visibles := _nombres.duplicate()
+	if _puede_adivinar(id):
+		visibles.erase(id)
+	return {"visibles": visibles, "acertaron": acertaron, "restantes": restantes, "limite": _limite_id}
+
+
+func _al_restaurar(e: Dictionary) -> void:
+	acertaron = e["acertaron"]
+	restantes = e["restantes"]
+	_limite_id = e["limite"]
+	var visibles: Dictionary = e["visibles"]
+	for id in orden:
+		var p = mesa.personaje_de(id)
+		if p == null:
+			continue
+		p.set_intentos(int(restantes.get(id, INTENTOS)), INTENTOS)
+		if acertaron.has(id):
+			p.set_cartel(str(visibles.get(id, "")), COLOR_ACIERTO)
+			p.set_texto_anotador("¡%s!" % visibles.get(id, ""), COLOR_ACIERTO)
+		elif _muerto(id):
+			p.set_texto_anotador("Afuera", COLOR_AFUERA)
+		elif visibles.has(id):
+			p.set_cartel(str(visibles[id]), COLOR_MARCADOR)
 
 
 func _sin_jugadores_disponibles() -> void:
@@ -300,7 +390,7 @@ func _chequear_fin() -> bool:
 				acompanado = true
 		if not acompanado:
 			_ultima_chance = true
-			_empezar_limite.rpc(solo, TIEMPO_ULTIMA, true)
+			_dar_limite(solo, TIEMPO_ULTIMA, true)
 			return true
 	return false
 

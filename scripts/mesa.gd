@@ -660,6 +660,7 @@ func _actualizar_jugadores() -> void:
 		p.position = Vector3(sin(ang), 0, cos(ang)) * RADIO_SILLAS
 		p.look_at(Vector3(0, 0, 0), Vector3.UP)
 		p.configurar(id, Red.nombre_de(id), Red.personaje_de(id), id == Red.mi_id())
+		p.set_desconectado(Red.caido(id))
 	var yo = personajes.get(Red.mi_id())
 	if yo != null:
 		_ojos = yo.posicion_ojos()
@@ -910,7 +911,7 @@ func _puede_gesticular() -> bool:
 ## Gesto con las manos: lo ven todos.
 @rpc("any_peer", "call_local", "reliable")
 func _gesto(clave: String) -> void:
-	var id := multiplayer.get_remote_sender_id()
+	var id := Red.remitente()
 	if id == 0:
 		id = Red.mi_id()
 	if not gestos_permitidos().has(clave):

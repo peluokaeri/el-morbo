@@ -124,7 +124,7 @@ func _avisar_micro() -> void:
 @rpc("any_peer", "call_local", "reliable")
 func _srv_micro(si: bool) -> void:
 	if multiplayer.is_server():
-		var de := multiplayer.get_remote_sender_id()
+		var de := Red.remitente()
 		_con_micro[de if de != 0 else 1] = si
 
 
@@ -145,7 +145,7 @@ func _esperar(seg: float) -> void:
 func _vivos() -> Array:
 	var r: Array = []
 	for id in mesa.personajes:
-		if not mesa.personajes[id].explotado and Red.jugadores.has(id):
+		if not mesa.personajes[id].explotado and Red.presente(id):
 			r.append(id)
 	return r
 
@@ -194,7 +194,7 @@ func correr(clave: String) -> void:
 				await _esperar(0.25)
 				if gen != _gen:
 					return
-				if not Red.jugadores.has(id) or (mesa.personaje_de(id) and mesa.personaje_de(id).explotado):
+				if not Red.presente(id) or (mesa.personaje_de(id) and mesa.personaje_de(id).explotado):
 					break
 			if clave == "cumple":
 				_cumple_fin.rpc(id, _resultado == "sopló")
@@ -246,7 +246,7 @@ func _bot(clave: String, id: int, dur: float, gen: int) -> void:
 func _avisar(que: String) -> void:
 	if not multiplayer.is_server():
 		return
-	var de := multiplayer.get_remote_sender_id()
+	var de := Red.remitente()
 	_srv_aviso(que, de if de != 0 else 1)
 
 
@@ -472,7 +472,7 @@ func _silla(delta: float) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _ladeo_de(x: float) -> void:
-	if multiplayer.get_remote_sender_id() == _de:
+	if Red.remitente() == _de:
 		_x = clampf(x, -1.0, 1.0)
 
 
@@ -532,7 +532,7 @@ func _apagar_vela() -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _vela(n: int) -> void:
-	var de := multiplayer.get_remote_sender_id()
+	var de := Red.remitente()
 	if de != 0 and de != _de:
 		return
 	_velas = mini(_velas, n - 1)
@@ -730,7 +730,7 @@ func _vendedor_host(gen: int, id: int) -> void:
 		await _esperar(0.25)
 		if gen != _gen:
 			return
-		if not Red.jugadores.has(id) or (mesa.personaje_de(id) and mesa.personaje_de(id).explotado):
+		if not Red.presente(id) or (mesa.personaje_de(id) and mesa.personaje_de(id).explotado):
 			break
 	_vendedor_se_va.rpc(_voz.elegir("ofendida"))
 	# Hasta que salga por la puerta (o un tope, por las dudas).
@@ -796,7 +796,7 @@ func _rata_dice(frase: String) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func _decir_no() -> void:
 	if multiplayer.is_server():
-		var de := multiplayer.get_remote_sender_id()
+		var de := Red.remitente()
 		_srv_no(de if de != 0 else 1)
 
 
@@ -1098,3 +1098,19 @@ func _sacar_rata() -> void:
 	_rata = null
 	_rata_ruta = PackedVector3Array()
 	_rata_salto = -1.0
+
+
+# --- Para el que vuelve o entra a mirar en medio de un evento ---------------------------
+
+func estado() -> Dictionary:
+	return {"corriendo": corriendo, "de": _de, "humo": _humo}
+
+
+## Si está la rata vendedora, el que entra no la ve: se va sola en un rato.
+func restaurar(e: Dictionary) -> void:
+	match e["corriendo"]:
+		"modorra", "silla", "cumple":
+			_inicio(e["corriendo"], e["de"])
+		"parrilla":
+			_parrilla(true)
+			_humo = e["humo"]

@@ -165,7 +165,7 @@ func intentar_tomar() -> bool:
 func _srv_tomar() -> void:
 	if not multiplayer.is_server():
 		return
-	var id := multiplayer.get_remote_sender_id()
+	var id := Red.remitente()
 	if id == 0:
 		id = 1
 	if _tomando.has(id) or int(_sorbos.get(id, 0)) <= 0:
@@ -267,7 +267,7 @@ func intentar_tirar() -> bool:
 func _srv_tirar(objetivo: int, punto: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
-	var id := multiplayer.get_remote_sender_id()
+	var id := Red.remitente()
 	if id == 0:
 		id = 1
 	var p = mesa.personaje_de(id)
@@ -388,6 +388,29 @@ func _aviso_local() -> void:
 			t += "Maníes: clic izquierdo (%d de %d)" % [_mis_manies, MANIES_CARGA]
 	_lbl.text = t
 	_lbl.visible = true
+
+
+## Host: qué premios hay en la mesa, para el que vuelve o entra a mirar.
+func estado() -> Dictionary:
+	var servidos := {}
+	for id in _sorbos:   # si todavía se lo están llevando, al que entra ya le aparece servido
+		servidos[id] = [int(_sorbos[id]), int(_balas.get(id, MANIES_CARGA))]
+	return {"servidos": servidos, "sin_premio": _sin_premio}
+
+
+func restaurar(e: Dictionary) -> void:
+	_sin_premio = e["sin_premio"]
+	for id in e["servidos"]:
+		var p = mesa.personaje_de(id)
+		if p == null or p.explotado:
+			continue
+		if int(e["servidos"][id][0]) > 0:
+			p.poner_cerveza(int(e["servidos"][id][0]))
+		p.poner_manies(true)
+		if id == Red.mi_id():
+			var quedan: int = e["servidos"][id][1]
+			_mis_manies = quedan if quedan > 0 else MANIES_CARGA
+	_aviso_local()
 
 
 ## Al terminar la partida se van los premios (y el bartender vuelve a lo suyo).

@@ -70,7 +70,7 @@ func _ahora() -> float:
 
 func _en_juego(id: int) -> bool:
 	var p = mesa.personaje_de(id) if mesa else null
-	if p == null or p.explotado or not Red.jugadores.has(id):
+	if p == null or p.explotado or not Red.presente(id):
 		return false
 	return mesa.minijuego != null and mesa.minijuego.puede_jugar(id)
 
@@ -78,7 +78,7 @@ func _en_juego(id: int) -> bool:
 func _vivos() -> Array:
 	var r: Array = []
 	for id in mesa.personajes:
-		if not mesa.personajes[id].explotado and Red.jugadores.has(id):
+		if not mesa.personajes[id].explotado and Red.presente(id):
 			r.append(id)
 	return r
 
@@ -210,7 +210,7 @@ func _pasa(a: int) -> void:
 func _srv_pasar(a: int) -> void:
 	if not multiplayer.is_server() or corriendo != "cuenta":
 		return
-	var de := multiplayer.get_remote_sender_id()
+	var de := Red.remitente()
 	if de == 0:
 		de = 1
 	if de != _cuenta_de or a == de or not _en_juego(a):
@@ -443,7 +443,7 @@ func _platos_host(gen: int) -> void:
 			bot_t = _ahora() + randf_range(4.0, 8.0)
 			_platos_quedan -= 1
 			_platos_saco.rpc(id, _platos_quedan)
-	if _platos_quedan <= 0 and not es_turno:
+	if (_platos_quedan <= 0 or not Red.presente(id)) and not es_turno:
 		mj.salteados.erase(id)   # los lavó a tiempo: no pierde nada
 	_platos_fin.rpc(id)
 
@@ -586,7 +586,7 @@ func camara_evento() -> Variant:
 func _srv_platos() -> void:
 	if not multiplayer.is_server() or corriendo != "platos":
 		return
-	var de := multiplayer.get_remote_sender_id()
+	var de := Red.remitente()
 	if de == 0:
 		de = 1
 	if de != _platos_de or _platos_quedan <= 0:
@@ -635,7 +635,7 @@ func _platos_saco(id: int, quedan: int) -> void:
 ## El que lava manda dónde está la esponja (para que los demás lo vean fregar).
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _esponja_de(pos: Vector2) -> void:
-	if multiplayer.get_remote_sender_id() == _platos_de:
+	if Red.remitente() == _platos_de:
 		_esponja_local = pos
 
 
@@ -702,10 +702,10 @@ func _ultimo_host(gen: int) -> void:
 		await _esperar(0.2)
 		if gen != _gen:
 			return
-		var faltan := _participan.filter(func(i): return Red.jugadores.has(i) and not _hicieron.has(i))
+		var faltan := _participan.filter(func(i): return Red.presente(i) and not _hicieron.has(i))
 		if faltan.size() <= 1:
 			break
-	var perdedores := _participan.filter(func(i): return Red.jugadores.has(i) and not _hicieron.has(i))
+	var perdedores := _participan.filter(func(i): return Red.presente(i) and not _hicieron.has(i))
 	if perdedores.is_empty() and not _hicieron.is_empty():
 		perdedores = [_hicieron[-1]]
 	_ultimo_fin.rpc(perdedores)
@@ -773,3 +773,19 @@ func _poner_sordo(si: bool) -> void:
 				break
 		_sordo = null
 		AudioServer.set_bus_volume_db(bus, AudioServer.get_bus_volume_db(bus) + 4.0)
+
+
+# --- Para el que vuelve o entra a mirar en medio de un evento ---------------------------
+
+func estado() -> Dictionary:
+	return {"corriendo": corriendo, "cuenta_de": _cuenta_de, "cuenta_resta": _cuenta_fin - _ahora(),
+		"platos_de": _platos_de, "platos_quedan": _platos_quedan}
+
+
+func restaurar(e: Dictionary) -> void:
+	match e["corriendo"]:
+		"cuenta":
+			_cuenta_inicio(e["cuenta_de"], e["cuenta_resta"])
+		"platos":
+			_platos_inicio(e["platos_de"])
+			_platos_saco(e["platos_de"], e["platos_quedan"])

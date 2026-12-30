@@ -203,7 +203,7 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 		clave = personaje
 		_cargar_modelo()
 	_lbl_nombre.text = nombre
-	_lbl_nombre.visible = not local
+	_lbl_nombre.visible = not local and not explotado
 	if _mod:
 		_mod.ocultar_cabeza = local
 	if local:
@@ -213,6 +213,13 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 		if nombre != nombre_voz:
 			nombre_voz = nombre
 			Micro.set_volumen_jugador(id, nombre, Micro.volumen_jugador(nombre), false)
+
+
+## Se le cortó: el cuerpo queda en su silla, quieto, hasta que vuelva.
+func set_desconectado(si: bool) -> void:
+	if si:
+		_lbl_nombre.text = Red.nombre_de(peer_id) + "\n(desconectado)"
+		_boca_obj = 0.0
 
 
 ## Mi propio cuerpo visto desde adentro: sin caras traseras y con lo que está a menos de
@@ -609,36 +616,15 @@ func _tono_voz() -> void:
 func _reventar() -> void:
 	get_tree().call_group("bartender", "reaccionar_explosion", global_position)
 	get_tree().call_group("bodegon", "set_animo", "muerte", 3.5)
-	_inflando = -1.0
-	explotado = true
-	_t_muerto = 0.0
-	# Con el cuello cortado del modelo la cabeza no se achica (eso juntaba el cuello en un punto):
-	# se esconden sus materiales (los que terminan en "__cabeza").
-	_mod.sin_cabeza = not _munon_modelo
-	_mod.escala_cabeza = Vector3.ONE
-	if _munon_modelo:
-		_tapar_cabeza(true)
-	_papel.visible = false
-	_lbl_nombre.visible = false
-	_hoja.visible = false
-	_boca_obj = 0.0
+	_quedar_sin_cabeza()
 	var cabeza := posicion_ojos()
 	var frente := -global_basis.z
 	var mesa = Juego.mesa
 	var sangre: Node3D = mesa.contenedor_sangre() if mesa else get_parent()
 	var color: Color = Catalogo.datos(clave).get("color", Color(0.8, 0.6, 0.5))
 	Gore.explotar(sangre, cabeza, frente, color)
-	# Muñón y chorro que sale del cuello unos segundos
-	var n_sangre := Gore.nivel()
-	if _munon:
-		_munon.visible = true
-		if _munon_modelo:
-			# Sangre "Nada": el corte gris oscuro, sin carne.
-			_munon.material_override = _mat_munon_gris() if n_sangre >= 2 else null
-		else:
-			(_munon.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.02, 0.03) if n_sangre < 2 else Color(0.12, 0.1, 0.1)
-	if _chorro and n_sangre < 2:
-		_chorro.amount = 220 if n_sangre == 0 else 50
+	if _chorro and Gore.nivel() < 2:
+		_chorro.amount = 220 if Gore.nivel() == 0 else 50
 		_chorro.restart()
 		_chorro.emitting = true
 		get_tree().create_timer(4.0).timeout.connect(func():
@@ -653,6 +639,39 @@ func _reventar() -> void:
 			p.manchar(cabeza, clampf(1.6 - dist * 0.35, 0.35, 1.0))
 			p.reaccionar("explosion", cabeza)
 	Sonidos.tocar("explosion", 2.0)
+
+
+## Ya había perdido cuando entraste (o volviste): el cuerpo caído, sin la explosión.
+func quedar_muerto() -> void:
+	if explotado or _mod == null:
+		return
+	_quedar_sin_cabeza()
+	_t_muerto = 10.0
+
+
+func _quedar_sin_cabeza() -> void:
+	_inflando = -1.0
+	explotado = true
+	_t_muerto = 0.0
+	# Con el cuello cortado del modelo la cabeza no se achica (eso juntaba el cuello en un punto):
+	# se esconden sus materiales (los que terminan en "__cabeza").
+	_mod.sin_cabeza = not _munon_modelo
+	_mod.escala_cabeza = Vector3.ONE
+	if _munon_modelo:
+		_tapar_cabeza(true)
+	_papel.visible = false
+	_lbl_nombre.visible = false
+	_hoja.visible = false
+	_boca_obj = 0.0
+	# Muñón
+	var n_sangre := Gore.nivel()
+	if _munon:
+		_munon.visible = true
+		if _munon_modelo:
+			# Sangre "Nada": el corte gris oscuro, sin carne.
+			_munon.material_override = _mat_munon_gris() if n_sangre >= 2 else null
+		else:
+			(_munon.material_override as StandardMaterial3D).albedo_color = Color(0.5, 0.02, 0.03) if n_sangre < 2 else Color(0.12, 0.1, 0.1)
 
 
 ## Le salta sangre desde "origen": manchas que siguen su cabeza y pecho y se van solas.

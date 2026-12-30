@@ -79,9 +79,9 @@ func _al_teclear(event: InputEvent) -> void:
 func _srv_mensaje(texto: String) -> void:
 	if not multiplayer.is_server():
 		return
-	var id := multiplayer.get_remote_sender_id()
+	var id := Red.remitente()
 	if id == 0:
-		id = multiplayer.get_unique_id()
+		id = Red.mi_id()
 	if not Red.jugadores.has(id):
 		return
 	var ahora := _ahora()

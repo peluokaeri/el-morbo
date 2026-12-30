@@ -26,9 +26,20 @@ var codigo_sala := ""
 var _entrada_pedida := false
 var _conectando := false
 
-## peer_id -> {"nombre": String, "asiento": int, "personaje": String}
+## id -> {"nombre": String, "asiento": int, "personaje": String}
+## El id es el número de red con el que se sentó y no cambia más, aunque se le corte y vuelva a entrar
+## con otro número de red: ese queda en "par" (ver par() y remitente()). "caido": true = se le cortó y
+## se le guarda el lugar en la partida.
 var jugadores: Dictionary = {}
-var _espera: Dictionary = {}    ## Solo host. id -> {nombre, personaje}: entraron con una ronda en curso.
+## Los que entraron con la partida empezada: miran y juegan en la próxima. id -> {nombre, personaje}.
+var mirones: Dictionary = {}
+const ESPERA_CAIDO_SEG := 180.0  ## lo que se le guarda el lugar en la partida al que se le cortó
+const SIN_SENAL_SEG := 2.0       ## sin noticias de alguien durante esto = se le cortó (la red tarda más en darse cuenta)
+var _caido_t: Dictionary = {}    ## Solo host. id -> segundos desde que se le cortó
+var _senal: Dictionary = {}      ## Solo host. número de red -> cuándo llegó lo último
+var _logico: Dictionary = {}     ## número de red -> id, de los que volvieron a entrar
+var _mi_id := 0                  ## mi id si volví a una partida en curso (0 = mi número de red)
+var _adentro := false            ## ya me dieron la bienvenida (la mesa ya está armada)
 var _ausentes: Dictionary = {}  ## Solo host. nombre en minúscula -> {asiento, personaje, puntos}: se cayeron.
 var mi_nombre := ""
 
@@ -49,7 +60,9 @@ func hostear(nombre: String) -> void:
 	cerrar()
 	mi_nombre = nombre
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_server(PUERTO, MAX_JUGADORES - 1)
+	# Lugar de sobra: el que se cayó puede volver antes de que la red suelte su conexión vieja.
+	# El tope de la mesa lo pone _recibir.
+	var err := peer.create_server(PUERTO, MAX_JUGADORES + 3)
 	if err != OK:
 		error_conexion.emit("No pude abrir el puerto %d. ¿Ya hay otra partida abierta en esta PC?" % PUERTO)
 		return
@@ -223,7 +236,7 @@ func _on_eos_terminado(motivo) -> void:
 	if modo != Modo.EPIC or motivo == HMultiplayer.EndReason.LEFT or not en_partida():
 		return
 	cerrar()
-	desconectado.emit("Se cortó la conexión con la sala.")
+	desconectado.emit("Se cortó la conexión con la sala. Si sigue abierta, entrá de nuevo con el mismo nombre y seguís jugando.")
 
 
 ## Salir de la partida por voluntad propia.
@@ -245,8 +258,13 @@ func cerrar() -> void:
 	codigo_sala = ""
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	jugadores = {}
-	_espera = {}
+	mirones = {}
 	_ausentes = {}
+	_caido_t = {}
+	_senal = {}
+	_logico = {}
+	_mi_id = 0
+	_adentro = false
 	Juego.reiniciar()
 
 
@@ -260,7 +278,62 @@ func soy_host() -> bool:
 
 
 func mi_id() -> int:
-	return multiplayer.get_unique_id()
+	return _mi_id if _mi_id != 0 else multiplayer.get_unique_id()
+
+
+## Número de red de un jugador, para usar en rpc_id(). (El id no sirve: el que volvió tiene otro.)
+func par(id: int) -> int:
+	return int(jugadores.get(id, {}).get("par", id))
+
+
+## Quién mandó la RPC que se está ejecutando (su id de jugador; 0 = yo mismo).
+## Usar siempre esto en vez de multiplayer.get_remote_sender_id().
+func remitente() -> int:
+	return _id_de(multiplayer.get_remote_sender_id())
+
+
+func _id_de(num: int) -> int:
+	if _logico.has(num):
+		return _logico[num]
+	if jugadores.has(num) and par(num) != num:
+		return -1   # la conexión vieja de alguien que ya volvió con otra
+	return num
+
+
+## Se le cortó en plena partida y se le está guardando el lugar.
+func caido(id: int) -> bool:
+	return bool(jugadores.get(id, {}).get("caido", false))
+
+
+## Está en la partida y conectado (los bots, siempre).
+func presente(id: int) -> bool:
+	return jugadores.has(id) and not caido(id)
+
+
+## Se le puede mandar una RPC a su PC (no soy yo, no es un bot y está conectado).
+func alcanzable(id: int) -> bool:
+	return id != mi_id() and not es_bot(id) and (presente(id) or mirones.has(id))
+
+
+func _poner_jugadores(lista: Dictionary, miran: Dictionary) -> void:
+	jugadores = lista
+	mirones = miran
+	_indexar()
+	jugadores_cambiaron.emit()
+
+
+func _indexar() -> void:
+	_logico = {}
+	for id in jugadores:
+		if jugadores[id].has("par"):
+			_logico[int(jugadores[id]["par"])] = id
+
+
+## Solo host: manda la lista a todos (y se entera él mismo).
+func _avisar_jugadores() -> void:
+	_indexar()
+	_sync_jugadores.rpc(jugadores, mirones)
+	jugadores_cambiaron.emit()
 
 
 func personaje_de(id: int) -> String:
@@ -294,14 +367,13 @@ func _personaje_preferido(asiento: int) -> String:
 func _pedir_personaje(clave: String) -> void:
 	if not multiplayer.is_server() or not Catalogo.existe(clave) or not Juego.en_lobby:  # solo en el lobby
 		return
-	var id := multiplayer.get_remote_sender_id()
+	var id := remitente()
 	if id == 0:
 		id = 1
 	if not jugadores.has(id):
 		return
 	jugadores[id]["personaje"] = clave
-	_sync_jugadores.rpc(jugadores)
-	jugadores_cambiaron.emit()
+	_avisar_jugadores()
 
 
 ## Voz: paquetes de audio comprimido (canal 1, para no trabar los mensajes del juego).
@@ -312,18 +384,18 @@ func enviar_voz(bytes: PackedByteArray) -> void:
 
 @rpc("any_peer", "call_remote", "unreliable", 1)
 func _voz(bytes: PackedByteArray) -> void:
-	Micro.recibir_voz(multiplayer.get_remote_sender_id(), bytes)
+	Micro.recibir_voz(remitente(), bytes)
 
 
 ## Susurro: la voz va a un solo jugador (el de al lado).
 func enviar_susurro(a: int, bytes: PackedByteArray) -> void:
-	if en_partida() and jugadores.has(a) and a != mi_id() and not es_bot(a):
-		_susurro.rpc_id(a, bytes)
+	if en_partida() and jugadores.has(a) and alcanzable(a):
+		_susurro.rpc_id(par(a), bytes)
 
 
 @rpc("any_peer", "call_remote", "unreliable", 1)
 func _susurro(bytes: PackedByteArray) -> void:
-	Micro.recibir_susurro(multiplayer.get_remote_sender_id(), bytes)
+	Micro.recibir_susurro(remitente(), bytes)
 
 
 ## Avisa a todos que empezaste (a = id) o dejaste (a = 0) de susurrar: se ve el 🤫.
@@ -334,7 +406,7 @@ func avisar_susurro(a: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _estado_susurro(a: int) -> void:
-	var id := multiplayer.get_remote_sender_id()
+	var id := remitente()
 	if id == 0:
 		id = mi_id()
 	Micro.set_susurro(id, a)
@@ -384,8 +456,7 @@ func agregar_bot() -> void:
 	var pj: String = libres.pick_random() if not libres.is_empty() else Catalogo.por_defecto(asiento)
 	var id := BOT_BASE + n
 	jugadores[id] = {"nombre": "Bot %d" % n, "asiento": asiento, "personaje": pj, "bot": true}
-	_sync_jugadores.rpc(jugadores)
-	jugadores_cambiaron.emit()
+	_avisar_jugadores()
 
 
 ## Solo host, en el lobby: saca el último bot que entró.
@@ -399,8 +470,7 @@ func sacar_bot() -> void:
 	var id: int = lista[-1]
 	jugadores.erase(id)
 	Juego.jugador_salio(id)
-	_sync_jugadores.rpc(jugadores)
-	jugadores_cambiaron.emit()
+	_avisar_jugadores()
 
 
 ## Solo host: hacia dónde mira un bot (a todos, como el estado de un jugador de verdad).
@@ -421,6 +491,8 @@ func _estado_bot(id: int, yaw: float, pitch: float) -> void:
 func nombre_de(id: int) -> String:
 	if jugadores.has(id):
 		return jugadores[id]["nombre"]
+	if mirones.has(id):
+		return mirones[id]["nombre"]
 	return "???"
 
 
@@ -448,15 +520,17 @@ func mis_ips() -> Array:
 ## Manda a todos hacia dónde miro y cuánto abro la boca (lo llama la Mesa).
 ## Va por Red (que existe siempre) para no fallar si alguien todavía no cargó la mesa.
 func enviar_estado(yaw: float, pitch: float, boca: float) -> void:
-	if en_partida() and jugadores.size() > 1:
+	if en_partida() and jugadores.size() + mirones.size() > 1:
 		_estado.rpc(yaw, pitch, boca)
 
 
 @rpc("any_peer", "call_remote", "unreliable")
 func _estado(yaw: float, pitch: float, boca: float) -> void:
+	if multiplayer.is_server():
+		_senal[multiplayer.get_remote_sender_id()] = _ahora()
 	var mesa = Juego.mesa
 	if mesa != null:
-		mesa.recibir_estado(multiplayer.get_remote_sender_id(), yaw, pitch, boca)
+		mesa.recibir_estado(remitente(), yaw, pitch, boca)
 
 
 # --- Internos ----------------------------------------------------------------
@@ -472,25 +546,91 @@ func _on_connected_to_server() -> void:
 func _pedir_entrar(nombre: String, version: String, personaje: String) -> void:
 	if not multiplayer.is_server():
 		return
-	var id := multiplayer.get_remote_sender_id()
+	var num := multiplayer.get_remote_sender_id()
 	if version != VERSION:
-		_version_rechazada.rpc_id(id, VERSION, url_descarga())
+		_version_rechazada.rpc_id(num, VERSION, url_descarga())
 		return
-	if Juego.en_minijuego:
-		# No lo echamos: espera afuera y entra apenas termine la ronda.
-		if jugadores.size() + _espera.size() >= MAX_JUGADORES:
-			_rechazar.rpc_id(id, "La mesa está llena.")
+	_senal[num] = _ahora()
+	_recibir(num, nombre.strip_edges().substr(0, 20), personaje)
+
+
+func _ahora() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## Solo host: alguien quiere entrar. Si es el que se cayó (mismo nombre), vuelve a su lugar y sigue
+## jugando; si no, se sienta, o mira hasta la próxima si ya empezaron.
+func _recibir(num: int, nombre: String, personaje: String, ya_espere := false) -> void:
+	var otro := _con_nombre(nombre)
+	if otro != 0 and not caido(otro):
+		# Hay uno con ese nombre y la red lo da por conectado. ¿Es otra persona, o es él mismo que
+		# volvió antes de que se notara el corte? Se sabe por si sigue dando señales.
+		if _ahora() - float(_senal.get(par(otro), 0.0)) >= SIN_SENAL_SEG:
+			_echar(par(otro))
+		elif not ya_espere:
+			await get_tree().create_timer(SIN_SENAL_SEG + 0.5).timeout
+			if soy_host() and num in multiplayer.get_peers():
+				_recibir(num, nombre, personaje, true)
 			return
-		_espera[id] = {"nombre": nombre, "personaje": personaje}
-		_esperar.rpc_id(id)
+	if otro != 0 and caido(otro):
+		_volver(otro, num)
+	elif Juego.en_minijuego:
+		_mirar(num, nombre, personaje)
+	else:
+		_admitir(num, nombre, personaje)
+
+
+## Solo host: id del que se llama así (0 = nadie). Primero los que se cayeron.
+func _con_nombre(nombre: String) -> int:
+	var r := 0
+	for id in jugadores:
+		if nombre == "" or id == 1 or es_bot(id) or String(jugadores[id]["nombre"]).to_lower() != nombre.to_lower():
+			continue
+		if caido(id):
+			return id
+		r = id
+	return r
+
+
+## Solo host: suelta una conexión que ya no contesta, sin esperar a que la red se dé cuenta.
+func _echar(num: int) -> void:
+	_on_peer_disconnected(num)
+	if num in multiplayer.get_peers():
+		(multiplayer as SceneMultiplayer).disconnect_peer(num)
+
+
+## Solo host: el que se había caído vuelve a la partida en curso, tal como estaba.
+func _volver(id: int, num: int) -> void:
+	_caido_t.erase(id)
+	jugadores[id].erase("caido")
+	jugadores[id].erase("par")
+	if num != id:
+		jugadores[id]["par"] = num
+	_indexar()
+	_bienvenida.rpc_id(num, jugadores, mirones, id, Juego.en_lobby)
+	_avisar_jugadores()
+	Juego.sincronizar_a(id)
+	Juego.mandar_partida(id)
+	Juego.jugador_volvio(id)
+	_aviso_mesa.rpc("%s volvió a la partida" % nombre_de(id))
+
+
+## Solo host: entró con la partida empezada. Mira de afuera y se sienta cuando termina.
+func _mirar(num: int, nombre: String, personaje: String) -> void:
+	if jugadores.size() + mirones.size() >= MAX_JUGADORES:
+		_rechazar.rpc_id(num, "La mesa está llena.")
 		return
-	_admitir(id, nombre, personaje)
+	mirones[num] = {"nombre": nombre if nombre != "" else "Mirón", "personaje": personaje}
+	_bienvenida.rpc_id(num, jugadores, mirones, num, Juego.en_lobby)
+	_avisar_jugadores()
+	Juego.sincronizar_a(num)
+	Juego.mandar_partida(num)
+	_aviso_mesa.rpc("%s entró a mirar y juega en la próxima" % nombre_de(num))
 
 
 ## Solo host: lo sienta en la mesa. Si es alguien que se había caído (mismo nombre),
 ## vuelve a su silla, con su personaje y sus puntos.
 func _admitir(id: int, nombre: String, personaje: String) -> void:
-	nombre = nombre.strip_edges().substr(0, 20)
 	var vuelve: Dictionary = _ausentes.get(nombre.to_lower(), {}) if nombre != "" else {}
 	var asiento := -1
 	if not vuelve.is_empty() and _asiento_libre_es(int(vuelve["asiento"])):
@@ -509,9 +649,8 @@ func _admitir(id: int, nombre: String, personaje: String) -> void:
 	if not Catalogo.existe(personaje):
 		personaje = Catalogo.por_defecto(asiento)
 	jugadores[id] = {"nombre": nombre, "asiento": asiento, "personaje": personaje}
-	_bienvenida.rpc_id(id, jugadores)
-	_sync_jugadores.rpc(jugadores)
-	jugadores_cambiaron.emit()
+	_bienvenida.rpc_id(id, jugadores, mirones, id, Juego.en_lobby)
+	_avisar_jugadores()
 	Juego.sincronizar_a(id)
 	if not vuelve.is_empty():
 		Juego.puntajes_cambiaron.emit()
@@ -519,20 +658,43 @@ func _admitir(id: int, nombre: String, personaje: String) -> void:
 	_aviso_mesa.rpc(("%s volvió a la mesa" if not vuelve.is_empty() else "%s se sentó a la mesa") % nombre)
 
 
-## Solo host: cuando termina una ronda, entran los que esperaban.
+## Solo host: cuando termina una ronda se sientan los que miraban. A los que no volvieron se los
+## saca de la mesa (la silla y los puntos se les guardan por si vuelven).
 func admitir_espera() -> void:
-	if not multiplayer.is_server():
+	if not soy_host() or Juego.en_minijuego:
 		return
-	var lista := _espera.duplicate()
-	_espera.clear()
-	for id in lista:
-		if id in multiplayer.get_peers():
-			_admitir(id, String(lista[id]["nombre"]), String(lista[id]["personaje"]))
+	for id in jugadores.keys():
+		if caido(id):
+			sacar_caido(id)
+	var lista := mirones.duplicate()
+	mirones.clear()
+	for num in lista:
+		if num in multiplayer.get_peers():
+			_admitir(num, String(lista[num]["nombre"]), String(lista[num]["personaje"]))
 
 
-@rpc("authority", "call_remote", "reliable")
-func _esperar() -> void:
-	progreso.emit("Hay una ronda en curso. Entrás a la mesa apenas termine...")
+func _process(delta: float) -> void:
+	for id in _caido_t.keys():
+		_caido_t[id] += delta
+		if _caido_t[id] >= ESPERA_CAIDO_SEG:
+			sacar_caido(id)
+
+
+## Solo host: no se lo espera más, la partida sigue sin él. Si vuelve, mira hasta la próxima.
+func sacar_caido(id: int) -> void:
+	if not soy_host() or not caido(id):
+		return
+	_caido_t.erase(id)
+	_sacar(id)
+
+
+func _sacar(id: int) -> void:
+	var d: Dictionary = jugadores[id]
+	_ausentes[String(d["nombre"]).to_lower()] = {
+		"asiento": d["asiento"], "personaje": d["personaje"], "puntos": Juego.puntajes.get(id, 0)}
+	jugadores.erase(id)
+	_avisar_jugadores()
+	Juego.jugador_salio(id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -542,16 +704,22 @@ func _aviso_mesa(texto: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _bienvenida(lista: Dictionary) -> void:
-	jugadores = lista
-	conectado.emit()
-	jugadores_cambiaron.emit()
+func _bienvenida(lista: Dictionary, miran: Dictionary, soy: int, lobby: bool) -> void:
+	_mi_id = soy
+	if not _adentro:
+		_adentro = true
+		jugadores = lista
+		mirones = miran
+		_indexar()
+		Juego.en_lobby = lobby
+		conectado.emit()
+	_poner_jugadores(lista, miran)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _sync_jugadores(lista: Dictionary) -> void:
-	jugadores = lista
-	jugadores_cambiaron.emit()
+func _sync_jugadores(lista: Dictionary, miran: Dictionary) -> void:
+	if _adentro:   # si todavía no me dejaron entrar, no es para mí
+		_poner_jugadores(lista, miran)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -571,23 +739,31 @@ func _fallar(motivo: String) -> void:
 	error_conexion.emit(motivo)
 
 
-func _on_peer_disconnected(id: int) -> void:
+func _on_peer_disconnected(num: int) -> void:
+	_senal.erase(num)
+	var id := _id_de(num)
+	if id == -1:
+		return   # la conexión vieja de alguien que ya volvió
 	Micro.set_susurro(id, 0)
 	if Micro.susurro_a == id:
 		Micro.susurro_a = 0
 	if not multiplayer.is_server():
 		return
-	_espera.erase(id)
-	if not jugadores.has(id):
+	if mirones.has(id):
+		mirones.erase(id)
+		_avisar_jugadores()
 		return
-	var d: Dictionary = jugadores[id]
-	_ausentes[String(d["nombre"]).to_lower()] = {
-		"asiento": d["asiento"], "personaje": d["personaje"], "puntos": Juego.puntajes.get(id, 0)}
-	jugadores.erase(id)
-	_aviso_mesa.rpc("%s se desconectó. Si entra de nuevo con el mismo nombre, vuelve a su silla" % d["nombre"])
-	_sync_jugadores.rpc(jugadores)
-	jugadores_cambiaron.emit()
-	Juego.jugador_salio(id)
+	if not jugadores.has(id) or caido(id):
+		return
+	if Juego.guarda_lugar(id):
+		jugadores[id]["caido"] = true
+		_caido_t[id] = 0.0
+		_aviso_mesa.rpc("%s se desconectó. Si entra de nuevo con el mismo nombre, sigue jugando" % nombre_de(id))
+		_avisar_jugadores()
+		Juego.jugador_cayo(id)
+		return
+	_aviso_mesa.rpc("%s se desconectó. Si entra de nuevo con el mismo nombre, vuelve a su silla" % nombre_de(id))
+	_sacar(id)
 
 
 func _on_connection_failed() -> void:
@@ -601,7 +777,7 @@ func _on_server_disconnected() -> void:
 	if not en_partida():
 		return
 	cerrar()
-	desconectado.emit("Se cortó la conexión con el host (cerró la sala o se le cayó internet).")
+	desconectado.emit("Se cortó la conexión con el host. Si la sala sigue abierta, entrá de nuevo con el mismo nombre y seguís jugando.")
 
 
 func _asiento_libre_es(asiento: int) -> bool:

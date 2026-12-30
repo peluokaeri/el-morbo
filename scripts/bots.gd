@@ -27,7 +27,7 @@ func _process(delta: float) -> void:
 		return
 	var mj = mesa.minijuego if Juego.en_minijuego else null
 	for id in lista:
-		if mj != null and is_instance_valid(mj) and not mj.finalizado:
+		if mj != null and is_instance_valid(mj) and not mj.finalizado and mj.esperando_a == 0:
 			_jugar(mj, id)
 		_mover_mirada(mesa, mj, id, delta)
 	_envio -= delta
@@ -111,7 +111,7 @@ func _jugar(mj, id: int) -> void:
 			else:
 				mj.como_bot(id, mj._srv_listo)
 		"ruleta":
-			var otros: Array = mj.vivos.filter(func(o): return o != id)
+			var otros: Array = mj.vivos.filter(func(o): return o != id and not Red.caido(o))
 			var blanco: int = id if otros.is_empty() or randf() < 0.35 else otros.pick_random()
 			_objetivo[id] = blanco
 			mj.como_bot(id, mj._srv_disparar.bind(blanco))

@@ -162,7 +162,7 @@ func _bloqueado() -> bool:
 	for p in mesa.personajes.values():
 		if p.inflando():
 			return true
-		if not p.explotado:
+		if not p.explotado and not Red.caido(p.peer_id):
 			vivos += 1
 	return vivos < 2
 
@@ -199,7 +199,7 @@ func _lanzar(clave: String = "") -> void:
 	var mapa := {}
 	var vivos: Array = []
 	for id in mesa.personajes:
-		if not mesa.personajes[id].explotado:
+		if not mesa.personajes[id].explotado and Red.presente(id):
 			vivos.append(id)
 	if clave == "tinto":
 		objetivo = elegir(vivos)
@@ -708,3 +708,35 @@ func _armar_ui() -> void:
 	_medidor.visible = false
 	Tema.torcer(_medidor, 0.8)
 	lienzo.add_child(_medidor)
+
+
+# --- Para el que vuelve o entra a mirar en medio de un evento ---------------------------
+
+func estado() -> Dictionary:
+	return {"activo": activo, "resta": _resta, "uno": uno.estado(), "juntos": juntos.estado()}
+
+
+## Los que no están acá (sorteo girando, temblor...) se los pierde: duran poco y no le cambian nada.
+func restaurar(e: Dictionary) -> void:
+	_set_mesa_juntos()
+	uno.restaurar(e["uno"])
+	juntos.restaurar(e["juntos"])
+	var clave: String = e["activo"]
+	var resta: float = e["resta"]
+	if resta <= 0.0 or not clave in ["ardillas", "atados", "policia"]:
+		return
+	activo = clave
+	_resta = resta
+	_indicador.visible = true
+	_midiendo = clave == "policia"
+	if not _midiendo:
+		_aplicar(clave, 0, {}, true)
+	var gen := _gen
+	await get_tree().create_timer(resta).timeout
+	if gen != _gen:
+		return
+	_midiendo = false
+	if clave != "policia":
+		_aplicar(clave, 0, {}, false)
+	activo = ""
+	_indicador.visible = false

@@ -248,6 +248,69 @@ func jugador_salio(id: int) -> void:
 		mesa.minijuego.jugador_salio(id)
 
 
+# --- Cortes, vueltas y mirones --------------------------------------------------------
+
+## Solo host: ¿se le guarda el lugar al que se le cortó? (hay una partida y la está jugando)
+func guarda_lugar(id: int) -> bool:
+	return en_minijuego and mesa != null and mesa.minijuego != null and mesa.minijuego.orden.has(id)
+
+
+func jugador_cayo(id: int) -> void:
+	if en_minijuego and mesa and mesa.minijuego and not mesa.minijuego.finalizado:
+		mesa.minijuego.al_caer(id)
+
+
+func jugador_volvio(id: int) -> void:
+	if en_minijuego and mesa and mesa.minijuego and not mesa.minijuego.finalizado:
+		mesa.minijuego.al_volver(id)
+
+
+## Solo host: le manda la partida en curso, tal como está, al que vuelve o al que entra a mirar.
+func mandar_partida(id: int) -> void:
+	if not Red.soy_host() or not en_minijuego or mesa == null or mesa.minijuego == null:
+		return
+	var mj: Minijuego = mesa.minijuego
+	var muertos: Array = []
+	for pid in mesa.personajes:
+		if mesa.personajes[pid].explotado or mesa.personajes[pid].inflando():
+			muertos.append(pid)
+	var datos := {"llueve": llueve, "orden": mj.orden, "opciones": mj.opciones, "ronda": ronda}
+	_entrar_en_curso.rpc_id(Red.par(id), ultimo_minijuego, datos, {
+		"muertos": muertos,
+		"minijuego": mj.estado_para(id),
+		"premios": mesa.premios.estado(),
+		"eventos": mesa.eventos.estado(),
+	})
+
+
+@rpc("authority", "call_remote", "reliable")
+func _entrar_en_curso(clave: String, datos: Dictionary, estado: Dictionary) -> void:
+	if mesa == null or not MINIJUEGOS.has(clave):
+		return
+	en_minijuego = true
+	ultimo_minijuego = clave
+	ronda = int(datos.get("ronda", ronda))
+	llueve = bool(datos.get("llueve", true))
+	get_tree().call_group("bodegon", "set_lluvia", llueve)
+	var mj: Minijuego = MINIJUEGOS[clave]["script"].new()
+	mj.name = "Minijuego"
+	mesa.agregar_minijuego(mj)
+	mj.preparar(datos)
+	var muertos: Array = estado["muertos"]
+	for id in muertos:
+		if mesa.personajes.has(id):
+			mesa.personajes[id].quedar_muerto()
+	mj.restaurar(estado["minijuego"])
+	mesa.premios.restaurar(estado["premios"])
+	mesa.eventos.restaurar(estado["eventos"])
+	if Red.mirones.has(Red.mi_id()) or muertos.has(Red.mi_id()):
+		Micro.morir_tras(0.0)
+		mesa.set_espectador(true)
+	if Red.mirones.has(Red.mi_id()):
+		mesa.aviso_temporal("Ya habían empezado: jugás en la próxima")
+	minijuego_empezo.emit(clave)
+
+
 ## Solo host: manda los puntajes a todos (por ejemplo, cuando alguien vuelve y recupera los suyos).
 func mandar_puntajes() -> void:
 	if Red.soy_host():
@@ -255,7 +318,7 @@ func mandar_puntajes() -> void:
 
 
 func sincronizar_a(id: int) -> void:
-	_set_puntajes.rpc_id(id, puntajes, ronda, en_lobby)
+	_set_puntajes.rpc_id(Red.par(id), puntajes, ronda, en_lobby)
 
 
 @rpc("authority", "call_remote", "reliable")
