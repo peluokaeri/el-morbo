@@ -468,12 +468,12 @@ func _mostrador() -> void:
 		for k in 5:
 			Geo.esfera(m, 0.025, Vector3(fx + randf_range(-0.03, 0.03), 1.07 + k * 0.03, randf_range(-0.03, 0.03)),
 				Geo.mat(Color(0.85, 0.75, 0.3) if i == 0 else Color(0.5, 0.25, 0.1), 0.6))
-	# Banquetas
-	for i in 4:
-		var bx := -1.6 + float(i) * 1.0
-		Geo.cilindro(m, 0.2, 0.2, 0.06, Vector3(bx, 0.72, 0.75), Geo.mat(Color(0.5, 0.08, 0.06), 0.5), Vector3.ZERO, 20)
-		Geo.cilindro(m, 0.03, 0.03, 0.7, Vector3(bx, 0.36, 0.75), m_metal)
-		Geo.cilindro(m, 0.18, 0.2, 0.03, Vector3(bx, 0.015, 0.75), m_metal, Vector3.ZERO, 20)
+	# Banquetas: dos en la punta izquierda de la barra y dos contra la pared. El tramo entre la barra y la
+	# mesa queda libre: por ahí pasa el bartender cuando sirve (con las cuatro en la barra las atravesaba).
+	for b in [Vector3(-1.75, 0, 0.58), Vector3(-1.2, 0, 0.58), Vector3(-3.1, 0, 2.95), Vector3(-3.1, 0, 3.55)]:
+		Geo.cilindro(m, 0.2, 0.2, 0.06, b + Vector3(0, 0.72, 0), Geo.mat(Color(0.5, 0.08, 0.06), 0.5), Vector3.ZERO, 20)
+		Geo.cilindro(m, 0.03, 0.03, 0.7, b + Vector3(0, 0.36, 0), m_metal)
+		Geo.cilindro(m, 0.18, 0.2, 0.03, b + Vector3(0, 0.015, 0), m_metal, Vector3.ZERO, 20)
 
 	# Azulejos atrás de la barra: las botellas se despegan del fondo
 	Geo.caja(self, Vector3(4.1, 1.72, 0.02), Vector3(-1.0, 2.02, -LARGO / 2 + 0.062), Geo.shader(SH_AZULEJOS))

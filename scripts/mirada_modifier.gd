@@ -28,6 +28,11 @@ var desplome := 0.0            ## 0 = sentado derecho, 1 = tirado sobre la mesa
 
 ## Objetivos de las muñecas y de los codos (espacio del personaje).
 var usar_ik := true
+## Cuánto manda el IK sobre la animación en cada brazo (el bartender lo usa solo cuando lleva algo).
+var peso_ik_r := 1.0
+var peso_ik_l := 1.0
+## Inclinar el tronco: hacia dónde (espacio del modelo, X y Z) y cuánto (largo, radianes). La cabeza queda derecha.
+var inclina := Vector2.ZERO
 var mano_r := Vector3.ZERO
 var mano_l := Vector3.ZERO
 var codo_r := Vector3(0.5, 0.5, 0.3)
@@ -86,6 +91,11 @@ func _process_modification() -> void:
 		_girar(sk, _huesos.get("spine", -1), 0.0, -0.6 * desplome)
 		_girar(sk, _huesos["chest"], 0.0, -0.55 * desplome)
 		_girar(sk, _huesos["neck"], 0.0, -0.4 * desplome)
+	if inclina.length_squared() > 0.000001:
+		var eje := Vector3.UP.cross(Vector3(inclina.x, 0, inclina.y).normalized())
+		_volcar(sk, _huesos.get("spine", -1), eje, inclina.length() * 0.55)
+		_volcar(sk, _huesos["chest"], eje, inclina.length() * 0.45)
+		_volcar(sk, _huesos["neck"], eje, inclina.length() * -0.8)
 	var y_cabeza := clampf(yaw, -1.3, 1.3)
 	var extra := clampf(giro_torso, 0.0, 1.0) * 0.5
 	_girar(sk, _huesos["chest"], clampf(yaw, -1.6, 1.6) * 0.22 + clampf(yaw, -1.2, 1.2) * extra, pitch * 0.1)
@@ -103,9 +113,11 @@ func _process_modification() -> void:
 		sk.set_bone_global_pose(_huesos["head"], Transform3D(gh.basis * Basis.from_scale(esc), donde))
 	if usar_ik and personaje != null:
 		var a_skel := sk.global_transform.affine_inverse() * personaje.global_transform
-		var final_r := _brazo(sk, "R", a_skel * mano_r, a_skel * codo_r)
-		mano_final_r = a_skel.affine_inverse() * final_r
-		_brazo(sk, "L", a_skel * mano_l, a_skel * codo_l)
+		if peso_ik_r > 0.001:
+			var final_r := _brazo(sk, "R", a_skel * mano_r, a_skel * codo_r, peso_ik_r)
+			mano_final_r = a_skel.affine_inverse() * final_r
+		if peso_ik_l > 0.001:
+			_brazo(sk, "L", a_skel * mano_l, a_skel * codo_l, peso_ik_l)
 		_orientar(sk, "hand.R", a_skel.basis, orient_r, peso_orient_r)
 		_orientar(sk, "hand.L", a_skel.basis, orient_l, peso_orient_l)
 	for i in DEDOS.size():
@@ -142,8 +154,15 @@ func _girar(sk: Skeleton3D, hueso: int, y: float, p: float) -> void:
 	sk.set_bone_global_pose(hueso, Transform3D(giro * gp.basis, gp.origin))
 
 
+func _volcar(sk: Skeleton3D, hueso: int, eje: Vector3, ang: float) -> void:
+	if hueso < 0:
+		return
+	var gp := sk.get_bone_global_pose(hueso)
+	sk.set_bone_global_pose(hueso, Transform3D(Basis(eje, ang) * gp.basis, gp.origin))
+
+
 ## IK analítico de dos huesos (hombro-codo-muñeca) con un punto de referencia para el codo.
-func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> Vector3:
+func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3, peso: float = 1.0) -> Vector3:
 	var b1: int = _huesos["upper_arm." + lado]
 	var b2: int = _huesos["forearm." + lado]
 	var b3: int = _huesos["hand." + lado]
@@ -152,6 +171,9 @@ func _brazo(sk: Skeleton3D, lado: String, objetivo: Vector3, polo: Vector3) -> V
 	var g1 := sk.get_bone_global_pose(b1)
 	var g2 := sk.get_bone_global_pose(b2)
 	var g3 := sk.get_bone_global_pose(b3)
+	if peso < 0.999:
+		objetivo = g3.origin.lerp(objetivo, peso)
+		polo = g2.origin.lerp(polo, peso)
 	var s := g1.origin
 	var l1 := s.distance_to(g2.origin)
 	var l2 := g2.origin.distance_to(g3.origin)

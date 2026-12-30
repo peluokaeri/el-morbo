@@ -2,8 +2,9 @@ extends Node3D
 ## Crazy Music, el bartender: atrás del mostrador lava vasos, sirve tragos, camina y mira a la mesa.
 ## Cuando a alguien le explota la cabeza se caga de risa mirándolo y después se pone a hacer otra cosa.
 ## Lo que hace solo es decorado (cada PC lo anima por su cuenta). Cuando alguien gana, el host
-## le pide una entrega (entregar): prepara el trago, lo lleva hasta la mesa y vuelve, con el mismo
-## recorrido y tiempos en todas las PCs, así todos lo ven igual.
+## le pide una entrega (entregar): sale con la cerveza en una mano y el plato de maníes en la otra, da la
+## vuelta por afuera de las sillas, se los alcanza por el hueco que queda a la derecha del que ganó (que los
+## agarra y los apoya) y vuelve, con el mismo recorrido y tiempos en todas las PCs, así todos lo ven igual.
 
 signal entrega_terminada
 
@@ -15,11 +16,14 @@ const PROPS := {
 	"servir_trago": ["prop_coctelera"],
 }
 
-const VEL_ENTREGA := 1.3        ## m/s caminando con el trago
-const PREPARAR_SEG := 2.8        ## va hasta la punta del mostrador y prepara
-const DEJAR_SEG := 1.3           ## lo apoya en la mesa
-const RADIO_VUELTA := 2.15       ## camina alrededor de la mesa a esta distancia del centro
-const X_SALIDA := 1.45           ## por dónde sale de atrás del mostrador
+const VEL_ENTREGA := 1.9         ## m/s caminando con las cosas
+const PASO_ENTREGA := 2.2        ## velocidad de la animación para que los pies no patinen a VEL_ENTREGA
+const PREPARAR_SEG := 1.9        ## va hasta la punta del mostrador y saca las cosas de abajo
+const X_PREPARA := 0.95          ## la punta del mostrador, de adentro: ahí saca las cosas
+const X_SALIDA := 2.02           ## por dónde sale de atrás del mostrador (sin rozar la punta)
+const RADIO_VUELTA := 2.45       ## camina alrededor de la mesa a esta distancia del centro (afuera de sillas y colas)
+const Z_BARRA := 1.88            ## del lado de la barra no se aleja más que esto (en Z), para no meterse en ella
+const HUECO := PI / 8.0          ## el hueco entre dos sillas con la mesa llena (8): a la derecha del que ganó
 
 var x_min := -2.5
 var x_max := -0.2
@@ -60,8 +64,16 @@ var _espalda := 0.0              ## se da vuelta y se hace el boludo
 # Entrega
 var _ruta: PackedVector3Array = PackedVector3Array()
 var _ruta_i := 0
-var _al_llegar: Callable
-var _destino := Vector3.ZERO
+var _al_ofrecer: Callable        ## (cual: "vaso" | "plato", dónde) cuando se lo pone al alcance
+var _al_soltar: Callable         ## (cual, dónde) cuando el otro ya lo agarró
+var _vigente: Callable           ## -> bool: ¿sigue siendo para él? (si explotó o cayó en cana, se vuelve con todo)
+var _hueco_ang := 0.0            ## ángulo (desde el centro de la mesa) del hueco por donde sirve
+var _frente: Node3D              ## el cuerpo mirando a -Z, como los personajes (lo pide MiradaModifier)
+var _lleva: Dictionary = {}      ## "vaso" y "plato": los nodos que trae en las manos
+var _en_mano: Dictionary = {}    ## cual -> true mientras lo tiene él
+var _cerca := 0.0                ## 1 = las cosas pegadas al pecho (parado entre los respaldos)
+var _guardado := 1.0             ## 1 = manos abajo, atrás del mostrador; 0 = adelante del pecho
+var _espera_paso := 0.0
 var _z_casa := 0.0
 var _desde_prep := Vector3.ZERO
 
@@ -90,50 +102,275 @@ func _ready() -> void:
 	if _skel:
 		_mod = MiradaModifier.new()
 		_mod.usar_ik = false
+		_frente = Node3D.new()
+		add_child(_frente)
+		_mod.personaje = _frente
 		_skel.add_child(_mod)
+		_k_mano = _medir_mano()
 	_z_casa = position.z
 	_cambiar("idle")
+
+
+## Todavía le falta entregar algo (cuando ya vuelve, no).
+func trayendo() -> bool:
+	return _estado in ["preparar", "ir", "dejar"]
 
 
 func sirviendo() -> bool:
 	return _estado in ["preparar", "ir", "dejar", "volver"]
 
 
-## Le lleva el trago al que está en `destino` (posición del vaso en la mesa, base del personaje).
-## al_llegar se llama cuando lo apoya. Tiempos fijos: todos lo ven igual.
-func entregar(destino: Transform3D, al_llegar: Callable) -> void:
-	if _modelo == null:
-		al_llegar.call()
+## Le lleva la cerveza (y los maníes) al que ganó. adentro: del centro de la mesa hacia él.
+## vigente() dice si todavía corresponde; al_ofrecer(cual, dónde) cuando estira el brazo y
+## al_soltar(cual, dónde) cuando suelta cada cosa.
+func entregar(adentro: Vector3, con_plato: bool, vigente: Callable, al_ofrecer: Callable, al_soltar: Callable) -> void:
+	# El hueco a la derecha del que ganó: con 8 en la mesa es la mitad justa entre las dos sillas.
+	_hueco_ang = wrapf(atan2(adentro.x, adentro.z) + HUECO, -PI, PI)
+	if _modelo == null or _skel == null:
+		if vigente.call():
+			al_soltar.call("vaso", _punto_entrega())
+			if con_plato:
+				al_soltar.call("plato", _punto_entrega())
 		get_tree().create_timer(0.1).timeout.connect(func(): entrega_terminada.emit())
 		return
-	_al_llegar = al_llegar
-	_destino = destino.origin
-	var parado := destino.origin + destino.basis.x * 0.34 + destino.basis.z * 0.38
-	parado.y = 0.0
-	var padre := get_parent() as Node3D
-	var a_local := padre.global_transform.affine_inverse() if padre else Transform3D()
-	parado = a_local * parado
-	var salida := Vector3(X_SALIDA, 0, _z_casa)
-	var frente := Vector3(X_SALIDA, 0, _z_casa + 1.35)
-	_ruta = PackedVector3Array([salida, frente])
+	_al_ofrecer = al_ofrecer
+	_al_soltar = al_soltar
+	_vigente = vigente
+	_en_mano = {"vaso": true}
+	if con_plato:
+		_en_mano["plato"] = true
+	_armar_lleva()
+	_guardado = 1.0
+	_mod.peso_ik_r = 0.0
+	_mod.peso_ik_l = 0.0
+	var frente := Vector3(X_SALIDA, 0, -2.0)
+	_ruta = PackedVector3Array([Vector3(X_SALIDA, 0, _z_casa), frente])
+	# Va por el lado que no pasa entre la barra y los respaldos (nunca cruza el ángulo PI).
 	var a0 := atan2(frente.x, frente.z)
-	var a1 := atan2(parado.x, parado.z)
-	var da := wrapf(a1 - a0, -PI, PI)
-	var pasos := maxi(int(absf(da) / 0.25), 1)
-	for i in range(0, pasos + 1):
-		var a := a0 + da * float(i) / float(pasos)
-		_ruta.append(Vector3(sin(a), 0, cos(a)) * RADIO_VUELTA)
-	_ruta.append(parado)
+	# Empieza por la mano que ya le queda del lado de la mesa: así gira poco y no barre las sillas con la cola.
+	_orden = ["vaso", "plato"] if _hueco_ang > a0 else ["plato", "vaso"]
+	var pasos := maxi(int(absf(_hueco_ang - a0) / 0.12), 1)
+	for i in range(1, pasos + 1):
+		var a := lerpf(a0, _hueco_ang, float(i) / float(pasos))
+		_ruta.append(_en_vuelta(a, RADIO_VUELTA))
+	_ruta.append(_en_vuelta(_hueco_ang, RADIO_SERVIR, Z_BARRA + 0.12))
 	_desde_prep = position
 	_cambiar("preparar")
 
 
+func _en_vuelta(ang: float, radio: float, z_barra: float = Z_BARRA) -> Vector3:
+	# En la esquina de la barra pasa más abierto: ahí gira, y la cola barría la silla de al lado.
+	radio += 0.4 * smoothstep(0.7, 0.15, absf(ang - 2.2)) if radio >= RADIO_VUELTA else 0.0
+	if cos(ang) < 0.0:
+		radio = minf(radio, z_barra / maxf(-cos(ang), 0.01))
+	return Vector3(sin(ang), 0, cos(ang)) * radio
+
+
 func cancelar_entrega() -> void:
 	if sirviendo():
-		_al_llegar = Callable()
+		_al_ofrecer = Callable()
+		_al_soltar = Callable()
 		_ruta = PackedVector3Array()
 		position = Vector3(clampf(position.x, x_min, x_max), 0, _z_casa)
+		_soltar_todo()
 		_cambiar("idle")
+
+
+# --- Las manos cuando lleva las cosas --------------------------------------------------------
+# Lo que lleva sigue un camino marcado y la mano va con eso: el vaso agarrado de costado, el plato
+# sobre la palma. Al estirarse entra solo un brazo por el hueco: el cuerpo queda atrás de las sillas.
+
+const LADO := {"plato": 1, "vaso": -1}   ## con qué mano: 1 derecha, -1 izquierda (el jugador agarra del otro costado)
+const RADIO_SERVIR := 2.2        ## dónde se para a servir
+const GIRO_SERVIR := 1.3         ## de costado, con el hombro del brazo que estira para el lado de la mesa
+const ENTREGA_R := 1.22          ## dónde se lo alcanza: a esta distancia del centro de la mesa,
+const ENTREGA_LADO := -0.04      ## apenas para el lado del que ganó,
+const HUECO_R := 1.72             ## por acá pasa la mano al entrar y al salir
+const ENTREGA_Y := 1.1           ## por arriba de los brazos apoyados
+const ESTIRA_SEG := 0.8          ## estirar el brazo
+const SUELTA_SEG := 0.55         ## lo sostiene hasta que lo agarran (personaje.RECIBE_AGARRA)
+const RETIRA_SEG := 0.7
+const GIRAR_SEG := 0.5           ## acomodarse antes de estirar cada brazo
+const ENTRE_COSAS_SEG := 1.1     ## del momento en que suelta una cosa a estirar el otro brazo: lo retira, recién ahí gira
+
+var _k_mano := 1.0
+
+
+func _medir_mano() -> float:
+	var a := _skel.find_bone("hand.R")
+	var b := _skel.find_bone("indice_03.R")
+	if a < 0 or b < 0:
+		return 1.0
+	return (_skel.get_bone_global_rest(b).origin - _skel.get_bone_global_rest(a).origin).length() * ESCALA / (0.268 * 1.15)
+
+
+func _armar_lleva() -> void:
+	if _lleva.is_empty():
+		_lleva = {"vaso": PremioModelos.vaso(self).nodo, "plato": PremioModelos.plato(self).nodo}
+		for n in _lleva.values():
+			n.top_level = true
+	for n in _lleva.values():
+		n.visible = false
+
+
+func _soltar_todo() -> void:
+	_en_mano = {}
+	for n in _lleva.values():
+		n.visible = false
+	if _mod:
+		_mod.usar_ik = false
+
+
+## Lugar de cada cosa cuando la lleva caminando (espacio de _frente: -Z adelante, +X su derecha).
+func _pos_llevar(cual: String) -> Vector3:
+	var lado: float = LADO[cual]
+	var arriba := Vector3(lado * 0.17, 1.1, -0.43 + 0.07 * _cerca)
+	if _guardado <= 0.0:
+		return arriba + Vector3(0, 0.008 * sin(_t * 8.5 + lado), 0)
+	# De abajo del mostrador: primero sube pegado al cuerpo y después lo adelanta.
+	var abajo := Vector3(lado * 0.34, 0.72, -0.14)
+	var medio := Vector3(lado * 0.3, 1.12, -0.2)
+	var k := 1.0 - _guardado
+	return abajo.lerp(medio, minf(k * 1.6, 1.0)).lerp(arriba, smoothstep(0.55, 1.0, k))
+
+
+func _punto_entrega() -> Vector3:
+	return _en_hueco(ENTREGA_R, ENTREGA_LADO, ENTREGA_Y)
+
+
+## Punto en el hueco por donde sirve: a r del centro de la mesa, corrido de costado (+ = hacia el vecino).
+func _en_hueco(r: float, costado: float, alto: float) -> Vector3:
+	var g := Vector3(sin(_hueco_ang), 0, cos(_hueco_ang))
+	var p := g * r + Vector3(g.z, 0, -g.x) * costado + Vector3(0, alto, 0)
+	return get_parent().to_global(p) if get_parent() is Node3D else p
+
+
+var _orden := ["plato", "vaso"]
+var _sirve := false              ## al llegar todavía correspondía
+var _empieza: Dictionary = {}    ## cual -> en qué segundo de "dejar" arranca
+var _ofrecido: Dictionary = {}
+
+
+func _manos(delta: float) -> void:
+	if _mod == null:
+		return
+	if not sirviendo():
+		_mod.usar_ik = false
+		return
+	_frente.rotation.y = _modelo.rotation.y + PI
+	_mod.usar_ik = true
+	_cerca = move_toward(_cerca, 1.0 if _estado == "dejar" or (_estado == "ir" and _ruta_i >= _ruta.size() - 2) else 0.0, delta * 3.0)
+	for cual in LADO:
+		var lado: int = LADO[cual]
+		var pos := _pos_llevar(cual)
+		var estira := 0.0
+		var abre := 0.0
+		var base := Basis()
+		var u := _t - float(_empieza.get(cual, 99.0)) if _estado == "dejar" and _sirve else -1.0
+		if u >= 0.0:
+			var hasta := _punto_entrega()
+			estira = smoothstep(0.0, 1.0, u / ESTIRA_SEG)
+			if u > ESTIRA_SEG + SUELTA_SEG:
+				estira = 1.0 - smoothstep(0.0, 1.0, (u - ESTIRA_SEG - SUELTA_SEG) / RETIRA_SEG)
+				abre = 1.0
+			var h := _hombro(lado)
+			var dir := _frente.to_local(hasta) - h
+			dir.y = 0.0
+			base = Basis().slerp(Basis.looking_at(dir.normalized(), Vector3.UP), estira)
+			# Entra y sale derecho por el medio del hueco: en línea recta desde el pecho le pasaba por el hombro al vecino.
+			var boca := _frente.to_local(_en_hueco(HUECO_R, 0.0, ENTREGA_Y))
+			var k := estira * 2.0
+			pos = pos.lerp(boca, minf(k, 1.0)) if k < 1.0 else boca.lerp(_frente.to_local(hasta), k - 1.0)
+			if u >= ESTIRA_SEG and not _ofrecido.has(cual) and _vigente.call():
+				_ofrecido[cual] = true
+				_al_ofrecer.call(cual, hasta)
+			if u >= ESTIRA_SEG + SUELTA_SEG and _en_mano.has(cual) and _ofrecido.has(cual) and _vigente.call():
+				_en_mano.erase(cual)
+				_lleva[cual].visible = false
+				_al_soltar.call(cual, hasta)
+		if _en_mano.has(cual):
+			var n: Node3D = _lleva[cual]
+			n.visible = _guardado < 1.0
+			var giro := _frente.global_basis.orthonormalized()
+			var a := Vector3(sin(_hueco_ang - HUECO), 0, cos(_hueco_ang - HUECO))
+			giro = giro.slerp(Basis.looking_at(-a, Vector3.UP), estira)   # como lo va a tener el jugador
+			n.global_transform = Transform3D(giro, _frente.to_global(pos))
+		# La mano suelta vuelve de a poco a la animación.
+		var peso := 0.0
+		# Al lado de la barra no deja colgando los brazos libres: le entraban en el mostrador.
+		var apretado := _estado in ["dejar", "volver"] and position.z < -1.5 and position.x < 1.4
+		if (_en_mano.has(cual) and (_estado != "preparar" or _t > 1.0)) or (u > 0.0 and estira > 0.3) or apretado:
+			peso = 1.0
+		var actual: float = _mod.peso_ik_r if lado > 0 else _mod.peso_ik_l
+		_agarrar(cual, pos, base, move_toward(actual, peso, delta * 2.5), abre, estira)
+
+
+func _hombro(lado: int) -> Vector3:
+	var h := _skel.find_bone("upper_arm.R" if lado > 0 else "upper_arm.L")
+	return _frente.to_local(_skel.global_transform * _skel.get_bone_global_rest(h).origin)
+
+
+## La mano de cada cosa. El vaso, de costado (mismo agarre que usan los jugadores, ver personaje._pose_agarre).
+## El plato, sobre la palma y los dedos, como lo lleva un mozo.
+func _agarrar(cual: String, pos: Vector3, b: Basis, peso: float, abre: float, estira: float) -> void:
+	var lado: int = LADO[cual]
+	var dir: Vector3
+	var palma: Vector3
+	var muneca: Vector3
+	var dedos: Array
+	var separa := [0.0, 0.0, 0.0, 0.0, 0.0]
+	if cual == "vaso":
+		dir = (b * Vector3(-0.1 * lado, 0.1, -1.0)).normalized()
+		palma = b * Vector3(-lado, 0, 0)
+		palma = (palma - dir * palma.dot(dir)).normalized()
+		muneca = pos + Vector3(0, PremioModelos.ALTO_VASO * 0.4, 0) + b * Vector3(lado * (PremioModelos.RADIO_VASO + 0.02 + abre * 0.03), -0.015, 0) - dir * (0.125 * _k_mano)
+		dedos = [Vector3(0.75, 0.8, 0.55), Vector3(0.8, 0.8, 0.55), Vector3(0.85, 0.8, 0.55), Vector3(0.9, 0.8, 0.55), Vector3(0.45, 0.45, 0.35)]
+		separa = [-0.1, -0.03, 0.05, 0.14, 0.0]
+	else:
+		dir = b * Vector3(0, 0, -1)
+		palma = Vector3.UP
+		muneca = pos + Vector3(0, -0.035 - abre * 0.03, 0) - dir * (0.16 * _k_mano)
+		dedos = [Vector3(0.12, 0.1, 0.1), Vector3(0.08, 0.1, 0.1), Vector3(0.1, 0.1, 0.1), Vector3(0.16, 0.12, 0.1), Vector3(0.1, 0.1, 0.1)]
+		separa = [-0.16, -0.05, 0.08, 0.2, 0.0]
+	var orient := Basis(dir.cross(palma), dir, palma)
+	for i in 5:
+		dedos[i] = dedos[i] * peso * lerpf(1.0, 0.4, abre)
+		separa[i] = separa[i] * peso
+	# Estirado, el codo queda justo abajo del brazo: para el costado tocaba al vecino.
+	var codo := Vector3(lado * lerpf(0.6, 0.38, _cerca), 0.7, 0.1 + 0.2 * _cerca).lerp(_hombro(lado) + dir * 0.25 + Vector3(0, -0.6, 0), estira)
+	if lado > 0:
+		_mod.mano_r = muneca
+		_mod.codo_r = codo
+		_mod.peso_ik_r = peso
+		_mod.orient_r = orient
+		_mod.peso_orient_r = peso
+		_mod.dedos_abs_r = peso
+		_mod.dedos_r = dedos
+		_mod.abre_r = separa
+	else:
+		_mod.mano_l = muneca
+		_mod.codo_l = codo
+		_mod.peso_ik_l = peso
+		_mod.orient_l = orient
+		_mod.peso_orient_l = peso
+		_mod.dedos_abs_l = peso
+		_mod.dedos_l = dedos
+		_mod.abre_l = separa
+
+
+## Alguien tirado en el piso (silla coja) justo adelante: espera a que se levante.
+func _paso_tapado() -> bool:
+	var mesa = Juego.mesa
+	if mesa == null or not ("personajes" in mesa) or _ruta_i >= _ruta.size():
+		return false
+	var hacia := (_ruta[_ruta_i] - position).normalized()
+	for p in mesa.personajes.values():
+		if p.caido > 0.05:
+			var d: Vector3 = p.global_position - global_position
+			d.y = 0.0
+			if d.length() < 1.7 and d.normalized().dot(hacia) > -0.3:
+				return true
+	return false
 
 
 func _cambiar(estado: String) -> void:
@@ -167,31 +404,35 @@ func _cambiar(estado: String) -> void:
 			_dur = randf_range(2.0, 3.5)
 			_elegir_a_quien_mirar()
 		"preparar":
-			anim = "servir_trago"
+			anim = "caminar"
 			_dur = PREPARAR_SEG
 			_mirar_a = Vector3.INF
 		"ir", "volver":
 			anim = "caminar"
 			_dur = 999.0
 			_ruta_i = 0
+			_espera_paso = 0.0
 			_mirar_a = Vector3.INF
 		"dejar":
-			anim = "servir_trago"
-			_dur = DEJAR_SEG
-			_mirar_a = _destino + Vector3(0, 0.3, 0)
+			_sirve = _vigente.is_valid() and _vigente.call()
+			_empieza = {}
+			_ofrecido = {}
+			var t := GIRAR_SEG
+			for cual in _orden:
+				if _en_mano.has(cual):
+					_empieza[cual] = t
+					t += ESTIRA_SEG + SUELTA_SEG + ENTRE_COSAS_SEG
+			_dur = t + 0.15 if _sirve else 0.4
+			_mirar_a = _punto_entrega()
 			_t_mirar = 99.0
 	for p in _props.values():
 		p.visible = false
 	for nombre in PROPS.get(anim, []):
 		if _props.has(nombre):
 			_props[nombre].visible = true
-	if estado in ["ir", "dejar"] and _props.has("prop_vaso"):
-		_props["prop_vaso"].visible = true
-		if _props.has("prop_coctelera"):
-			_props["prop_coctelera"].visible = false
 	if _anim and _anim.has_animation(anim):
 		_anim.play(anim, 0.3)
-		_anim.speed_scale = 1.8 if estado == "reir" else 1.0
+		_anim.speed_scale = 1.8 if estado == "reir" else (PASO_ENTREGA if estado in ["ir", "volver"] else 1.0)
 
 
 func _process(delta: float) -> void:
@@ -200,27 +441,28 @@ func _process(delta: float) -> void:
 	_t += delta
 	match _estado:
 		"preparar":
-			# Primero va caminando hasta la punta del mostrador, después prepara.
-			var k := clampf(_t / 1.0, 0.0, 1.0)
-			var obj := Vector3(X_SALIDA - 0.5, 0, _z_casa)
+			# Primero va caminando hasta la punta del mostrador; ahí saca las cosas de abajo.
+			var k := clampf(_t / 0.7, 0.0, 1.0)
+			var obj := Vector3(X_PREPARA, 0, _z_casa)
 			position = _desde_prep.lerp(obj, k * k * (3.0 - 2.0 * k))
 			var dx := obj.x - _desde_prep.x
 			var giro := (signf(dx) * PI / 2.0) if k < 1.0 and absf(dx) > 0.05 else 0.0
 			_modelo.rotation.y = lerp_angle(_modelo.rotation.y, giro, 1.0 - exp(-delta * 8.0))
+			if k >= 1.0 and _anim.current_animation == "caminar":
+				_anim.play("parado_idle", 0.3)
+			_guardado = 1.0 - clampf((_t - 1.0) / 0.8, 0.0, 1.0)
 			if _t >= _dur:
 				_cambiar("ir")
 		"ir", "volver":
 			_seguir_ruta(delta)
 		"dejar":
-			var d := _destino - global_position
-			_modelo.rotation.y = lerp_angle(_modelo.rotation.y, atan2(d.x, d.z) - global_rotation.y, 1.0 - exp(-delta * 8.0))
-			if _t >= _dur * 0.55 and _al_llegar.is_valid():
-				var f := _al_llegar
-				_al_llegar = Callable()
-				if _props.has("prop_vaso"):
-					_props["prop_vaso"].visible = false
-				Sonidos.tocar_en("vaso", _destino, -4.0)
-				f.call()
+			# De costado, con el hombro del brazo que estira apuntando a la mesa.
+			if _sirve:
+				var cual: String = _orden[0]
+				if not _empieza.has(cual) or _t > float(_empieza.get(_orden[1], 99.0)) - GIRAR_SEG:
+					cual = _orden[1]
+				var giro: float = _hueco_ang + PI + LADO[cual] * GIRO_SERVIR
+				_modelo.rotation.y = lerp_angle(_modelo.rotation.y, giro, 1.0 - exp(-delta * 7.0))
 			if _t >= _dur:
 				_ruta.reverse()
 				_cambiar("volver")
@@ -241,6 +483,7 @@ func _process(delta: float) -> void:
 				_cambiar(_siguiente())
 	_atender(delta)
 	_mirar(delta)
+	_manos(delta)
 	_cara(delta)
 
 
@@ -249,11 +492,22 @@ func _seguir_ruta(delta: float) -> void:
 		if _estado == "ir":
 			_cambiar("dejar")
 		else:
-			position = Vector3(X_SALIDA - 0.5, 0, _z_casa)
+			position = Vector3(X_PREPARA, 0, _z_casa)
 			_ruta = PackedVector3Array()
+			_soltar_todo()
 			_cambiar("idle")
 			entrega_terminada.emit()
 		return
+	# Si vuelve con las cosas (ya no correspondía), las baja atrás del mostrador.
+	if _estado == "volver" and _ruta_i >= _ruta.size() - 1:
+		_guardado = minf(_guardado + delta * 1.6, 1.0)
+	if _paso_tapado() and _espera_paso < 10.0:
+		_espera_paso += delta
+		if _anim.current_animation != "parado_idle":
+			_anim.play("parado_idle", 0.3)
+		return
+	if _anim.current_animation != "caminar":
+		_anim.play("caminar", 0.3)
 	var obj := _ruta[_ruta_i]
 	var d := obj - position
 	d.y = 0.0
@@ -264,7 +518,14 @@ func _seguir_ruta(delta: float) -> void:
 	else:
 		position += d.normalized() * paso
 	if d.length() > 0.01:
-		_modelo.rotation.y = lerp_angle(_modelo.rotation.y, atan2(d.x, d.z), 1.0 - exp(-delta * 10.0))
+		var giro := atan2(d.x, d.z)
+		if _estrecho(position):
+			giro = PI   # entre la barra y los respaldos pasa de costado, mirando a la barra
+		_modelo.rotation.y = lerp_angle(_modelo.rotation.y, giro, 1.0 - exp(-delta * 10.0))
+
+
+func _estrecho(p: Vector3) -> bool:
+	return p.z < -1.5 and absf(p.x) < 0.95 and absf(_hueco_ang) > 2.85
 
 
 func _siguiente() -> String:

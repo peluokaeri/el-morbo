@@ -119,8 +119,7 @@ var _apretar_t := -1.0          ## >= 0 mientras aprieta el botón de turno
 # Premio del ganador (cerveza + maníes), en pedo y rebote por maní
 var _premio: Node3D = null
 var _vaso: Node3D = null
-var _liquido: MeshInstance3D = null
-var _espuma: MeshInstance3D = null
+var _vaso_partes: Dictionary = {}  ## {nodo, liquido, espuma}, ver PremioModelos
 var _plato_mani: Node3D = null
 var _manies: Array = []          ## los maníes del platito (se esconden cuando se terminan)
 var _borde_vaso: MeshInstance3D = null
@@ -731,7 +730,10 @@ func _process(delta: float) -> void:
 	_papel_en_mano(delta)
 	_aplicar_gesto(delta)
 	_apretar(delta)
+	_alcanza = 0.0
 	_tomar(delta)
+	_recibir(delta)
+	_estirarse()
 	_tirar(delta)
 	_arma(delta)
 	_mano_izq(delta)
@@ -1190,19 +1192,35 @@ func _apretar(delta: float) -> void:
 
 # --- Premio: cerveza y maníes -----------------------------------------------------
 
-const POS_CERVEZA := Vector3(0.42, 0.779, 0.0)   ## z se suma a _z_mano - 0.14
-const POS_MANI := Vector3(0.23, 0.779, 0.0)      ## z se suma a _z_mano - 0.27
-const ALTO_VASO := 0.13
+## Dónde quedan sobre la mesa, en polares desde el centro (0 rad = el jugador, + = su derecha). Es el espacio
+## libre medido con 8 sentados: antes el vaso quedaba metido entre su mano y la del vecino.
+const CERVEZA_R := 0.77
+const CERVEZA_ANG := 0.39
+const MANI_R := 0.76
+const MANI_ANG := 0.21
+const Y_PREMIO := 0.779
+const ALTO_VASO := PremioModelos.ALTO_VASO
 const TOMAR_SEG := 2.6
 
 
+func _en_mesa(r: float, ang: float) -> Vector3:
+	return Vector3(sin(ang) * r, Y_PREMIO, cos(ang) * r - Vector2(position.x, position.z).length())
+
+
 func _pos_cerveza_local() -> Vector3:
-	return POS_CERVEZA + Vector3(0, 0, _z_mano - 0.14)
+	return _en_mesa(CERVEZA_R, CERVEZA_ANG)
 
 
-## Dónde apoya el bartender el vaso (base del personaje, para saber de qué lado pararse).
-func transform_premio() -> Transform3D:
-	return Transform3D(global_basis, global_transform * _pos_cerveza_local())
+func _pos_mani_local() -> Vector3:
+	return _en_mesa(MANI_R, MANI_ANG)
+
+
+## Dónde apoya el bartender cada cosa.
+func lugares_premio() -> Dictionary:
+	return {
+		"vaso": Transform3D(global_basis, global_transform * _pos_cerveza_local()),
+		"plato": Transform3D(global_basis, global_transform * _pos_mani_local()),
+	}
 
 
 func posicion_cerveza() -> Vector3:
@@ -1220,7 +1238,7 @@ func sorbos_cerveza() -> int:
 
 
 func tomando() -> bool:
-	return _tomar_t >= 0.0
+	return _tomar_t >= 0.0 or _recibe != ""
 
 
 func tiene_manies() -> bool:
@@ -1233,32 +1251,13 @@ func _armar_premio() -> void:
 	_premio = Node3D.new()
 	_premio.name = "Premio"
 	add_child(_premio)
-	_vaso = Node3D.new()
-	_premio.add_child(_vaso)
+	_vaso_partes = PremioModelos.vaso(_premio)
+	_vaso = _vaso_partes.nodo
 	_vaso.position = _pos_cerveza_local()
-	var vidrio := Geo.vidrio(Color(0.92, 0.95, 1.0, 0.22))
-	Geo.cilindro(_vaso, 0.04, 0.033, ALTO_VASO, Vector3(0, ALTO_VASO / 2.0, 0), vidrio)
-	Geo.cilindro(_vaso, 0.033, 0.033, 0.008, Vector3(0, 0.004, 0), Geo.vidrio(Color(0.9, 0.95, 1.0, 0.5)))
-	var rubia := Geo.mat(Color(0.92, 0.5, 0.03), 0.2)
-	rubia.emission_enabled = true
-	rubia.emission = Color(0.5, 0.25, 0.0)
-	rubia.emission_energy_multiplier = 0.25
-	_liquido = Geo.cilindro(_vaso, 0.037, 0.031, 1.0, Vector3.ZERO, rubia)
-	_espuma = Geo.cilindro(_vaso, 0.039, 0.037, 0.022, Vector3.ZERO, Geo.mat(Color(1.0, 0.97, 0.88), 0.9))
-	_plato_mani = Node3D.new()
-	_premio.add_child(_plato_mani)
-	_plato_mani.position = POS_MANI + Vector3(0, 0, _z_mano - 0.27)
-	var barro := Geo.mat(Color(0.55, 0.25, 0.12), 0.7)
-	Geo.cilindro(_plato_mani, 0.075, 0.05, 0.035, Vector3(0, 0.0175, 0), barro)
-	var mani := Geo.mat(Color(0.8, 0.57, 0.32), 0.85)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in 16:
-		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * 0.055
-		var m := Geo.esfera(_plato_mani, 0.012, Vector3(cos(a) * r, 0.036 + rng.randf() * 0.012, sin(a) * r), mani, Vector3(1.0, 0.85, 1.5))
-		m.rotation = Vector3(rng.randf() * 3.0, rng.randf() * 3.0, 0)
-		_manies.append(m)
+	var plato := PremioModelos.plato(_premio)
+	_plato_mani = plato.nodo
+	_plato_mani.position = _pos_mani_local()
+	_manies = plato.manies
 	# Reborde que se prende cuando lo mirás (solo en tu PC) + cartelito "E: tomar"
 	var borde := StandardMaterial3D.new()
 	borde.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1283,18 +1282,14 @@ func _armar_premio() -> void:
 
 
 func _nivel_cerveza(sorbos: float) -> void:
-	var k := clampf(sorbos / 3.0, 0.0, 1.0)
-	var alto := (ALTO_VASO - 0.03) * k
-	_liquido.visible = alto > 0.002
-	_liquido.scale = Vector3(1, maxf(alto, 0.001), 1)
-	_liquido.position = Vector3(0, 0.008 + alto / 2.0, 0)
-	_espuma.visible = k > 0.0
-	_espuma.position = Vector3(0, 0.008 + alto + 0.011, 0)
+	PremioModelos.nivel(_vaso_partes, sorbos)
 
 
 ## El bartender le deja un vaso lleno.
 func poner_cerveza(sorbos: int) -> void:
 	_armar_premio()
+	if _recibe == "vaso":
+		_recibe = ""
 	_sorbos = sorbos
 	_tomar_t = -1.0
 	_vaso.visible = true
@@ -1328,8 +1323,90 @@ func sacar_premio() -> void:
 		_plato_mani.visible = false
 	_sorbos = 0
 	_tomar_t = -1.0
+	_recibe = ""
 	en_pedo = 0.0
 	_aplicar_pedo_visual(0.0)
+
+
+# --- El bartender le alcanza las cosas ------------------------------------------------
+# Con la mesa llena el bartender no llega a la mesa sin meterse adentro de alguien: estira el brazo por el
+# hueco entre las dos sillas y el que ganó agarra cada cosa de su mano y la apoya en su lugar.
+
+const RECIBE_AGARRA := 0.55      ## segundos hasta que la mano llega a lo que le alcanzan
+const RECIBE_SEG := 1.75         ## la apoya y vuelve
+var _recibe := ""                ## "vaso" o "plato" mientras lo está agarrando
+var _recibe_t := 0.0
+var _recibe_desde := Vector3.ZERO   ## dónde se lo ofrecen (espacio del personaje)
+var _alcanza := 0.0              ## 0 a 1: cuánto se inclina para llegar a lo que está lejos sobre la mesa
+
+
+## El bartender le ofrece algo (base del objeto en pos). La mano va a buscarlo; el bartender lo suelta
+## a los RECIBE_AGARRA segundos llamando a poner_cerveza/poner_manies y después a llevar_a_la_mesa.
+func recibir(cual: String, pos: Vector3) -> void:
+	_armar_premio()
+	_recibe = cual
+	_recibe_t = 0.0
+	_recibe_desde = to_local(pos)
+
+
+## Ya es suyo: arranca desde donde estaba en la mano del bartender.
+func llevar_a_la_mesa(cual: String, pos: Vector3) -> void:
+	_recibe = cual
+	_recibe_t = RECIBE_AGARRA
+	_recibe_desde = to_local(pos)
+	(_vaso if cual == "vaso" else _plato_mani).position = _recibe_desde
+
+
+func _recibir(delta: float) -> void:
+	if _recibe == "" or _mod == null:
+		return
+	if explotado:
+		_recibe = ""
+		return
+	_recibe_t += delta
+	var t := _recibe_t
+	var es_vaso := _recibe == "vaso"
+	var destino := _pos_cerveza_local() if es_vaso else _pos_mani_local()
+	var k := smoothstep(0.0, 1.0, clampf((t - RECIBE_AGARRA - 0.05) / 0.65, 0.0, 1.0))
+	# Primero hacia adentro y recién después para abajo, por arriba de las manos del vecino.
+	var pos := _recibe_desde.lerp(destino, minf(k * 1.5, 1.0))
+	pos.y = lerpf(_recibe_desde.y, destino.y, smoothstep(0.45, 1.0, k))
+	if t >= RECIBE_AGARRA:
+		(_vaso if es_vaso else _plato_mani).position = pos
+	var suelta := clampf((RECIBE_SEG - t) / 0.4, 0.0, 1.0)
+	var peso := smoothstep(0.0, 1.0, minf(clampf(t / (RECIBE_AGARRA * 0.9), 0.0, 1.0), suelta))
+	_alcanza = maxf(_alcanza, k * suelta)
+	# El plato, del borde de su lado: al costado va el vaso.
+	var giro := Basis() if es_vaso else Basis(Vector3.UP, -1.05 * k)
+	_agarre_en_mesa(pos + Vector3(0, ALTO_VASO * 0.6 if es_vaso else 0.025, 0), giro,
+		PremioModelos.RADIO_VASO if es_vaso else PremioModelos.RADIO_PLATO, peso, k)
+	if t >= RECIBE_SEG:
+		(_vaso if es_vaso else _plato_mani).position = destino
+		_recibe = ""
+
+
+## Agarra o suelta algo que está sobre la mesa (en_mesa = 1) viniendo desde arriba: con la mesa llena, a la
+## altura del mantel la mano se llevaba puestos los dedos del vecino.
+func _agarre_en_mesa(centro: Vector3, b: Basis, radio: float, peso: float, en_mesa: float) -> void:
+	_pose_agarre(1, centro, b * Basis(Vector3.RIGHT, -0.65 * en_mesa), radio, peso)
+	_mano_r.y += 0.16 * sin(PI * peso)
+	_codo_r = _codo_r.lerp(Vector3(0.33, 1.6, -0.1), peso * en_mesa)   # codo para arriba, no para el vecino
+
+
+## El vaso y los maníes están más lejos que las manos: se tira un poco para adelante para llegar. En primera
+## persona el tronco no se mueve (taparía la cámara): se estira el brazo, como en los gestos.
+func _estirarse() -> void:
+	if _mod == null:
+		return
+	if es_local:
+		if _alcanza > 0.0:
+			_mod.estira_brazos = maxf(_mod.estira_brazos, lerpf(1.0, 1.5, _alcanza))
+		_mod.inclina = Vector2.ZERO
+	else:
+		if _k_mano <= 0.0:
+			_k_mano = _medir_mano()
+		# Los de brazos cortos se inclinan más.
+		_mod.inclina = Vector2(0.0, clampf(0.55 + (0.5 - _alcance) * 3.0, 0.3, 0.85) * _alcanza)
 
 
 ## Un sorbo: agarra el vaso con la derecha, se lo lleva a la boca y lo vuelve a apoyar.
@@ -1368,7 +1445,8 @@ func _tomar(delta: float) -> void:
 	var peso := clampf(t / 0.45, 0.0, 1.0) * clampf((TOMAR_SEG - t) / 0.4, 0.0, 1.0)
 	peso = peso * peso * (3.0 - 2.0 * peso)
 	var b_vaso := Basis.from_euler(Vector3(inclina * 1.05, 0, 0))
-	_pose_agarre(1, _vaso.transform * Vector3(0, ALTO_VASO * 0.45, 0), b_vaso, 0.037, peso)
+	_alcanza = maxf(_alcanza, peso * (1.0 - sube))
+	_agarre_en_mesa(_vaso.transform * Vector3(0, ALTO_VASO * 0.6, 0), b_vaso, PremioModelos.RADIO_VASO, peso, 1.0 - sube)
 	if t >= TOMAR_SEG:
 		_tomar_t = -1.0
 		_sorbos = _sorbos_despues

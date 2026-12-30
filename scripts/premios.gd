@@ -104,24 +104,33 @@ func _servir(id: int, tipo: String) -> void:
 			_entrega_terminada()
 		return
 	var gen := _gen
-	b.entregar(p.transform_premio(), func():
-		if gen != _gen:
-			return
+	var vigente := func() -> bool:
 		var q = mesa.personaje_de(id)
-		if q == null or q.explotado or _sin_premio.has(id):
-			return
-		q.poner_cerveza(SORBOS)
-		if tipo == "premio":
+		return gen == _gen and q != null and not q.explotado and not _sin_premio.has(id)
+	b.entregar(p.global_basis.z, tipo == "premio", vigente, func(cual: String, pos: Vector3):
+		mesa.personaje_de(id).recibir(cual, pos)
+	, func(cual: String, pos: Vector3):
+		var q = mesa.personaje_de(id)
+		if cual == "vaso":
+			q.poner_cerveza(SORBOS)
+		else:
 			q.poner_manies(true)
 			if id == Red.mi_id():
 				_mis_manies = MANIES_CARGA
 				_mi_recarga = 0.0
+		q.llevar_a_la_mesa(cual, pos)
 		if id == Red.mi_id():
 			_aviso_local())
 	if multiplayer.is_server():
 		_sorbos[id] = SORBOS
 		_balas[id] = MANIES_CARGA
 		b.entrega_terminada.connect(_entrega_terminada, CONNECT_ONE_SHOT)
+
+
+## El bartender está yendo a entregarle algo a alguien (no cuenta cuando ya vuelve).
+func trayendo() -> bool:
+	var b = _bartender()
+	return _ocupado and b != null and b.trayendo()
 
 
 func _entrega_terminada() -> void:

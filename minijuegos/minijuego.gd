@@ -14,6 +14,8 @@ extends Node
 signal turno_cambio(id: int)
 signal aviso(texto: String)
 
+const ESPERA_PREMIO_SEG := 10.0   ## cuánto se estira el final, como mucho, para que el bartender llegue
+
 var mesa: Node = null
 var orden: Array = []          ## peer ids en orden de turno (sentido horario)
 var opciones: Dictionary = {}
@@ -251,6 +253,11 @@ func finalizar(puntos: Dictionary, demora: float = 0.0) -> void:
 			puntos[id] = 0
 	if demora > 0.0:
 		await get_tree().create_timer(demora).timeout
+		# Si el bartender todavía está llevando un premio, se espera a que lo entregue: si no, se corta por la mitad.
+		var espera := 0.0
+		while espera < ESPERA_PREMIO_SEG and mesa and mesa.premios and mesa.premios.trayendo():
+			await get_tree().create_timer(0.25).timeout
+			espera += 0.25
 	Juego.minijuego_terminado(puntos)
 
 

@@ -416,3 +416,11 @@ y agregarlo en `scripts/catalogo.gd`.
 - Al llegar a la mesa pregona, después ofrece, contesta distinto a cada "no" y se va con una de las cinco ofensas. Todos escuchan la misma frase a la vez: al que le toca, en la oreja; al resto, más bajito. Mueve la boca con la voz.
 - Hasta que no termina de contestar un "no", el siguiente no cuenta.
 - Para cambiar o sumar frases: `datos/audio/rata/procesar.py` (saca silencios, limpia, afina y arma `frases.json`).
+
+## Alfa 0.1.43
+
+- El bartender trae el maní en una mano y la cerveza en la otra, sale de atrás del mostrador y da la vuelta por afuera de las sillas (`scripts/bartender.gd`, `entregar`).
+- No se mete en la mesa: se para en el hueco entre dos sillas y le alcanza cada cosa al que ganó, que la agarra y la apoya. El modelo del vaso y del plato es el mismo en las dos manos (`scripts/premio_modelos.gd`).
+- La cerveza y el maní quedan un poco más adentro de la mesa, y las banquetas de la barra se corrieron para dejarle paso.
+- Si la partida termina mientras está llevando un premio, el final se estira hasta que lo entrega (`ESPERA_PREMIO_SEG`, 10 s como mucho).
+- Lista de famosos nueva (`datos/famosos.txt`).
