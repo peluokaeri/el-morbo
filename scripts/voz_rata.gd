@@ -16,6 +16,9 @@ const BOCA_FPS := 30.0
 ## Mientras no estén, esos momentos usan las frases de acá:
 const EN_LUGAR_DE := {"no1": ["no"], "no2": ["no"], "tarda": ["mesa", "ofrece"], "yendo": ["ofendida"]}
 
+## Su propio canal: con limitador (se puede subir sin que rompa) y bajando un poco la charla mientras habla.
+const BUS := "Rata"
+
 static var _frases: Dictionary = {}       ## clave -> {momento, dur, boca}
 static var _leido := false
 
@@ -90,7 +93,8 @@ func poner_en(rata: Node3D) -> void:
 		if i >= 0:
 			_mallas.append([m, i])
 	_altavoz = AudioStreamPlayer3D.new()
-	_altavoz.bus = "Efectos"
+	_altavoz.bus = _canal()
+	_bajar_charla(true)
 	var esq: Skeleton3D = rata.find_child("Skeleton3D", true, false)
 	if esq and esq.find_bone("head") >= 0:
 		_hueso = BoneAttachment3D.new()
@@ -102,24 +106,66 @@ func poner_en(rata: Node3D) -> void:
 	acercar(false, false, 0)
 
 
+static func _canal() -> String:
+	if AudioServer.get_bus_index(BUS) < 0:
+		var i := AudioServer.bus_count
+		AudioServer.add_bus(i)
+		AudioServer.set_bus_name(i, BUS)
+		AudioServer.set_bus_send(i, Micro.BUS_EFECTOS)   # le sigue haciendo caso al volumen de Efectos
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -1.0
+		lim.release = 0.1
+		AudioServer.add_bus_effect(i, lim)
+	return BUS
+
+
+## Mientras la rata habla, las voces de los demás bajan unos 6 dB y vuelven solas cuando se calla
+## (pelu, 2026-12-30: apenas se la escuchaba con gente hablando). Se saca cuando se va.
+var _tapa: AudioEffectCompressor
+
+
+func _bajar_charla(si: bool) -> void:
+	var voces := AudioServer.get_bus_index(Micro.BUS_VOCES)
+	if voces < 0:
+		return
+	if si and _tapa == null and Micro.volumen(Micro.BUS_EFECTOS) > 0.05:
+		_tapa = AudioEffectCompressor.new()
+		_tapa.sidechain = BUS
+		_tapa.threshold = -30.0
+		_tapa.ratio = 1.2                 # el de Godot aprieta el doble: medido, son 6 dB
+		_tapa.attack_us = 2000.0
+		_tapa.release_ms = 350.0
+		AudioServer.add_bus_effect(voces, _tapa)
+	elif not si and _tapa != null:
+		for i in AudioServer.get_bus_effect_count(voces):
+			if AudioServer.get_bus_effect(voces, i) == _tapa:
+				AudioServer.remove_bus_effect(voces, i)
+				break
+		_tapa = null
+
+
+func _exit_tree() -> void:
+	_bajar_charla(false)
+
+
 ## Qué tan pesada se escucha en esta compu. Mientras camina suena igual para todos, desde donde esté.
 ## Arriba de la mesa, al que le toca le habla en la oreja (más fuerte con cada "no") y al resto
-## le llega bajito para no tapar la charla.
+## le llega un poco más bajo, pero siempre por arriba de la charla.
 func acercar(en_la_mesa: bool, me_toca: bool, noes: int) -> void:
 	if not is_instance_valid(_altavoz):
 		return
 	if en_la_mesa and me_toca:
 		_altavoz.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 		_altavoz.attenuation_filter_cutoff_hz = 20500.0
-		_altavoz.volume_db = -1.0 + noes
-		_altavoz.max_db = 3.0
+		_altavoz.volume_db = 3.0 + noes
+		_altavoz.max_db = 6.0
 		_altavoz.panning_strength = 2.0   # al negar con la cabeza, la voz pasa de una oreja a la otra
 	else:
 		_altavoz.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		_altavoz.attenuation_filter_cutoff_hz = 7000.0
-		_altavoz.unit_size = 1.2
-		_altavoz.volume_db = -4.0 if en_la_mesa else 0.0
-		_altavoz.max_db = -9.0 if en_la_mesa else -6.0
+		_altavoz.unit_size = 2.0
+		_altavoz.volume_db = 3.0
+		_altavoz.max_db = 0.0 if en_la_mesa else 1.0
 		_altavoz.panning_strength = 1.0
 
 
@@ -137,7 +183,10 @@ func hablando() -> bool:
 
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(_rata) or _mallas.is_empty():
+	if not is_instance_valid(_rata):
+		_bajar_charla(false)
+		return
+	if _mallas.is_empty():
 		return
 	var quiere := 0.0
 	if hablando():

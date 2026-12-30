@@ -187,6 +187,23 @@ static func precargar() -> void:
 			_modelos[r] = null
 
 
+## Lo que aparece de golpe en los eventos. Si se carga recién ahí, el juego se queda clavado casi un
+## segundo (pelu, 2026-12-30: "cuando le dan los platos se tilda"). Se pide en segundo plano, con el bar
+## ya armado (ver precargar).
+const DE_EVENTOS := [
+	"res://modelos/eventos/lavar_platos/plato_sucio_1.glb", "res://modelos/eventos/lavar_platos/plato_sucio_2.glb",
+	"res://modelos/eventos/lavar_platos/plato_sucio_3.glb", "res://modelos/eventos/lavar_platos/plato_sucio_4.glb",
+	"res://modelos/eventos/lavar_platos/esponja.glb", "res://modelos/eventos/cuenta.glb",
+	"res://modelos/eventos/torta.glb", "res://modelos/eventos/tortazo.glb", "res://modelos/eventos/rata_vendedora.glb",
+]
+
+
+static func precargar_eventos() -> void:
+	for r in DE_EVENTOS:
+		if not _modelos.has(r) and ResourceLoader.exists(r) and ResourceLoader.load_threaded_request(r) == OK:
+			_modelos[r] = null
+
+
 ## Devuelve el modelo de esa ruta; si se estaba precargando, espera a que termine (o lo usa ya cargado).
 static func modelo(ruta: String) -> PackedScene:
 	if _modelos.has(ruta):

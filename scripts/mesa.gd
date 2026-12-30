@@ -1086,6 +1086,8 @@ func mostrar_intro(ronda: int, nombre: String, reglas: Array, segundos: float, a
 	if not _gore_listo:
 		_gore_listo = true
 		Gore.precalentar(self, _camara)
+		if eventos:
+			eventos.precalentar()
 	_intro_t = segundos
 	set_reloj_rol("Arranca en %d" % ceili(segundos))
 
@@ -1187,6 +1189,8 @@ func _actualizar_controles() -> void:
 	if _ayuda_inicio > 0.0:
 		lineas.append("Esc para la pausa y las teclas")
 	_lbl_controles.text = "\n".join(PackedStringArray(lineas))
+	if eventos:   # el cartelito del evento va abajo de estas líneas, sin pisarlas
+		eventos.correr_indicador(_lbl_controles.position.y + _lbl_controles.get_minimum_size().y)
 	if _pausa:
 		_pausa.actualizar()
 

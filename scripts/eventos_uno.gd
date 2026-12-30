@@ -13,19 +13,30 @@ const MODORRA_DUERME := 8.0
 const SILLA_SEG := 25.0
 const SILLA_PISO := 10.0            ## segundos mirando desde el piso
 const SILLA_LADEO := 0.35           ## radianes cuando está por caerse
-const SILLA_ARRANQUE := 6.0         ## segundos hasta que las ráfagas llegan a toda fuerza
-const SILLA_INESTABLE := 0.9        ## cuánto te tira para el lado al que ya estás ladeado
-const SILLA_RAFAGA := 0.55
-const SILLA_TECLA := 2.2
-const SILLA_FRENO := 1.3
+## Qué tan difícil es: subir o bajar SOLO este número (de a 0.1). Con 1.0, probado con jugadores
+## simulados: el muy atento casi no se cae, el común se cae más o menos la mitad de las veces y el
+## distraído casi siempre (pelu, 2026-12-30: antes era muy difícil caerse). Para volver a medirlo:
+## herramientas-prueba/volver/silla.py
+const SILLA_DIFICULTAD := 1.0
+const SILLA_ARRANQUE := 4.0         ## segundos hasta que las ráfagas llegan a toda fuerza
+const SILLA_INESTABLE := 1.5        ## cuánto te tira para el lado al que ya estás ladeado
+const SILLA_RAFAGA := 1.2
+const SILLA_RAFAGA_MIN := 0.4       ## la más floja, contra 1 la más fuerte
+const SILLA_CADA := 0.8             ## ráfagas nuevas por segundo
+const SILLA_TECLA := 1.8
+const SILLA_FRENO := 1.7
 const CUMPLE_SEG := 12.0
 const CUMPLE_VELAS := 5
 const CUMPLE_SOPLO := 0.35          ## segundos soplando el micrófono por vela
 const CUMPLE_TORTAZO := 8.0
 const PARRILLA_SEG := 40.0          ## tope: si no lo sacan entre todos, se va solo acá
-const PARRILLA_MIN := 6.0           ## antes de esto no termina aunque no haya humo
-const PARRILLA_SUBE := 0.09         ## cuánto humo se junta por segundo
-const PARRILLA_SOPLO := 0.32        ## cuánto saca cada segundo que sopla uno (entre varios, rápido)
+const PARRILLA_LLENA := 4.0         ## segundos hasta que tapa todo (pelu, 2026-12-30: no llegaba a tapar)
+const PARRILLA_VUELVE := 0.04       ## cuánto vuelve por segundo a una zona ya soplada...
+const PARRILLA_CONTAGIO := 0.08     ## ...más esto por el humo que le queda al resto: hay que seguir soplando
+const PARRILLA_SOPLO := 0.5         ## cuánto limpia de SU zona cada segundo que sopla uno
+const PARRILLA_MOUSE := 0.45        ## sacudir el mouse limpia esta parte de lo que limpia soplar
+const PARRILLA_LIMPIO := 0.1        ## cuando todos están por debajo de esto, se terminó
+const PARRILLA_AFUERA := 0.5        ## cuánto les tapa a los muertos, que miran de afuera
 const VENDEDOR_SEG := 30.0           ## si no le decís que no, se queda hasta acá
 const VENDEDOR_NOES := 3             ## veces que hay que negar con la cabeza
 const VENDEDOR_ESCALA := 0.2          ## tamaño de rata de verdad: unos 25 cm parada (pelu, 2026-12-28)
@@ -94,13 +105,15 @@ var _neg_ext := 0.0
 var _neg_medias := 0
 
 # Parrilla
-var _humo_ui: UiHumo
-var _humo := 0.0
+var _humo: HumoMesa
+var _zonas: Dictionary = {}         ## id -> cuánto humo tiene en su zona (0 a 1); lo lleva el host
+var _zonas_vistas: Dictionary = {}  ## lo mismo, suavizado, para dibujar
+var _soplido_t: Dictionary = {}     ## id -> hasta cuándo no vuelve a sonar su soplido
 var _humo_3d: CPUParticles3D
-var _humo_mostrado := 0.0
+var _parrilla_t := 0.0
 var _mi_soplo := 0.0                ## local: segundos soplados desde el último envío
 var _soplo_envio := 0.0
-var _soplos := 0.0                  ## host: lo que soplaron todos este cuadro
+var _soplos: Dictionary = {}        ## host: id -> segundos que sopló desde el último cuadro
 var _humo_envio := 0.0
 
 
@@ -207,20 +220,18 @@ func correr(clave: String) -> void:
 		"vendedor":
 			await _vendedor_host(gen, eventos.elegir(vivos))
 		"parrilla":
-			_humo = 0.0
 			_parrilla.rpc(true)
 			var desde := _ahora()
-			var lleno := false
-			while _ahora() - desde < PARRILLA_SEG:
+			var limpio := false
+			while _ahora() - desde < PARRILLA_SEG and not limpio:
 				await _esperar(0.25)
 				if gen != _gen:
 					return
-				if Red.jugadores.keys().any(func(i): return Red.es_bot(i)) and randf() < 0.12:
-					_soplos += 0.25   # los bots soplan un poco
-				lleno = lleno or _humo > 0.3
-				if lleno and _humo <= 0.0 and _ahora() - desde > PARRILLA_MIN:
-					break
-			_parrilla_fin.rpc(_humo <= 0.0)
+				for id in _zonas:
+					if Red.es_bot(id) and _parrilla_t > PARRILLA_LLENA and randf() < 0.35:
+						_soplos[id] = float(_soplos.get(id, 0.0)) + 0.25   # los bots también soplan
+				limpio = _parrilla_t > PARRILLA_LLENA + 1.0 and _zonas.values().all(func(h): return h <= PARRILLA_LIMPIO)
+			_parrilla_fin.rpc(limpio)
 
 
 ## Host: los bots juegan solos (a veces les va mal).
@@ -288,7 +299,8 @@ func _mostrar_equilibrio(si: bool) -> void:
 
 func _terminar_local() -> void:
 	_mostrar_equilibrio(false)
-	var p = mesa.personaje_de(_de) if mesa and _de != 0 else null
+	# El de la mesa, no personaje_de(): si ya volvieron al lobby, ese da la figura de pie.
+	var p = mesa.personajes.get(_de) if mesa and _de != 0 else null
 	if p:
 		p.sueno = 0.0
 		if p.caido > 0.0:
@@ -442,14 +454,14 @@ func _silla(delta: float) -> void:
 		# son chicas) y da tiempo a reaccionar (pelu, 2026-12-29: se caía enseguida al mirar a otro lado).
 		_silla_t += delta
 		var fuerza := clampf(_silla_t / SILLA_ARRANQUE, 0.15, 1.0)
-		if randf() < delta * 0.5:
-			_empuje = randf_range(-1.0, 1.0) * fuerza
+		if randf() < delta * SILLA_CADA:
+			_empuje = randf_range(SILLA_RAFAGA_MIN, 1.0) * (1.0 if randf() < 0.5 else -1.0) * fuerza
 		var tecla := 0.0
 		if Input.is_physical_key_pressed(KEY_A) and not mesa.mouse_libre():
 			tecla -= 1.0
 		if Input.is_physical_key_pressed(KEY_D) and not mesa.mouse_libre():
 			tecla += 1.0
-		_v += (_x * SILLA_INESTABLE * fuerza + _empuje * SILLA_RAFAGA + tecla * SILLA_TECLA) * delta
+		_v += ((_x * SILLA_INESTABLE * fuerza + _empuje * SILLA_RAFAGA) * SILLA_DIFICULTAD + tecla * SILLA_TECLA) * delta
 		_v *= 1.0 - SILLA_FRENO * delta
 		_x += _v * delta
 		p.ladeo = _x * SILLA_LADEO
@@ -500,7 +512,7 @@ func _poner_torta(id: int) -> void:
 	var p = mesa.personaje_de(id)
 	if p == null or not ResourceLoader.exists("res://modelos/eventos/torta.glb"):
 		return
-	_torta = (load("res://modelos/eventos/torta.glb") as PackedScene).instantiate()
+	_torta = Catalogo.modelo("res://modelos/eventos/torta.glb").instantiate()
 	mesa.add_child(_torta)
 	var local := Vector3(0.0, PJ.MESA_Y - 0.035, p._z_mano - 0.12)
 	_torta.global_transform = Transform3D(p.global_basis.orthonormalized(), p.global_transform * local)
@@ -567,7 +579,7 @@ func _cumple_fin(id: int, soplo: bool) -> void:
 		_crema.tirar(CUMPLE_TORTAZO)
 	elif p and p._cabeza_att and ResourceLoader.exists("res://modelos/eventos/tortazo.glb"):
 		mesa.aviso_temporal("Tortazo para %s" % Red.nombre_de(id))
-		_tortazo = (load("res://modelos/eventos/tortazo.glb") as PackedScene).instantiate()
+		_tortazo = Catalogo.modelo("res://modelos/eventos/tortazo.glb").instantiate()
 		p._cabeza_att.add_child(_tortazo)
 		_tortazo.position = p._papel.position if p._papel else Vector3(0, 0.12, 0.15)
 		_tortazo.position.y -= 0.05
@@ -606,53 +618,71 @@ func _parrilla_fin(entre_todos: bool) -> void:
 
 
 func _parrilla_local(si: bool) -> void:
+	_zonas.clear()
+	_zonas_vistas.clear()
+	_soplido_t.clear()
+	_soplos.clear()
+	_mi_soplo = 0.0
+	_parrilla_t = 0.0
 	if si:
-		if _humo_3d == null and mesa:
-			_humo_3d = CPUParticles3D.new()
-			_humo_3d.amount = 70
-			_humo_3d.lifetime = 7.0
-			_humo_3d.direction = Vector3(0.6, 1.0, 0.4)
-			_humo_3d.spread = 35.0
-			_humo_3d.initial_velocity_min = 0.25
-			_humo_3d.initial_velocity_max = 0.6
-			_humo_3d.gravity = Vector3(0.05, 0.12, 0.08)
-			_humo_3d.scale_amount_min = 0.6
-			_humo_3d.scale_amount_max = 1.6
-			var m := StandardMaterial3D.new()
-			m.albedo_color = Color(0.45, 0.43, 0.42, 0.3)
-			m.albedo_texture = _bocanada()
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-			var q := QuadMesh.new()
-			q.size = Vector2(0.9, 0.9)
-			q.material = m
-			_humo_3d.mesh = q
-			mesa.add_child(_humo_3d)
-			# Sale de la cocina, atrás del mostrador.
-			_humo_3d.global_position = _radio() + Vector3(0.6, -0.2, -0.3)
-		if _humo_3d:
-			_humo_3d.emitting = true
-		if _humo_ui == null and mesa:
-			_humo_ui = UiHumo.new()
-			mesa.ui_lienzo().add_child(_humo_ui)
-			mesa.ui_lienzo().move_child(_humo_ui, 0)
-		_humo = 0.001
-		_humo_mostrado = 0.0
-		_mi_soplo = 0.0
-		_soplos = 0.0
-		eventos.poner_indicador("Se quema la parrilla: ¡soplen todos al micrófono para sacar el humo!", 0.0)
+		if mesa == null:
+			return
+		if _humo_3d == null:
+			_humo_3d = _columna_de_humo()
+		_humo_3d.emitting = true
+		_poner_humo().empezar(_humo_3d.global_position)
+		if multiplayer.is_server():
+			for id in _vivos():
+				_zonas[id] = 0.0
+		eventos.poner_indicador("Se quema la parrilla: ¡soplá al micrófono para despejar tu lugar!", 0.0)
 	else:
 		if _humo_3d:
 			_humo_3d.emitting = false
-		_humo = 0.0
-		if _humo_ui:
-			_humo_ui.poner(0.0)
+		if _humo:
+			_humo.terminar()
 		if eventos:
 			eventos.poner_indicador("", 0.0)
 
 
-var _mouse_humo := Vector2.ZERO
+func _poner_humo() -> HumoMesa:
+	if _humo == null:
+		_humo = HumoMesa.new()
+		mesa.add_child(_humo)
+	return _humo
+
+
+## La columna que sale de la cocina, atrás del mostrador.
+func _columna_de_humo() -> CPUParticles3D:
+	var c := CPUParticles3D.new()
+	c.emitting = false
+	c.amount = 40
+	c.lifetime = 4.0
+	c.direction = Vector3(0.6, 1.0, 0.4)
+	c.spread = 35.0
+	c.initial_velocity_min = 0.4
+	c.initial_velocity_max = 0.9
+	c.gravity = Vector3(0.05, 0.12, 0.08)
+	c.scale_amount_min = 0.6
+	c.scale_amount_max = 1.6
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.3, 0.28, 0.27, 0.4)
+	m.albedo_texture = _bocanada()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.material = m
+	c.mesh = q
+	mesa.add_child(c)
+	c.global_position = _radio() + Vector3(0.6, -0.2, -0.3)
+	return c
+
+
+## Mientras está el cartel de reglas: deja listo el humo para que no se trabe al empezar.
+func precalentar() -> void:
+	if corriendo == "":
+		_poner_humo().precalentar()
 
 
 ## Una bocanada redonda y difusa para las partículas del humo.
@@ -669,19 +699,19 @@ static func _bocanada() -> GradientTexture2D:
 	return g
 
 
-## Cada PC: lo que sopla (o mueve el mouse) se le manda al host, que junta lo de todos.
-## El humo es uno solo para toda la mesa (pelu, 2026-12-29): tapa a todos y se va entre todos.
+## Cada PC: lo que sopla (o sacude el mouse) se le manda al host, que lleva cuánto humo tiene cada uno.
+## Cada soplido limpia solo la zona del que sopla (pelu, 2026-12-30), y el humo de los demás vuelve:
+## hay que seguir soplando hasta que esté limpio para todos.
 func _parrilla_paso(delta: float) -> void:
-	if corriendo != "parrilla":
-		return
 	var yo = mesa.personaje_de(_yo())
 	var vivo: bool = yo != null and not yo.explotado
 	if vivo:
 		if Micro.hablando and Micro.nivel > 0.25:
 			_mi_soplo += delta
-		var mov := Input.get_last_mouse_velocity().length()
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and mov > 50.0:
-			_mi_soplo += delta * minf(mov * 0.00006, 0.1) / PARRILLA_SOPLO   # el mouse saca menos que soplar
+		elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			var mov := Input.get_last_mouse_velocity().length()
+			if mov > 50.0:
+				_mi_soplo += delta * minf(mov * 0.0002, PARRILLA_MOUSE)
 	_soplo_envio -= delta
 	if _soplo_envio <= 0.0:
 		_soplo_envio = 0.2
@@ -689,25 +719,62 @@ func _parrilla_paso(delta: float) -> void:
 			_srv_soplo.rpc_id(1, _mi_soplo)
 			_mi_soplo = 0.0
 	if multiplayer.is_server():
-		_humo = clampf(_humo + delta * PARRILLA_SUBE - _soplos * PARRILLA_SOPLO, 0.0, 1.0)
-		_soplos = 0.0
-		_humo_envio -= delta
-		if _humo_envio <= 0.0:
-			_humo_envio = 0.15
-			_humo_de.rpc(_humo)
-	_humo_mostrado = lerpf(_humo_mostrado, _humo, minf(delta * 6.0, 1.0))
-	_humo_ui.poner(_humo_mostrado if vivo else 0.0)
+		_parrilla_host(delta)
+	var lista: Array = []
+	for id in _zonas:
+		var p = mesa.personaje_de(id)
+		if p == null:
+			continue
+		var antes := float(_zonas_vistas.get(id, 0.0))
+		var v := lerpf(antes, _zonas[id], minf(delta * 6.0, 1.0))
+		_zonas_vistas[id] = v
+		lista.append([p.global_position, v])
+		# Se lo escucha soplar: su zona se está limpiando.
+		if antes - v > delta * 0.15 and _ahora() > float(_soplido_t.get(id, 0.0)):
+			_soplido_t[id] = _ahora() + randf_range(0.7, 1.1)
+			Sonidos.tocar_en("soplo", p.posicion_ojos(), -9.0)
+	_humo.poner(lista, 1.0 if vivo else PARRILLA_AFUERA)
+
+
+func _parrilla_host(delta: float) -> void:
+	_parrilla_t += delta
+	var vivos := _vivos()
+	for id in _zonas.keys():
+		if not vivos.has(id):
+			_zonas.erase(id)   # se fue o explotó: no hay que esperarlo
+	var suma := 0.0
+	for id in _zonas:
+		suma += _zonas[id]
+	var resto := suma / maxi(_zonas.size(), 1)
+	for id in vivos:
+		if not _zonas.has(id):
+			_zonas[id] = resto   # volvió a entrar: tiene que soplar como todos
+	for id in _zonas:
+		var sube := PARRILLA_VUELVE + PARRILLA_CONTAGIO * resto
+		var saca := PARRILLA_SOPLO
+		if _parrilla_t < PARRILLA_LLENA:   # mientras se llena casi no se le puede ganar: tiene que llegar a tapar
+			sube = 1.0 / PARRILLA_LLENA
+			saca *= 0.2
+		_zonas[id] = clampf(_zonas[id] + sube * delta - float(_soplos.get(id, 0.0)) * saca, 0.0, 1.0)
+	_soplos.clear()
+	_humo_envio -= delta
+	if _humo_envio <= 0.0:
+		_humo_envio = 0.15
+		_humo_de.rpc(_zonas)
 
 
 @rpc("any_peer", "call_local", "unreliable_ordered")
 func _srv_soplo(seg: float) -> void:
 	if multiplayer.is_server() and corriendo == "parrilla":
-		_soplos += clampf(seg, 0.0, 0.5)
+		var de := Red.remitente()
+		de = de if de != 0 else 1
+		_soplos[de] = float(_soplos.get(de, 0.0)) + clampf(seg, 0.0, 0.5)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _humo_de(h: float) -> void:
-	_humo = h
+func _humo_de(zonas: Dictionary) -> void:
+	if corriendo == "parrilla":
+		_zonas = zonas
 
 
 # --- El vendedor (sorpresa: suena la puerta y entra la rata) -----------------------------
@@ -887,7 +954,7 @@ func _cargar_rata() -> Node3D:
 	var ruta := "res://modelos/eventos/rata_vendedora.glb"
 	if not ResourceLoader.exists(ruta):
 		return null
-	var n: Node3D = (load(ruta) as PackedScene).instantiate()
+	var n: Node3D = Catalogo.modelo(ruta).instantiate()
 	n.scale = Vector3.ONE * VENDEDOR_ESCALA
 	_rata_anim = n.find_child("AnimationPlayer", true, false)
 	if _rata_anim:
@@ -1100,7 +1167,8 @@ func _sacar_rata() -> void:
 # --- Para el que vuelve o entra a mirar en medio de un evento ---------------------------
 
 func estado() -> Dictionary:
-	return {"corriendo": corriendo, "de": _de, "humo": _humo}
+	var p = mesa.personaje_de(_de) if mesa and _de != 0 else null
+	return {"corriendo": corriendo, "de": _de, "lleno": _parrilla_t >= PARRILLA_LLENA, "zonas": _zonas, "piso": p.caido_lado if p and p.caido > 0.0 else 0.0}
 
 
 ## Si está la rata vendedora, el que entra no la ve: se va sola en un rato.
@@ -1108,6 +1176,16 @@ func restaurar(e: Dictionary) -> void:
 	match e["corriendo"]:
 		"modorra", "silla", "cumple":
 			_inicio(e["corriendo"], e["de"])
+			var p = mesa.personaje_de(e["de"])
+			if p and not p.explotado and float(e["piso"]) != 0.0:   # ya se había caído de la silla
+				p.caido_lado = e["piso"]
+				p.caido = 0.9
+				if e["de"] == _yo():
+					_mostrar_equilibrio(false)
+					eventos.poner_indicador("Mirás desde el piso", 0.0)
 		"parrilla":
 			_parrilla(true)
-			_humo = e["humo"]
+			_zonas = e["zonas"]
+			_zonas_vistas = _zonas.duplicate()   # el humo ya estaba: que no aparezca de a poco
+			if e["lleno"]:
+				_humo.ya_estaba()

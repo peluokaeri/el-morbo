@@ -17,6 +17,8 @@ var _total := 0.0
 var _queda := 0.0
 var _sucia := false
 var _con_espuma := false
+var _espuma_t := 0.0
+static var _pesos := {}             # textura -> [mugre de cada punto, total]: se calcula una sola vez
 
 static func crear(escena: PackedScene) -> PlatoLavable:
 	var p := PlatoLavable.new()
@@ -34,19 +36,31 @@ func _ready() -> void:
 	mat.set_shader_parameter("espuma", ESPUMA)
 	malla.set_surface_override_material(0, mat)
 	for n in find_children("Resto_*", "Node3D", true, false): restos.append(n)
-	var a := viejo.albedo_texture.get_image()
-	if a.is_compressed(): a.decompress()
-	a.resize(LADO, LADO, Image.INTERPOLATE_BILINEAR)
-	_peso.resize(LADO * LADO); _r.resize(LADO * LADO); _g.resize(LADO * LADO); _r.fill(1.0)
-	for y in LADO:
-		for x in LADO:
-			var v := a.get_pixel(x, y).a
-			_peso[y * LADO + x] = v if v > 0.2 else 0.0
-			_total += _peso[y * LADO + x]
+	_r.resize(LADO * LADO); _g.resize(LADO * LADO); _r.fill(1.0)
+	var clave := viejo.albedo_texture.resource_path
+	if clave == "" or not _pesos.has(clave):
+		_pesos[clave] = _pesar(viejo.albedo_texture)
+	_peso = _pesos[clave][0]
+	_total = _pesos[clave][1]
 	_queda = _total
 	_img = Image.create(LADO, LADO, false, Image.FORMAT_RG8)
 	_tex = ImageTexture.new()
 	_subir(); mat.set_shader_parameter("mascara", _tex)
+
+static func _pesar(tex: Texture2D) -> Array:
+	var a := tex.get_image()
+	if a.is_compressed(): a.decompress()
+	a.convert(Image.FORMAT_RGBA8)
+	a.resize(LADO, LADO, Image.INTERPOLATE_BILINEAR)
+	var d := a.get_data()
+	var peso := PackedFloat32Array(); peso.resize(LADO * LADO)
+	var total := 0.0
+	for i in LADO * LADO:
+		var v := d[i * 4 + 3] / 255.0
+		if v > 0.2:
+			peso[i] = v
+			total += v
+	return [peso, total]
 
 ## punto: posicion local de la esponja. radio en metros. fuerza: cuanto saca en esta pasada (0 a 1);
 ## conviene que dependa de lo que se movio el mouse (por ejemplo metros * 12), asi hay que fregar.
@@ -76,12 +90,16 @@ func enjuagar() -> void:
 	_r.fill(0.0); _g.fill(0.0); _queda = 0.0; limpio = 1.0; _sucia = true
 
 func _process(delta: float) -> void:
+	_espuma_t += delta
+	if _espuma_t < 1.0 / 30.0: return   # 30 veces por segundo alcanzan
 	if _con_espuma:        # la espuma se va sola
 		_con_espuma = false
+		var baja := _espuma_t * 0.28
 		for i in _g.size():
 			if _g[i] > 0.0:
-				_g[i] = maxf(0.0, _g[i] - delta * 0.28); _con_espuma = true
+				_g[i] = maxf(0.0, _g[i] - baja); _con_espuma = true
 		_sucia = true
+	_espuma_t = 0.0
 	if _sucia: _subir(); _sucia = false
 
 func _subir() -> void:

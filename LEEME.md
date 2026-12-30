@@ -431,3 +431,17 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 - El micrófono se lee directo del driver (`AudioServer.get_input_frames`). `AudioStreamMicrophone` lee siempre 50 ms atrás, y si el micrófono va apenas más lento que los parlantes lo alcanza y mezcla audio viejo.
 - Un micrófono fuerte ya no satura: `Micro._comprimir` baja el volumen de a poco, y hay un limitador en las voces y otro en la salida general. Si ya viene roto de Windows, el lobby avisa "Entra muy fuerte: bajalo en Windows."
 - La voz que llega pasa por una cola con colchón (`scripts/voz_cola.gd`): arranca en 60 ms y crece hasta 240 ms si la conexión o la PC de ese jugador son lentas. Los paquetes van numerados, así se tapan los perdidos y se tiran los que llegan tarde.
+
+## Alfa 0.1.45
+
+- **Mirar y volver a entrar**: el que entra con la partida empezada mira y juega en la próxima. Al que se le corta se le guarda el lugar 3 minutos: entra con el mismo nombre y sigue como estaba. Los turnos lo saltean y, si sin él no se puede seguir, la partida se frena hasta 1 minuto. El id de un jugador no cambia aunque vuelva con otra conexión: en las RPC usar `Red.remitente()`, `Red.mi_id()` y `Red.par(id)`, nunca el número de red. Un minijuego o evento nuevo tiene que saber mandar su estado (`_estado_extra` / `_al_restaurar`, `estado` / `restaurar`).
+- **El impostor**: el botón rojo anda en todas las vueltas.
+- **Voz de los muertos**: escuchan a todos, y a ellos los escuchan solo los muertos y los que miran.
+- **Lobby**: volumen de cada jugador en Opciones, y los nombres ya no quedan tapados ni encimados.
+- **Gestos**: fuck you, rock, joya y ¿qué querés? rehechos (la muñeca quedaba al revés).
+- **Cámara del tiro y caída**: la cámara sigue a la cabeza cuando te disparan o morís, y al caerte de la silla el cuerpo queda tirado de verdad.
+- **Se quema la parrilla**: el humo ahora es de la escena, no un dibujo en la pantalla (`scripts/humo_mesa.gd`, `shaders/humo_mesa.gdshader`). Sale de la cocina, en 4 segundos tapa todo y cada uno despeja solo su zona soplando al micrófono (o sacudiendo el mouse, más lento). El humo de los demás vuelve: se termina cuando está limpio para todos, o a los 40 segundos.
+- **A lavar los platos** ya no traba el juego al empezar: los modelos de los eventos se cargan en segundo plano desde el menú (`Catalogo.precargar_eventos`) y se preparan durante el cartel de reglas (`Eventos.precalentar`).
+- **La rata vendedora** se escucha más fuerte y las voces bajan unos 6 dB mientras habla (canal "Rata" en `scripts/voz_rata.gd`).
+- **La silla coja** es más difícil: ráfagas más fuertes y seguidas. Se ajusta con un solo número, `SILLA_DIFICULTAD` en `scripts/eventos_uno.gd`.
+- **Eventos más seguidos**: el primero a los 20 a 40 segundos de cada minijuego y después entre 30 y 60 segundos desde que termina el anterior. No se repite uno hasta que salieron otros 5, rara vez van dos parecidos seguidos y no le toca siempre al mismo.
