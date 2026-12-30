@@ -768,7 +768,7 @@ func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: in
 		if muere:
 			Engine.time_scale = CAMARA_LENTA
 			get_tree().create_timer(CAMARA_LENTA_SEG, true, false, true).timeout.connect(func(): Engine.time_scale = 1.0)
-			q.reventar_ya()
+			q.reventar_ya(dir)
 			if blanco == yo():
 				Micro.morir_tras(0.0)
 				mesa._actualizar_controles()
@@ -777,7 +777,7 @@ func _disparo(tirador: int, blanco: int, bala: bool, dano: int, vidas_blanco: in
 						mesa.set_espectador(true))
 			mesa.cartel_final("%s quedó afuera" % Red.nombre_de(blanco), "", 2.6)
 		else:
-			q.recibir_tiro()
+			q.recibir_tiro(dir)
 			Gore.herida(mesa.contenedor_sangre(), cabeza, dir)
 			for r in mesa.personajes.values():
 				if r != q and not r.explotado and r.global_position.distance_to(q.global_position) < 1.6:
