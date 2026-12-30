@@ -292,13 +292,10 @@ func _terminar_local() -> void:
 	if p:
 		p.sueno = 0.0
 		if p.caido > 0.0:
-			# Se levanta: primero se sienta en el piso, después se trepa a la silla y se acomoda
-			# con un bamboleo (antes aparecía sentado de golpe).
+			# Se levanta de un envión junto con la silla y se acomoda con un bamboleo.
 			var tw: Tween = p.create_tween()
-			tw.tween_property(p, "caido", 0.55, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-			tw.tween_interval(0.15)
-			tw.tween_property(p, "caido", 0.0, 0.7).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.parallel().tween_property(p, "ladeo", -0.12 * p.caido_lado, 0.35)
+			tw.tween_property(p, "caido", 0.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(p, "ladeo", -0.12 * p.caido_lado, 0.2)
 			tw.tween_property(p, "ladeo", 0.05 * p.caido_lado, 0.25)
 			tw.tween_property(p, "ladeo", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
 		else:
@@ -435,7 +432,7 @@ func _dormido(id: int) -> void:
 
 func _silla(delta: float) -> void:
 	var p = mesa.personaje_de(_de)
-	if p == null:
+	if p == null or p.explotado:
 		return
 	if p.caido > 0.0 or _resultado == "cayó":
 		p.caido = move_toward(p.caido, 1.0, delta * 1.7)   # acelera al caer (Personaje._suave_caida)
@@ -481,7 +478,7 @@ func _se_cayo(id: int) -> void:
 	var p = mesa.personaje_de(id)
 	if id == _yo():
 		_mostrar_equilibrio(false)
-	if p:
+	if p and not p.explotado:
 		p.caido_lado = 1.0 if _x >= 0.0 else -1.0
 		p.caido = maxf(p.caido, 0.01)   # en todas las PC (antes solo el host sabía que se cayó)
 		Sonidos.tocar_en("mani_pega", p.posicion_ojos(), 0.0)

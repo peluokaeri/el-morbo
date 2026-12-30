@@ -562,6 +562,7 @@ func explotar() -> void:
 ## Vuelve a estar entero (ronda nueva o lobby).
 func revivir() -> void:
 	_inflando = -1.0
+	_herido_t = -1.0
 	explotado = false
 	_t_muerto = 0.0
 	_lbl_nombre.visible = not es_local
@@ -569,6 +570,7 @@ func revivir() -> void:
 		_mod.escala_cabeza = Vector3.ONE
 		_mod.sin_cabeza = false
 		_mod.desplome = 0.0
+		_mod.cachete = 0.0
 	if _munon:
 		_munon.visible = false
 	_tapar_cabeza(false)
@@ -629,6 +631,10 @@ func _reventar() -> void:
 	get_tree().call_group("bodegon", "set_animo", "muerte", 3.5)
 	_inflando = -1.0
 	explotado = true
+	if caido > 0.0 or ladeo != 0.0:   # le explotó en el piso: el cuerpo queda en su lugar, sobre la mesa
+		caido = 0.0
+		ladeo = 0.0
+		_modelo.transform = _pose_modelo()
 	_t_muerto = 0.0
 	# Con el cuello cortado del modelo la cabeza no se achica (eso juntaba el cuello en un punto):
 	# se esconden sus materiales (los que terminan en "__cabeza").
@@ -636,6 +642,8 @@ func _reventar() -> void:
 	_mod.escala_cabeza = Vector3.ONE
 	_mod.cachete = 0.0
 	_ojos_golpe = _ojos_cuerpo()
+	if _ojos_golpe.distance_to(_ojos_local) > 0.25:   # venía del piso o de estar caído sobre la mesa
+		_ojos_golpe = _ojos_local
 	if _munon_modelo:
 		_tapar_cabeza(true)
 	_papel.visible = false
@@ -904,7 +912,7 @@ func _aplicar_gesto(delta: float) -> void:
 	# Mientras hacés un gesto, el cuerpo propio se desvanece solo muy cerca de la cámara: así se ven
 	# enteras las manos y los guantes (en algunos personajes son del mismo material que la ropa)
 	if es_local and not _mats_1p.is_empty():
-		var corte := 0.12 if _gesto != "" else (0.22 if caido > 0.3 else DIST_CORTE_1P)
+		var corte := 0.12 if _gesto != "" else (0.12 if caido > 0.3 else DIST_CORTE_1P)
 		if not is_equal_approx(corte, _corte_1p):
 			_corte_1p = corte
 			for mt in _mats_1p:
@@ -1669,7 +1677,7 @@ func _herida(delta: float) -> void:
 		_mod.cachete = 0.0
 		emborrachar(3.5)                          # queda mareado
 		return
-	_mod.desplome = d
+	_mod.desplome = d * (1.0 - clampf(caido, 0.0, 1.0))   # si ya estaba en el piso, se queda ahí
 	if d > 0.3:
 		var k := 1.0 - exp(-delta * 8.0)
 		_mano_r = _mano_r.lerp(Vector3(0.26, MESA_Y, _z_mano - 0.14), k)
@@ -1715,12 +1723,14 @@ const METEGOL_RADIO := 1.2    ## con las varillas y el ancho de un cuerpo
 
 ## Para dónde cae: atrás y al costado. Si ahí están la barra, el metegol o una pared, prueba otro ángulo.
 func _elegir_piso() -> void:
-	for cadera in [Vector2(0.24, 0.3), Vector2(0.4, 0.12)]:   # la segunda, más pegado a la mesa
-		_cadera_piso = Vector3(cadera.x * caido_lado, 0, cadera.y)
-		for ang in PISO_ANGULOS:
-			_hacia_piso = Vector3(sin(ang) * caido_lado, 0, cos(ang))
-			if _piso_libre(_hacia_piso):
-				return
+	for vuelta in 2:
+		for cadera in [Vector2(0.24, 0.3), Vector2(0.4, 0.12)]:   # la segunda, más pegado a la mesa
+			_cadera_piso = Vector3(cadera.x * caido_lado, 0, cadera.y)
+			for ang in PISO_ANGULOS:
+				_hacia_piso = Vector3(sin(ang) * caido_lado, 0, cos(ang))
+				if _piso_libre(_hacia_piso):
+					return
+		caido_lado = -caido_lado   # de este lado no hay lugar (la barra): cae para el otro
 	_hacia_piso = Vector3(sin(1.45) * caido_lado, 0, cos(1.45))
 
 
@@ -1886,7 +1896,7 @@ func cuerpo_mueve_camara() -> bool:
 ## frente. ojos: los ojos sentado derecho.
 func camara_del_cuerpo(vista: Basis, giro: Vector2, ojos: Vector3) -> Transform3D:
 	var gb := global_basis.orthonormalized()
-	if explotado or _herido_t >= 0.0:
+	if explotado or caido <= 0.0:
 		var pos := ojos + gb * (_ojos_cuerpo() - _ojos_golpe)
 		var d := _mod.desplome / (_desplome_k if explotado else 1.0)
 		if not explotado and _herido_t > 3.25:
