@@ -456,3 +456,8 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 
 - Tito: cara nueva, con la boca cerrada en reposo (la risa queda para `smile`). Foto de cara nueva.
 - Los ocho personajes: al parpadear, el párpado ya no se mete adentro del ojo. El arreglo está en `blink_L` y `blink_R` de los modelos.
+
+## Alfa 0.1.48
+
+- **Voz de ardilla y tres atados por día** ya no traban el juego: todas las voces pasan juntas por un solo efecto (canal "VocesTono", `Micro.set_tono_evento`). Antes había un efecto por jugador y Godot lo repetía por cada par de canales, así que con auriculares 7.1 el audio no daba abasto.
+- Ícono nuevo, con el Tano rehecho.

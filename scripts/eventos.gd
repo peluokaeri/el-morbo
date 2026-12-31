@@ -352,8 +352,7 @@ func _aplicar(clave: String, objetivo: int, mapa: Dictionary, si: bool) -> void:
 	match clave:
 		"ardillas", "atados":
 			var tono := (TONO_ARDILLA if clave == "ardillas" else TONO_FUMADOR) if si else 1.0
-			for p in mesa.personajes.values():
-				p.tono_extra = tono
+			Micro.set_tono_evento(mesa.personajes.values().map(func(p): return p.peer_id) if si else [], tono)
 		"luz":
 			_luz(si)
 		"tinto":
@@ -401,8 +400,7 @@ func _luz(apagar: bool) -> void:
 ## Se corta todo (fin de partida, lobby).
 func limpiar() -> void:
 	if activo != "":
-		for p in mesa.personajes.values():
-			p.tono_extra = 1.0
+		Micro.set_tono_evento([], 1.0)
 		Micro.redireccion = {}
 		if activo == "luz":
 			_luz(false)

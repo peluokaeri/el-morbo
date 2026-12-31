@@ -124,7 +124,6 @@ const GESTOS := {
 const ORDEN_GESTOS := ["fuck", "coger", "like", "saludo", "manito", "senalar", "cuernos"]
 var _gesto := ""
 var nombre_voz := ""            ## nombre con el que se guardó el volumen de su voz
-var tono_extra := 1.0           ## para eventos (voces chillonas, graves...)
 var _tono := 1.0                ## tono de su voz (se pone aguda mientras se infla)
 var _apretar_t := -1.0          ## >= 0 mientras aprieta el botón de turno
 # Premio del ganador (cerveza + maníes), en pedo y rebote por maní
@@ -221,6 +220,7 @@ func configurar(id: int, nombre: String, personaje: String, local: bool) -> void
 		_cuerpo_primera_persona()
 	if not local and id != 0:
 		_voz.bus = Micro.bus_jugador(id)
+		Micro.sumar_al_tono(id)
 		if nombre != nombre_voz:
 			nombre_voz = nombre
 			Micro.set_volumen_jugador(id, nombre, Micro.volumen_jugador(nombre), false)
@@ -624,7 +624,6 @@ func _tono_voz() -> void:
 	if _inflando >= 0.0:
 		var t := clampf(_inflando / INFLADO_SEG, 0.0, 1.0)
 		obj = 1.0 + t * 1.1
-	obj *= tono_extra
 	if en_pedo > 0.0:
 		var w := clampf(en_pedo / 2.0, 0.0, 1.0) * clampf((_pedo_total - en_pedo) / 1.5, 0.0, 1.0)
 		obj *= 1.0 + w * (0.2 * sin(_t * 1.5) + 0.1 * sin(_t * 4.3 + 1.0))

@@ -8,6 +8,7 @@ extends Node
 
 const FRECUENCIA_VOZ := 16000
 const BUS_VOCES := "Voces"
+const BUS_TONO := "VocesTono"       ## por acá pasan las voces que un evento afina (ardilla, fumador)
 const RUTA_CFG := "user://config.cfg"
 const UMBRAL_HABLA := 0.12      ## nivel (0..1) a partir del cual se considera que hablás
 const SOSTEN_HABLA := 0.35      ## segundos que sigue mandando después de que dejás de hablar
@@ -92,6 +93,11 @@ func _crear_bus_voces() -> void:
 	# Al lado tuyo una voz suena hasta 6 dB más fuerte: sin esto, el que habla fuerte rompe el parlante
 	_poner_limitador(idx, -1.5)
 	_poner_limitador(AudioServer.get_bus_index("Master"), -0.3)
+	# Va pegado a Voces y antes que los de los jugadores: un bus solo puede mandar a uno anterior
+	AudioServer.add_bus(idx + 1)
+	AudioServer.set_bus_name(idx + 1, BUS_TONO)
+	AudioServer.set_bus_send(idx + 1, BUS_VOCES)
+	_poner_afinador(idx + 1)
 
 
 func _poner_limitador(bus: int, techo_db: float) -> void:
@@ -190,23 +196,55 @@ func bus_jugador(id: int) -> String:
 	AudioServer.add_bus(idx)
 	AudioServer.set_bus_name(idx, nombre)
 	AudioServer.set_bus_send(idx, BUS_VOCES)
+	_poner_afinador(idx)
+	return nombre
+
+
+## Cambia el tono de lo que pasa por el bus. Arranca apagado: prendido es caro (ver set_tono_evento).
+func _poner_afinador(bus: int) -> void:
 	var tono := AudioEffectPitchShift.new()
 	tono.pitch_scale = 1.0
 	tono.oversampling = 4
-	AudioServer.add_bus_effect(idx, tono)
-	AudioServer.set_bus_effect_enabled(idx, 0, false)
-	return nombre
+	AudioServer.add_bus_effect(bus, tono)
+	AudioServer.set_bus_effect_enabled(bus, 0, false)
 
 
 ## Tono de la voz de un jugador (1 = normal, 2 = una octava arriba, 0.6 = grave).
 func set_tono(id: int, tono: float) -> void:
-	var idx := AudioServer.get_bus_index(bus_jugador(id))
+	_afinar(AudioServer.get_bus_index(bus_jugador(id)), tono, 2.5 / maxf(_tono_evento, 1.0))
+
+
+var _tono_evento := 1.0
+var _afinados: Array = []           ## ids de los que ahora pasan por BUS_TONO
+
+## Tono de un evento, igual para todos esos jugadores (1 = se terminó). Usa un solo efecto para todas
+## las voces juntas: con uno por jugador (y Godot lo repite por cada par de canales, 4 en un 7.1) el
+## audio no daba abasto y trababa el juego, aunque estuvieran callados.
+func set_tono_evento(ids: Array, tono: float) -> void:
+	for id in _afinados:
+		AudioServer.set_bus_send(AudioServer.get_bus_index(bus_jugador(id)), BUS_VOCES)
+	_afinados.clear()
+	_tono_evento = tono
+	_afinar(AudioServer.get_bus_index(BUS_TONO), tono, 2.5)
+	for id in ids:
+		sumar_al_tono(id)
+
+
+## Alguien que se sienta (o vuelve) en medio del evento también cambia la voz.
+func sumar_al_tono(id: int) -> void:
+	if _tono_evento == 1.0 or id == 0 or id == Red.mi_id() or _afinados.has(id):
+		return
+	AudioServer.set_bus_send(AudioServer.get_bus_index(bus_jugador(id)), BUS_TONO)
+	_afinados.append(id)
+
+
+func _afinar(idx: int, tono: float, tope: float) -> void:
 	var ef := AudioServer.get_bus_effect(idx, 0) as AudioEffectPitchShift
 	if ef == null:
 		return
 	var activo_ := absf(tono - 1.0) > 0.01
 	if activo_:
-		ef.pitch_scale = clampf(tono, 0.5, 2.5)
+		ef.pitch_scale = clampf(tono, 0.5, tope)
 	if AudioServer.is_bus_effect_enabled(idx, 0) != activo_:
 		AudioServer.set_bus_effect_enabled(idx, 0, activo_)
 
