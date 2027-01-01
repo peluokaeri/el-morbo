@@ -8,6 +8,7 @@ extends Node
 
 const FRECUENCIA_VOZ := 16000
 const BUS_VOCES := "Voces"
+const BUS_CAPO := "VocesCapo"       ## las voces de los que tienen el habano (premio sorpresa): más graves
 const BUS_TONO := "VocesTono"       ## por acá pasan las voces que un evento afina (ardilla, fumador)
 const RUTA_CFG := "user://config.cfg"
 const UMBRAL_HABLA := 0.12      ## nivel (0..1) a partir del cual se considera que hablás
@@ -107,6 +108,10 @@ func _crear_bus_voces() -> void:
 	AudioServer.set_bus_name(idx + 1, BUS_TONO)
 	AudioServer.set_bus_send(idx + 1, BUS_VOCES)
 	_poner_afinador(idx + 1)
+	AudioServer.add_bus(idx + 2)
+	AudioServer.set_bus_name(idx + 2, BUS_CAPO)
+	AudioServer.set_bus_send(idx + 2, BUS_VOCES)
+	_poner_afinador(idx + 2)
 
 
 func _poner_limitador(bus: int, techo_db: float) -> void:
@@ -230,21 +235,50 @@ var _afinados: Array = []           ## ids de los que ahora pasan por BUS_TONO
 ## las voces juntas: con uno por jugador (y Godot lo repite por cada par de canales, 4 en un 7.1) el
 ## audio no daba abasto y trababa el juego, aunque estuvieran callados.
 func set_tono_evento(ids: Array, tono: float) -> void:
-	for id in _afinados:
-		AudioServer.set_bus_send(AudioServer.get_bus_index(bus_jugador(id)), BUS_VOCES)
+	var antes := _afinados.duplicate()
 	_afinados.clear()
+	for id in antes:
+		_rutear(id)
 	_tono_evento = tono
 	_afinar(AudioServer.get_bus_index(BUS_TONO), tono, 2.5)
 	for id in ids:
 		sumar_al_tono(id)
+	_afinar_capos()
 
 
 ## Alguien que se sienta (o vuelve) en medio del evento también cambia la voz.
 func sumar_al_tono(id: int) -> void:
 	if _tono_evento == 1.0 or id == 0 or id == Red.mi_id() or _afinados.has(id):
 		return
-	AudioServer.set_bus_send(AudioServer.get_bus_index(bus_jugador(id)), BUS_TONO)
 	_afinados.append(id)
+	_rutear(id)
+
+
+const TONO_CAPO := 0.8              ## la voz con el habano (1 = la suya)
+var _capos: Array = []              ## ids de los que tienen el habano puesto
+
+## El habano: la voz más grave. Un solo efecto para todos los que lo tengan, igual que los eventos, y apagado
+## mientras un evento les cambia la voz a todos (ver set_tono_evento): nunca hay dos prendidos a la vez.
+func set_capo(id: int, si: bool) -> void:
+	if id == 0 or id == Red.mi_id() or si == _capos.has(id):
+		return
+	if si:
+		_capos.append(id)
+	else:
+		_capos.erase(id)
+	_rutear(id)
+	_afinar_capos()
+
+
+func _afinar_capos() -> void:
+	var si := not _capos.is_empty() and _tono_evento == 1.0
+	_afinar(AudioServer.get_bus_index(BUS_CAPO), TONO_CAPO if si else 1.0, 2.5)
+
+
+## Por qué bus sale la voz de un jugador: el evento manda sobre el habano.
+func _rutear(id: int) -> void:
+	var a := BUS_TONO if _afinados.has(id) else (BUS_CAPO if _capos.has(id) else BUS_VOCES)
+	AudioServer.set_bus_send(AudioServer.get_bus_index(bus_jugador(id)), a)
 
 
 func _afinar(idx: int, tono: float, tope: float) -> void:

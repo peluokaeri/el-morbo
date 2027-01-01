@@ -269,6 +269,11 @@ func forzar(clave: String = "", a: int = 0) -> void:
 		_lanzar(clave)
 
 
+## Host: al que le tiró la coima al mozo (premio sorpresa) le cae el próximo evento que le toque a uno solo.
+## Después vuelve la ronda justa de siempre. No se le avisa a nadie.
+var coima := 0
+
+
 ## Elige a quién le toca el evento: el que pidió el panel de desarrollo si puede, si no al azar, pero
 ## a nadie le toca de nuevo hasta que les tocó a todos los que pueden (pelu, 2027-01-01). Si hay con
 ## quién, tampoco le cae al mismo dos veces seguidas, ni el mismo evento a la misma persona que la otra vez.
@@ -278,6 +283,10 @@ func elegir(lista: Array, clave: String) -> int:
 	var a := forzar_a
 	forzar_a = 0
 	if a != 0 and lista.has(a):
+		return _le_toca(a, clave)
+	if coima != 0 and lista.has(coima):
+		a = coima
+		coima = 0
 		return _le_toca(a, clave)
 	var pueden: Array = lista.filter(func(i): return not _ya_toco.has(i))
 	if pueden.is_empty():

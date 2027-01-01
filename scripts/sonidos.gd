@@ -63,6 +63,13 @@ func _ready() -> void:
 	_sonidos["foto"] = _foto()
 	_sonidos["hum_que"] = _hum([[115.0, 175.0, 0.32]])
 	_sonidos["esposas"] = _notas([[2100.0, 0.02], [1700.0, 0.03], [2600.0, 0.02], [1400.0, 0.12]], 0.45)
+	# Premios sorpresa (scripts/sorpresas.gd)
+	_sonidos["pitada"] = _soplido(0.8, 3000.0)
+	_sonidos["exhala"] = _soplido(1.3, 1500.0)
+	_sonidos["tos"] = _tos()
+	_sonidos["silbato"] = _silbato()
+	_sonidos["billetes"] = _billetes()
+	_sonidos["rollo"] = _rollo()
 	_sonidos["hipo"] = _notas([[520.0, 0.03], [900.0, 0.09]], 0.3)
 
 
@@ -436,6 +443,68 @@ func _risa(golpes: int) -> AudioStreamWAV:
 		for i in int(0.07 * MEZCLA):
 			_agregar(datos, (randf() - 0.5) * 0.02)
 	return _wav(datos)
+
+
+## Silbato de árbitro: dos tonos pegados que baten, la bolita que los corta 40 veces por segundo, y aire.
+func _silbato() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var f1 := 0.0
+	var f2 := 0.0
+	for tramo in [0.16, 0.05, 0.62]:
+		for i in int(tramo * MEZCLA):
+			var t := float(i) / MEZCLA
+			if tramo < 0.1:
+				_agregar(datos, 0.0)
+				continue
+			var bolita := 0.5 + 0.5 * sin(TAU * 41.0 * t)
+			f1 += (2780.0 + 130.0 * bolita) / MEZCLA
+			f2 += (3120.0 + 90.0 * bolita) / MEZCLA
+			var env := minf(t * 70.0, 1.0) * minf((tramo - t) * 30.0, 1.0)
+			_agregar(datos, (sin(TAU * f1) * 0.3 + sin(TAU * f2) * 0.2 + (randf() - 0.5) * 0.1) * (0.35 + 0.65 * bolita) * env)
+	return _wav(datos)
+
+
+## Tos seca: tres golpes de aire que pasan por la garganta (dos resonancias).
+func _tos() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var y1 := [0.0, 0.0]
+	var y2 := [0.0, 0.0]
+	for g in 3:
+		var dur := 0.17 - g * 0.02
+		for i in int(dur * MEZCLA):
+			var t := float(i) / MEZCLA
+			var x := (randf() * 2.0 - 1.0) * minf(t * 220.0, 1.0) * exp(-t * 20.0) + 0.5 * sin(TAU * (190.0 - 380.0 * t) * t) * exp(-t * 26.0)
+			for r in [[y1, 620.0, 0.978], [y2, 1350.0, 0.965]]:
+				var y: float = x + 2.0 * r[2] * cos(TAU * r[1] / MEZCLA) * r[0][0] - r[2] * r[2] * r[0][1]
+				r[0][1] = r[0][0]
+				r[0][0] = y
+			_agregar(datos, (y1[0] * 0.030 + y2[0] * 0.028) * (1.0 - g * 0.15))
+		for i in int(0.1 * MEZCLA):
+			_agregar(datos, 0.0)
+	return _wav(datos)
+
+
+## Billetes: un abanico de papel, chasquidos cada vez más seguidos.
+func _billetes() -> AudioStreamWAV:
+	var datos := PackedByteArray()
+	var antes := 0.0
+	for g in 9:
+		var dur := 0.055 - g * 0.003
+		for i in int(dur * MEZCLA):
+			var t := float(i) / MEZCLA
+			var r := randf() * 2.0 - 1.0
+			_agregar(datos, (r - antes) * 0.16 * minf(t * 500.0, 1.0) * exp(-t * 75.0))
+			antes = r
+	return _wav(datos)
+
+
+## La ruedita de la cámara descartable: se pasa el rollo.
+func _rollo() -> AudioStreamWAV:
+	var notas: Array = []
+	for g in 11:
+		notas.append([2300.0 + 300.0 * (g % 2), 0.012])
+		notas.append([0.0, 0.026])
+	return _notas(notas, 0.28)
 
 
 func _agregar(datos: PackedByteArray, v: float) -> void:

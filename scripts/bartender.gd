@@ -123,7 +123,8 @@ func sirviendo() -> bool:
 ## Le lleva la cerveza (y los maníes) al que ganó. adentro: del centro de la mesa hacia él.
 ## vigente() dice si todavía corresponde; al_ofrecer(cual, dónde) cuando estira el brazo y
 ## al_soltar(cual, dónde) cuando suelta cada cosa.
-func entregar(adentro: Vector3, con_plato: bool, vigente: Callable, al_ofrecer: Callable, al_soltar: Callable) -> void:
+## sorpresa: lo que saca del delantal después de la cerveza y los maníes ("" = nada, ver Sorpresas).
+func entregar(adentro: Vector3, con_plato: bool, vigente: Callable, al_ofrecer: Callable, al_soltar: Callable, sorpresa: String = "") -> void:
 	# El hueco a la derecha del que ganó: con 8 en la mesa es la mitad justa entre las dos sillas.
 	_hueco_ang = wrapf(atan2(adentro.x, adentro.z) + HUECO, -PI, PI)
 	if _modelo == null or _skel == null:
@@ -131,6 +132,8 @@ func entregar(adentro: Vector3, con_plato: bool, vigente: Callable, al_ofrecer: 
 			al_soltar.call("vaso", _punto_entrega())
 			if con_plato:
 				al_soltar.call("plato", _punto_entrega())
+			if sorpresa != "":
+				al_soltar.call("sorpresa", _punto_entrega())
 		get_tree().create_timer(0.1).timeout.connect(func(): entrega_terminada.emit())
 		return
 	_al_ofrecer = al_ofrecer
@@ -140,6 +143,14 @@ func entregar(adentro: Vector3, con_plato: bool, vigente: Callable, al_ofrecer: 
 	if con_plato:
 		_en_mano["plato"] = true
 	_armar_lleva()
+	if _lleva.has("sorpresa"):
+		_lleva.sorpresa.queue_free()
+		_lleva.erase("sorpresa")
+	if sorpresa != "":
+		_en_mano["sorpresa"] = true
+		_lleva["sorpresa"] = PremioModelos.sorpresa(self, sorpresa).raiz
+		_lleva.sorpresa.top_level = true
+		_lleva.sorpresa.visible = false
 	_guardado = 1.0
 	_mod.peso_ik_r = 0.0
 	_mod.peso_ik_l = 0.0
@@ -191,6 +202,7 @@ const ESTIRA_SEG := 0.8          ## estirar el brazo
 const SUELTA_SEG := 0.55         ## lo sostiene hasta que lo agarran (personaje.RECIBE_AGARRA)
 const RETIRA_SEG := 0.7
 const GIRAR_SEG := 0.5           ## acomodarse antes de estirar cada brazo
+const SACA_SEG := 0.9            ## la sorpresa: mete la mano en el bolsillo del delantal y la saca
 const ENTRE_COSAS_SEG := 1.1     ## del momento en que suelta una cosa a estirar el otro brazo: lo retira, recién ahí gira
 
 var _k_mano := 1.0
@@ -260,9 +272,14 @@ func _manos(delta: float) -> void:
 	_frente.rotation.y = _modelo.rotation.y + PI
 	_mod.usar_ik = true
 	_cerca = move_toward(_cerca, 1.0 if _estado == "dejar" or (_estado == "ir" and _ruta_i >= _ruta.size() - 2) else 0.0, delta * 3.0)
-	for cual in LADO:
-		var lado: int = LADO[cual]
-		var pos := _pos_llevar(cual)
+	for mano in LADO:
+		var lado: int = LADO[mano]
+		var cual: String = mano
+		var pos := _pos_llevar(mano)
+		var saca := _t - float(_empieza.get("sorpresa", 99.0)) + SACA_SEG if _estado == "dejar" and _sirve else -1.0
+		if saca >= 0.0 and mano == _orden[1]:
+			cual = "sorpresa"
+			pos = pos.lerp(Vector3(lado * 0.1, 0.86, -0.27), sin(PI * smoothstep(0.0, 1.0, saca / SACA_SEG)) if saca < SACA_SEG else 0.0)
 		var estira := 0.0
 		var abre := 0.0
 		var base := Basis()
@@ -290,7 +307,7 @@ func _manos(delta: float) -> void:
 				_al_soltar.call(cual, hasta)
 		if _en_mano.has(cual):
 			var n: Node3D = _lleva[cual]
-			n.visible = _guardado < 1.0
+			n.visible = _guardado < 1.0 and (cual != "sorpresa" or saca > SACA_SEG * 0.5)
 			var giro := _frente.global_basis.orthonormalized()
 			var a := Vector3(sin(_hueco_ang - HUECO), 0, cos(_hueco_ang - HUECO))
 			giro = giro.slerp(Basis.looking_at(-a, Vector3.UP), estira)   # como lo va a tener el jugador
@@ -302,7 +319,7 @@ func _manos(delta: float) -> void:
 		if (_en_mano.has(cual) and (_estado != "preparar" or _t > 1.0)) or (u > 0.0 and estira > 0.3) or apretado:
 			peso = 1.0
 		var actual: float = _mod.peso_ik_r if lado > 0 else _mod.peso_ik_l
-		_agarrar(cual, pos, base, move_toward(actual, peso, delta * 2.5), abre, estira)
+		_agarrar(cual, lado, pos, base, move_toward(actual, peso, delta * 2.5), abre, estira)
 
 
 func _hombro(lado: int) -> Vector3:
@@ -312,8 +329,7 @@ func _hombro(lado: int) -> Vector3:
 
 ## La mano de cada cosa. El vaso, de costado (mismo agarre que usan los jugadores, ver personaje._pose_agarre).
 ## El plato, sobre la palma y los dedos, como lo lleva un mozo.
-func _agarrar(cual: String, pos: Vector3, b: Basis, peso: float, abre: float, estira: float) -> void:
-	var lado: int = LADO[cual]
+func _agarrar(cual: String, lado: int, pos: Vector3, b: Basis, peso: float, abre: float, estira: float) -> void:
 	var dir: Vector3
 	var palma: Vector3
 	var muneca: Vector3
@@ -422,6 +438,9 @@ func _cambiar(estado: String) -> void:
 				if _en_mano.has(cual):
 					_empieza[cual] = t
 					t += ESTIRA_SEG + SUELTA_SEG + ENTRE_COSAS_SEG
+			if _en_mano.has("sorpresa"):
+				_empieza["sorpresa"] = t - ENTRE_COSAS_SEG + RETIRA_SEG + SACA_SEG
+				t = float(_empieza["sorpresa"]) + ESTIRA_SEG + SUELTA_SEG + ENTRE_COSAS_SEG
 			_dur = t + 0.15 if _sirve else 0.4
 			_mirar_a = _punto_entrega()
 			_t_mirar = 99.0

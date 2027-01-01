@@ -7,6 +7,8 @@ const EventosScript := preload("res://scripts/eventos.gd")
 var mesa: Node
 var _evento: OptionButton
 var _quien: OptionButton
+var _premio: OptionButton
+var _premios: Array = []
 var _claves: Array = []
 var _ids: Array = []
 
@@ -26,6 +28,16 @@ func _ready() -> void:
 	var lanzar := Tema.boton_texto("Lanzar", 26, Tema.TINTA, true)
 	lanzar.pressed.connect(_lanzar)
 	col.add_child(lanzar)
+	# Premios sorpresa: se lo trae el mozo, como si hubieras ganado.
+	col.add_child(Tema.label("Premio sorpresa (se lo trae el mozo):", 22))
+	_premio = OptionButton.new()
+	for t in Sorpresas.NOMBRES:
+		_premios.append(t)
+		_premio.add_item(Sorpresas.NOMBRES[t][0])
+	col.add_child(_premio)
+	var dar := Tema.boton_texto("Que lo gane", 26, Tema.TINTA, true)
+	dar.pressed.connect(_dar)
+	col.add_child(dar)
 
 
 func abrir() -> void:
@@ -36,6 +48,14 @@ func abrir() -> void:
 		_ids.append(id)
 		_quien.add_item(Red.nombre_de(id) + (" (vos)" if id == Red.mi_id() else ""))
 	popup_centered()
+
+
+func _dar() -> void:
+	var a: int = _ids[maxi(_quien.selected, 0)]
+	a = Red.mi_id() if a == 0 else a
+	mesa.premios.probar(a, _premios[maxi(_premio.selected, 0)])
+	hide()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _lanzar() -> void:

@@ -72,6 +72,10 @@ func _ready() -> void:
 	premios = preload("res://scripts/premios.gd").new()
 	premios.name = "Premios"
 	premios.mesa = self
+	premios.sorpresas = Sorpresas.new()
+	premios.sorpresas.name = "Sorpresas"
+	premios.sorpresas.mesa = self
+	premios.add_child(premios.sorpresas)
 	add_child(premios)
 	eventos = preload("res://scripts/eventos.gd").new()
 	eventos.name = "Eventos"
@@ -160,6 +164,7 @@ func agregar_minijuego(mj: Minijuego) -> void:
 	minijuego = mj
 	mj.mesa = self
 	add_child(mj)
+	premios.sorpresas.repartir_guardadas()
 
 
 func sacar_minijuego() -> void:

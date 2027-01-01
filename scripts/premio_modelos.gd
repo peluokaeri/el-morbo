@@ -61,3 +61,58 @@ static func plato(padre: Node3D) -> Dictionary:
 	var n := Catalogo.objeto_mesa("manies")
 	padre.add_child(n)
 	return {"nodo": n, "manies": [n.find_child("Manies", true, false)]}
+
+
+# --- Premios sorpresa (scripts/sorpresas.gd) -----------------------------------------------
+
+## Cuánto más grandes que en la vida real, para que se entiendan desde la otra punta de la mesa.
+const ESCALA := {"pucho": 1.3, "habano": 1.15, "laser": 1.5, "camara": 1.5, "fajo": 1.1, "silbato": 1.35,
+	"tarjeta_amarilla": 1.25, "tarjeta_roja": 1.25, "cenicero": 1.05, "gafas": 1.0}
+
+## Cada sorpresa tal como queda apoyada en la mesa: pieza -> [posición, giro]. El origen es el mantel y -Z el
+## centro de la mesa. Los modelos miran a -Z (la brasa, el rayo y la lente) y el pucho y el habano tienen la
+## boquilla en el origen.
+const SORPRESAS := {
+	"pucho": {"cenicero": [Vector3.ZERO, Vector3.ZERO], "pucho": [Vector3(0, 0.0305, 0.084), Vector3(-0.07, 0, 0)]},
+	"laser": {"laser": [Vector3(0, 0.0105, 0), Vector3(0, 0.45, 0)]},
+	"habano": {"gafas": [Vector3(0, 0.031, -0.02), Vector3.ZERO], "habano": [Vector3(-0.07, 0.0125, 0.05), Vector3(0, -1.2, 0)]},
+	"billetes": {"fajo": [Vector3.ZERO, Vector3(0, PI / 2 + 0.15, 0)]},
+	"camara": {"camara": [Vector3.ZERO, Vector3(0, 0.15, 0)]},
+	"silbato": {"tarjeta_amarilla": [Vector3(0.012, 0.0012, 0.06), Vector3(-PI / 2, 0.22, 0)],
+		"tarjeta_roja": [Vector3(0.036, 0.003, 0.055), Vector3(-PI / 2, -0.12, 0)],
+		"silbato": [Vector3(-0.075, 0.012, 0.03), Vector3(0, 0.3, PI / 2)]},
+}
+
+
+## Arma una sorpresa: {"raiz": nodo, "<pieza>": nodo...}. La usan el bartender (la trae en la mano) y el que ganó.
+static func sorpresa(padre: Node3D, tipo: String) -> Dictionary:
+	var d := {"raiz": Node3D.new()}
+	padre.add_child(d.raiz)
+	for pieza in SORPRESAS[tipo]:
+		var n := Catalogo.objeto("res://modelos/premios/%s.glb" % pieza)
+		n.name = pieza
+		d.raiz.add_child(n)
+		n.transform = en_mesa(tipo, pieza)
+		d[pieza] = n
+		if pieza.begins_with("tarjeta"):   # que se lea el color aunque le dé la luz de atrás
+			var mt := n.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+			var c := mt.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+			c.emission_enabled = true
+			c.emission = Color(0.9, 0.02, 0.01) if pieza == "tarjeta_roja" else Color(0.9, 0.6, 0.0)
+			c.emission_energy_multiplier = 0.45
+			c.metallic_specular = 0.15
+			mt.material_override = c
+		var brasa := n.find_child("Brasa", true, false) as MeshInstance3D
+		if brasa:
+			var m := brasa.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.22, 0.03)
+			m.emission_energy_multiplier = 0.8
+			brasa.material_override = m
+			d["brasa"] = m
+	return d
+
+
+static func en_mesa(tipo: String, pieza: String) -> Transform3D:
+	var l: Array = SORPRESAS[tipo][pieza]
+	return Transform3D(Basis.from_euler(l[1]).scaled(Vector3.ONE * float(ESCALA[pieza])), l[0])

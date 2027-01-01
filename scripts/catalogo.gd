@@ -15,6 +15,9 @@ extends RefCounted
 ## ojos: dónde están los ojos relativo al hueso "head" (si no es lo de siempre).
 ## parpado: cuánto blink_L/R deja apenas una rendija. Los de párpado caído ya tapan el ojo bastante
 ## antes de 1, y en la modorra el cierre se reparte hasta acá; recién dormido llega a 1.
+## boca: dónde se pone el pucho, el habano y el silbato, respecto del hueso "head" (+Z = adelante).
+## camara: a qué distancia del ojo queda la cámara descartable (si no es lo de siempre).
+## gafas: los anteojos negros del premio; tapa = materiales propios que esconden mientras los tiene puestos.
 ## lentes: materiales de los anteojos que tapan los ojos, y cuánto resbalan por la nariz en la
 ## modorra (metros del modelo y radianes), para que se vean los párpados.
 
@@ -27,6 +30,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.66,
+		"camara": 0.3, "boca": Vector3(-0.045, -0.022, 0.32), "gafas": {"pos": Vector3(0, 0.135, 0.325), "escala": Vector3(2.3, 2.3, 1.5), "tapa": ["oro", "vidrio_monoculo"]},
 		"mano_z": -0.44,
 		"pecho_z": -0.27,
 		"papel": Vector3(0, 0.34, 0.17),
@@ -43,6 +47,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.55,
+		"boca": Vector3(0, -0.045, 0.23), "gafas": {"pos": Vector3(0, 0.13, 0.235), "escala": Vector3(1.9, 1.9, 1.5)},
 		"mano_z": -0.38,
 		"pecho_z": -0.28,
 		"papel": Vector3(0, 0.25, 0.24),
@@ -58,6 +63,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.55,
+		"boca": Vector3(0, -0.015, 0.205), "gafas": {"pos": Vector3(0, 0.105, 0.235), "escala": Vector3(2, 2, 1.5)},
 		"mano_z": -0.37,
 		"pecho_z": -0.21,
 		"papel": Vector3(0, 0.24, 0.18),   ## pegado a la frente del modelo nuevo (2026-12-29)
@@ -74,6 +80,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.52,
+		"camara": 0.2, "boca": Vector3(0, -0.035, 0.32), "gafas": {"pos": Vector3(0, 0.165, 0.235), "escala": Vector3(1.85, 1.85, 1.5)},
 		"lentes": {"mats": ["lentes_rosa"], "baja": Vector3(0, -0.035, 0.05), "gira": 0.11},
 		"mano_z": -0.37,
 		"pecho_z": -0.22,
@@ -90,6 +97,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.70,
+		"camara": 0.19, "boca": Vector3(0, -0.012, 0.22), "gafas": {"pos": Vector3(0, 0.125, 0.215), "escala": Vector3(1.8, 1.8, 1.5)},
 		"lentes": {"mats": ["marco_metal_rosa", "cristales_negros"], "baja": Vector3(0, -0.045, 0.045), "gira": 0.15},
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
@@ -118,6 +126,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.45,
+		"boca": Vector3(0, 0.06, 0.2), "gafas": {"pos": Vector3(0, 0.2, 0.195), "escala": Vector3(2.3, 2.3, 1.5)},
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.21, 0.17),
@@ -134,6 +143,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.88,
+		"camara": 0.17, "boca": Vector3(0, 0.075, 0.265), "gafas": {"pos": Vector3(0, 0.235, 0.2), "escala": Vector3(1.65, 1.65, 1.5)},
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.355, 0.185),   ## apoyado en la gorra, para que se le vean las cejas (2026-12-30)
@@ -150,6 +160,7 @@ const PERSONAJES := {
 		"escala": 1.15,
 		"alto": 0.12,
 		"parpado": 0.50,
+		"boca": Vector3(0, 0.045, 0.195), "gafas": {"pos": Vector3(0, 0.175, 0.22), "escala": Vector3(1.9, 1.9, 1.5)},
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.25, 0.25),   ## más adelante: el flequillo tapaba el número
@@ -231,6 +242,10 @@ const DE_PARTIDA := [
 	"res://modelos/ruleta/moneda.glb", "res://modelos/ruleta/mano_larga.glb", "res://modelos/ruleta/empanada.glb",
 	"res://modelos/ruleta/revolver.glb", "res://modelos/ruleta/bala_verdad.glb",
 	"res://modelos/ruleta/bala_fogueo.glb", "res://modelos/ruleta/bala_misterio.glb",
+	"res://modelos/premios/pucho.glb", "res://modelos/premios/cenicero.glb", "res://modelos/premios/laser.glb",
+	"res://modelos/premios/habano.glb", "res://modelos/premios/gafas.glb", "res://modelos/premios/fajo.glb",
+	"res://modelos/premios/billete.glb", "res://modelos/premios/camara.glb", "res://modelos/premios/silbato.glb",
+	"res://modelos/premios/tarjeta_amarilla.glb", "res://modelos/premios/tarjeta_roja.glb",
 ]
 
 

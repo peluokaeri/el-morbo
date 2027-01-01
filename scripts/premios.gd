@@ -17,6 +17,7 @@ const RECARGA_MANI_SEG := 15.0      ## cuando te quedás sin maníes
 const VUELO_MANI_SEG := 0.45
 
 var mesa: Node3D
+var sorpresas: Sorpresas            ## lo que le toca al azar además de la cerveza y los maníes
 
 # --- Host ---
 var _cola: Array = []               ## [{id, tipo}] tipo: "premio" o "recarga"
@@ -27,6 +28,7 @@ var _sorbos: Dictionary = {}        ## id -> sorbos que le quedan
 var _balas: Dictionary = {}         ## id -> maníes que le quedan
 var _prox_mani: Dictionary = {}     ## id -> tiempo (s) desde el que puede tirar
 var _sin_premio: Dictionary = {}    ## todos: id -> true si la policía le sacó el premio
+var _sorpresa_de: Dictionary = {}   ## id -> la sorpresa que le está llevando
 var _gen := 0                       ## cambia al limpiar: invalida timers viejos
 
 # --- Local ---
@@ -79,8 +81,15 @@ func gano(id: int) -> void:
 	var i := 0
 	while i < _cola.size() and _cola[i].tipo == "premio":
 		i += 1
-	_cola.insert(i, {"id": id, "tipo": "premio"})
+	_cola.insert(i, {"id": id, "tipo": "premio", "sorpresa": sorpresas.sortear(id)})
 	_despachar()
+
+
+## Desarrollo (panel F10): que gane esa sorpresa, aunque ya lo hayan servido.
+func probar(id: int, sorpresa: String) -> void:
+	_servidos.erase(id)
+	sorpresas.forzar = sorpresa
+	gano(id)
 
 
 func _despachar() -> void:
@@ -92,11 +101,14 @@ func _despachar() -> void:
 		_despachar()
 		return
 	_ocupado = true
-	_servir.rpc(job.id, job.tipo)
+	# La coima no se anuncia: para los demás, le trajo la cerveza y los maníes y nada más.
+	var sorpresa: String = job.get("sorpresa", "")
+	_sorpresa_de[job.id] = sorpresa
+	_servir.rpc(job.id, job.tipo, "" if sorpresa == "coima" else sorpresa)
 
 
 @rpc("authority", "call_local", "reliable")
-func _servir(id: int, tipo: String) -> void:
+func _servir(id: int, tipo: String, sorpresa: String) -> void:
 	var b = _bartender()
 	var p = mesa.personaje_de(id)
 	if b == null or p == null:
@@ -113,6 +125,10 @@ func _servir(id: int, tipo: String) -> void:
 		var q = mesa.personaje_de(id)
 		if cual == "vaso":
 			q.poner_cerveza(SORBOS)
+		elif cual == "sorpresa":
+			sorpresas.poner(id, sorpresa)
+			if multiplayer.is_server():
+				sorpresas.entregada(id)
 		else:
 			q.poner_manies(true)
 			if id == Red.mi_id():
@@ -120,7 +136,8 @@ func _servir(id: int, tipo: String) -> void:
 				_mi_recarga = 0.0
 		q.llevar_a_la_mesa(cual, pos)
 		if id == Red.mi_id():
-			_aviso_local())
+			_aviso_local()
+	, sorpresa)
 	if multiplayer.is_server():
 		_sorbos[id] = SORBOS
 		_balas[id] = MANIES_CARGA
@@ -135,6 +152,10 @@ func trayendo() -> bool:
 
 func _entrega_terminada() -> void:
 	_ocupado = false
+	for id in _sorpresa_de:
+		if _sorpresa_de[id] == "coima" and not _sin_premio.has(id):
+			sorpresas.entregada(id)
+	_sorpresa_de.clear()
 	_despachar()
 
 
@@ -196,6 +217,8 @@ func confiscar(id: int) -> void:
 		if _cola[i].id == id:
 			_cola.remove_at(i)
 	_confiscado.rpc(id)
+	_sorpresa_de.erase(id)
+	sorpresas.quitar(id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -365,8 +388,9 @@ func _process(delta: float) -> void:
 
 
 func _aviso_local() -> void:
-	var p = mesa.personaje_de(Red.mi_id()) if mesa else null
-	if p == null or (not p.tiene_manies() and not p.tiene_cerveza()):
+	var p = mesa.personaje_de(Red.mi_id()) if mesa and not mesa.en_lobby() else null
+	var extra := sorpresas.ayuda() if sorpresas else ""
+	if p == null or (not p.tiene_manies() and not p.tiene_cerveza() and extra == ""):
 		_lbl.visible = false
 		return
 	var t := ""
@@ -379,16 +403,18 @@ func _aviso_local() -> void:
 			t += "Recargando maníes… %d s" % ceili(_mi_recarga)
 		else:
 			t += "Maníes: clic izquierdo (%d de %d)" % [_mis_manies, MANIES_CARGA]
+	if extra != "":
+		t = extra + ("\n" if t != "" else "") + t
 	_lbl.text = t
 	_lbl.visible = true
 
 
 ## Host: qué premios hay en la mesa, para el que vuelve o entra a mirar.
-func estado() -> Dictionary:
+func estado(para: int) -> Dictionary:
 	var servidos := {}
 	for id in _sorbos:   # si todavía se lo están llevando, al que entra ya le aparece servido
 		servidos[id] = [int(_sorbos[id]), int(_balas.get(id, MANIES_CARGA))]
-	return {"servidos": servidos, "sin_premio": _sin_premio}
+	return {"servidos": servidos, "sin_premio": _sin_premio, "sorpresas": sorpresas.estado(para)}
 
 
 func restaurar(e: Dictionary) -> void:
@@ -403,6 +429,7 @@ func restaurar(e: Dictionary) -> void:
 		if id == Red.mi_id():
 			var quedan: int = e["servidos"][id][1]
 			_mis_manies = quedan if quedan > 0 else MANIES_CARGA
+	sorpresas.restaurar(e["sorpresas"])
 	_aviso_local()
 
 
@@ -416,6 +443,9 @@ func limpiar() -> void:
 	_tomando.clear()
 	_sorbos.clear()
 	_balas.clear()
+	_sorpresa_de.clear()
+	if sorpresas:
+		sorpresas.limpiar()
 	_prox_mani.clear()
 	_mis_manies = 0
 	_mi_recarga = 0.0
