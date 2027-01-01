@@ -184,7 +184,7 @@ Controles:
 - Interfaz (hilo de la interfaz): crema que chorrea en el tortazo, humo con forma en la parrilla, cartel de "Pecho frío" dibujado y la opción del ñaca ñaca con el estilo de la sala.
 
 ## Alfa 0.1.35
-- Eventos nuevos en el sorteo: **Modorra** (se te cierran los ojos; mové el mouse o te dormís sobre la mesa roncando 8 s), **La silla coja** (equilibrio con A y D; si te caés mirás desde el piso 10 s) y **Feliz cumpleaños** (soplá las 5 velitas con el micrófono o con Espacio en 12 s, o tortazo en la cara).
+- Eventos nuevos en el sorteo: **Modorra** (se te cierran los ojos; mové el mouse o te dormís sobre la mesa roncando 8 s; los demás te ven los párpados bajar y abrirse cuando te sacudís, y a Jonathan y Cacho se les resbalan los anteojos), **La silla coja** (equilibrio con A y D; si te caés mirás desde el piso 10 s) y **Feliz cumpleaños** (soplá las 5 velitas con el micrófono o con Espacio en 12 s, o tortazo en la cara).
 - Sorpresas nuevas: **Gol** (la radio canta un gol; el que no festeja en 5 s con un gesto o hablando lleva "Pecho frío" 30 s), **Se quema la parrilla** (sale humo de la cocina y te tapa la vista; mové el mouse o soplá) y **El vendedor** (suena la puerta, entra la rata y te pone las medias en la cara hasta que niegues con la cabeza 3 veces).
 - Opción de sala para el host: apagar el gesto ñaca ñaca para todos (no aparece en la rueda ni se puede hacer).
 - Se sacaron de ¿Quién soy? e Impostor los nombres de los amigos del Discord.

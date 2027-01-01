@@ -23,6 +23,7 @@ var _t_piso := -1.0       ## segundos desde que tocó el piso (el rebote)
 var _cadera_piso := Vector3(0.24, 0.0, 0.3)   ## dónde le queda la cadera
 var _hacia_piso := Vector3.BACK   ## hacia dónde le queda la cabeza en el piso (elegido al caer)
 var sueno := 0.0          ## 0 a 1: "Modorra", cabeza que se va para abajo
+var parpados := 0.0       ## 0 a 1: "Modorra", párpados que se le van cerrando (lo ven todos)
 var clave := ""
 
 var _modelo: Node3D = null
@@ -268,10 +269,8 @@ func _tapar_cabeza(si: bool) -> void:
 		return
 	if _modelo == null or not _tapados.is_empty():
 		return
-	var nada := StandardMaterial3D.new()
-	nada.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	nada.alpha_scissor_threshold = 0.5
-	nada.albedo_color = Color(0, 0, 0, 0)
+	_juntar_lentes()
+	var nada := _mat_nada()
 	for m in _modelo.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		if mi.mesh == null or mi == _munon:
@@ -864,13 +863,97 @@ func _cara(delta: float) -> void:
 			_expresion_luego = ""
 	var ojos := 1.0 - absf(_parpadeo - 0.08) / 0.08 if _parpadeo > 0.0 else 0.0
 	_expresion_t = maxf(_expresion_t - delta, 0.0)
-	var peso := clampf(_expresion_t * 2.0, 0.0, 1.0)
+	# Con sueño parpadea desde donde tiene el párpado, y las caras (que también mueven los ojos)
+	# aflojan a medida que se le cierran.
+	ojos = lerpf(lerpf(parpados * _parpado, 1.0, smoothstep(0.95, 1.0, parpados)), 1.0, ojos)
+	_resbalar_lentes()
+	var peso := clampf(_expresion_t * 2.0, 0.0, 1.0) * (1.0 - parpados)
 	_set_forma("jaw_open", _boca * 0.9)
 	_set_forma("mouth_O", _boca * 0.25)
 	_set_forma("blink_L", ojos)
 	_set_forma("blink_R", ojos)
 	for f in ["smile", "frown", "angry", "sad", "eyes_wide", "squint"]:
 		_set_forma(f, peso if f == _expresion else 0.0)
+
+
+# --- Anteojos que resbalan (Modorra) ---
+# Jonathan y Cacho tienen los ojos tapados por los anteojos: con sueño se les caen por la nariz y se
+# ven los párpados. En el modelo son parte de la malla, así que mientras dura se dibujan aparte, con
+# su propia copia del Skin: correr ahí el hueso de la cabeza los mueve sin tocar nada más.
+var _parpado := 1.0                       ## catálogo: "parpado"
+var _lentes_cfg := {}                     ## catálogo: "lentes"
+var _lentes: MeshInstance3D
+var _lentes_tapados: Array = []           ## [superficie, material que tenía]
+static var _mallas_lentes: Dictionary = {}   ## clave -> ArrayMesh solo con los anteojos
+
+
+func _superficies_lentes() -> Array:
+	var r: Array = []
+	for i in _malla.mesh.get_surface_count():
+		var mat := _malla.mesh.surface_get_material(i)
+		if mat and mat.resource_name.trim_suffix("__cabeza") in _lentes_cfg["mats"]:
+			r.append(i)
+	return r
+
+
+## Separa la malla de los anteojos. Se llama antes, en el cartel de reglas, para que no haya tirón.
+func preparar_lentes() -> void:
+	if _lentes_cfg.is_empty() or _malla == null or _mallas_lentes.has(clave):
+		return
+	var de := _malla.mesh as ArrayMesh
+	var malla := ArrayMesh.new()
+	malla.blend_shape_mode = de.blend_shape_mode
+	for i in de.get_blend_shape_count():
+		malla.add_blend_shape(de.get_blend_shape_name(i))
+	for i in _superficies_lentes():
+		malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, de.surface_get_arrays(i), de.surface_get_blend_shape_arrays(i))
+		malla.surface_set_material(malla.get_surface_count() - 1, de.surface_get_material(i))
+	_mallas_lentes[clave] = malla
+
+
+func _resbalar_lentes() -> void:
+	if _lentes_cfg.is_empty() or _malla == null:
+		return
+	if parpados < 0.01 or explotado or es_local:
+		_juntar_lentes()
+		return
+	if _lentes == null:
+		preparar_lentes()
+		_lentes = MeshInstance3D.new()
+		_lentes.mesh = _mallas_lentes[clave]
+		_lentes.skin = _malla.skin.duplicate()
+		_lentes.layers = _malla.layers
+		_malla.get_parent().add_child(_lentes)
+		_lentes.transform = _malla.transform
+		_lentes.skeleton = _lentes.get_path_to(_skeleton)
+		for i in _superficies_lentes():
+			_lentes_tapados.append([i, _malla.get_surface_override_material(i)])
+			_malla.set_surface_override_material(i, _mat_nada())
+	for i in _malla.get_blend_shape_count():
+		_lentes.set_blend_shape_value(i, _malla.get_blend_shape_value(i))
+	var k := smoothstep(0.05, 0.4, parpados)
+	var corre := Transform3D(Basis(Vector3.RIGHT, float(_lentes_cfg["gira"]) * k), (_lentes_cfg["baja"] as Vector3) * k)
+	for b in _malla.skin.get_bind_count():
+		if _malla.skin.get_bind_name(b) == "head" or _malla.skin.get_bind_bone(b) == _skeleton.find_bone("head"):
+			_lentes.skin.set_bind_pose(b, corre * _malla.skin.get_bind_pose(b))
+
+
+func _juntar_lentes() -> void:
+	if _lentes == null:
+		return
+	_lentes.queue_free()
+	_lentes = null
+	for t in _lentes_tapados:
+		_malla.set_surface_override_material(t[0], t[1])
+	_lentes_tapados.clear()
+
+
+static func _mat_nada() -> StandardMaterial3D:
+	var nada := StandardMaterial3D.new()
+	nada.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	nada.alpha_scissor_threshold = 0.5
+	nada.albedo_color = Color(0, 0, 0, 0)
+	return nada
 
 
 ## Manos quietas sobre la mesa, bien abiertas. Solo la derecha se mueve para agarrar la hoja.
@@ -2276,6 +2359,8 @@ func _cargar_modelo() -> void:
 	_k_mano = 0.0
 	_papel.reparent(self, false)
 	_voz.reparent(self, false)
+	_lentes = null   # se va con el modelo viejo
+	_lentes_tapados.clear()
 	if _modelo:
 		_modelo.queue_free()
 	_modelo = null
@@ -2298,6 +2383,8 @@ func _cargar_modelo() -> void:
 	add_child(_modelo)
 	_z_mano = float(d.get("mano_z", -0.38))
 	_ojos_hueso = d.get("ojos", Vector3(0, 0.14, 0.1))
+	_parpado = float(d.get("parpado", 1.0))
+	_lentes_cfg = d.get("lentes", {})
 	_z_pecho = float(d.get("pecho_z", -0.22))
 	_skeleton = _modelo.find_child("Skeleton3D", true, false)
 	for m in _modelo.find_children("*", "MeshInstance3D", true, false):

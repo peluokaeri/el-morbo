@@ -10,6 +10,8 @@ const MODORRA_SEG := 30.0
 const MODORRA_CIERRA := 0.09        ## cuánto se cierran los ojos por segundo (al principio)
 const MODORRA_ABRE := 0.0016        ## cuánto abre cada pixel de mouse
 const MODORRA_DUERME := 8.0
+const MODORRA_ENVIO := 0.1          ## cada cuánto les cuenta a los demás cómo tiene los ojos
+const MODORRA_CABEZA := 0.35        ## cuánto se le va la cabeza con los ojos casi cerrados
 const SILLA_SEG := 25.0
 const SILLA_PISO := 10.0            ## segundos mirando desde el piso
 const SILLA_LADEO := 0.35           ## radianes cuando está por caerse
@@ -68,6 +70,10 @@ var _parpados: UiParpados
 var _ojos := 0.0
 var _durmiendo := 0.0
 var _modorra_t := 0.0
+var _ojos_envio := 0.0
+var _bot_duerme := -1.0             ## host: segundo en que el bot se deja dormir (-1 = aguanta)
+var _bot_aguanta := 0.6             ## host: con los ojos así de cerrados, el bot se sacude
+var _bot_sacude := false
 
 # Silla
 var _x := 0.0
@@ -238,10 +244,8 @@ func correr(clave: String) -> void:
 func _bot(clave: String, id: int, dur: float, gen: int) -> void:
 	match clave:
 		"modorra":
-			if randf() < 0.4:
-				await _esperar(randf_range(6.0, dur - 10.0))
-				if gen == _gen:
-					_srv_aviso("durmió", id)
+			# Los ojos se los lleva el host cuadro a cuadro (_ojos_bot), así se ve cómo pelea.
+			_bot_duerme = randf_range(6.0, dur - 10.0) if randf() < 0.4 else -1.0
 		"silla":
 			if randf() < 0.5:
 				await _esperar(randf_range(5.0, dur - 3.0))
@@ -302,7 +306,10 @@ func _terminar_local() -> void:
 	# El de la mesa, no personaje_de(): si ya volvieron al lobby, ese da la figura de pie.
 	var p = mesa.personajes.get(_de) if mesa and _de != 0 else null
 	if p:
-		p.sueno = 0.0
+		if p.sueno > 0.0 or p.parpados > 0.0:
+			var td: Tween = p.create_tween().set_parallel()
+			td.tween_property(p, "sueno", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+			td.tween_property(p, "parpados", 0.0, 0.25)
 		if p.caido > 0.0:
 			# Se levanta de un envión junto con la silla y se acomoda con un bamboleo.
 			var tw: Tween = p.create_tween()
@@ -336,6 +343,8 @@ func _inicio(clave: String, id: int) -> void:
 			_ojos = 0.0
 			_durmiendo = 0.0
 			_modorra_t = 0.0
+			_ojos_envio = 0.0
+			_bot_sacude = false
 			if mio:
 				if _parpados == null:
 					_parpados = UiParpados.new()
@@ -390,34 +399,63 @@ func _process(delta: float) -> void:
 
 # --- Modorra -----------------------------------------------------------------------------
 
+## _ojos es cuánto sueño tiene, 0 a 1. Lo lleva la PC del que le tocó (el host si es un bot) y se lo
+## manda al resto, para que todos le vean los párpados bajar y abrirse cuando se sacude (pelu, 2027-01-01).
 func _modorra(delta: float) -> void:
 	var p = mesa.personaje_de(_de)
 	if p == null:
 		return
 	_modorra_t += delta
+	var mio := _de == _yo()
 	if _durmiendo > 0.0:
 		_durmiendo = maxf(_durmiendo - delta, 0.0)
 		p.sueno = move_toward(p.sueno, 1.0, delta * 1.5)
 		if randf() < delta * 0.5:
 			Sonidos.tocar_en("ronquido", p.posicion_ojos(), -6.0)
-		if _de == _yo():
-			_ojos = 1.0
-			if _durmiendo <= 0.0:
-				_ojos = 0.0
-		if _parpados:
-			_parpados.poner(_ojos if _de == _yo() else 0.0)
+		_ojos = 1.0 if _durmiendo > 0.0 else 0.0
+		_poner_ojos(p, delta)
 		return
-	p.sueno = move_toward(p.sueno, 0.0, delta * 2.0)
-	if _de != _yo():
-		return
-	# Cada vez se cierran más rápido.
-	_ojos = clampf(_ojos + delta * MODORRA_CIERRA * (1.0 + _modorra_t / 12.0), 0.0, 1.0)
-	p.sueno = maxf(p.sueno, _ojos * 0.35)
-	if _parpados:
-		_parpados.poner(_ojos)
+	if mio or (Red.es_bot(_de) and multiplayer.is_server()):
+		# Cada vez se cierran más rápido.
+		_ojos = clampf(_ojos + delta * MODORRA_CIERRA * (1.0 + _modorra_t / 12.0), 0.0, 1.0)
+		if not mio:
+			_ojos_bot(delta)
+		_ojos_envio -= delta
+		if _ojos_envio <= 0.0:
+			_ojos_envio = MODORRA_ENVIO
+			_ojos_de.rpc(_ojos)
+	_poner_ojos(p, delta)
+	p.sueno = maxf(move_toward(p.sueno, 0.0, delta * 2.0), p.parpados * MODORRA_CABEZA)
 	if _ojos >= 1.0:
-		_avisar.rpc_id(1, "durmió")
-		_durmiendo = MODORRA_DUERME   # para no avisar dos veces mientras llega la respuesta
+		if mio:
+			_avisar.rpc_id(1, "durmió")
+			_durmiendo = MODORRA_DUERME   # para no avisar dos veces mientras llega la respuesta
+		elif Red.es_bot(_de) and multiplayer.is_server():
+			_bot_duerme = -1.0
+			_srv_aviso("durmió", _de)
+
+
+func _poner_ojos(p, delta: float) -> void:
+	p.parpados = lerpf(p.parpados, _ojos, 1.0 - exp(-delta * 12.0))
+	if _parpados:
+		_parpados.poner(_ojos if _de == _yo() else 0.0)
+
+
+## Host: el bot cabecea y se sacude, salvo que le haya llegado la hora de dormirse.
+func _ojos_bot(delta: float) -> void:
+	if _bot_sacude:
+		_ojos = maxf(_ojos - delta * 1.6, 0.0)
+		_bot_sacude = _ojos > 0.12
+	elif _ojos > _bot_aguanta and (_bot_duerme < 0.0 or _modorra_t < _bot_duerme):
+		_bot_sacude = true
+		_bot_aguanta = randf_range(0.45, 0.85)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _ojos_de(x: float) -> void:
+	var de := Red.remitente()
+	if corriendo == "modorra" and _durmiendo <= 0.0 and (de == _de or (de == 1 and Red.es_bot(_de))):
+		_ojos = clampf(x, 0.0, 0.99)   # dormirse del todo lo avisa el host (_dormido)
 
 
 ## Local: el mouse te despierta (lo llama la mesa).
@@ -683,6 +721,8 @@ func _columna_de_humo() -> CPUParticles3D:
 func precalentar() -> void:
 	if corriendo == "":
 		_poner_humo().precalentar()
+	for id in mesa.personajes:
+		mesa.personajes[id].preparar_lentes()   # Modorra: los anteojos que resbalan
 
 
 ## Una bocanada redonda y difusa para las partículas del humo.
@@ -1168,7 +1208,7 @@ func _sacar_rata() -> void:
 
 func estado() -> Dictionary:
 	var p = mesa.personaje_de(_de) if mesa and _de != 0 else null
-	return {"corriendo": corriendo, "de": _de, "lleno": _parrilla_t >= PARRILLA_LLENA, "zonas": _zonas, "piso": p.caido_lado if p and p.caido > 0.0 else 0.0}
+	return {"corriendo": corriendo, "de": _de, "lleno": _parrilla_t >= PARRILLA_LLENA, "zonas": _zonas, "ojos": _ojos, "durmiendo": _durmiendo, "piso": p.caido_lado if p and p.caido > 0.0 else 0.0}
 
 
 ## Si está la rata vendedora, el que entra no la ve: se va sola en un rato.
@@ -1177,6 +1217,9 @@ func restaurar(e: Dictionary) -> void:
 		"modorra", "silla", "cumple":
 			_inicio(e["corriendo"], e["de"])
 			var p = mesa.personaje_de(e["de"])
+			if e["corriendo"] == "modorra":
+				_ojos = e["ojos"]
+				_durmiendo = e["durmiendo"]
 			if p and not p.explotado and float(e["piso"]) != 0.0:   # ya se había caído de la silla
 				p.caido_lado = e["piso"]
 				p.caido = 0.9
