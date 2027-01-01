@@ -474,3 +474,11 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 - Usa RNNoise (licencia BSD) en `addons/filtro-ruido/`. Filtra una sola vez, en la PC del que habla, antes de mandar la voz, y no toca el hilo de audio. Agrega unos 20 ms de demora.
 - Con el filtro prendido, la boca y "¿está hablando?" usan la voz limpia. Los soplidos (velitas, parrilla) miran el micrófono sin filtrar, con `Micro.soplando()`: para el filtro un soplido es ruido. Cualquier evento nuevo que use ruido tiene que usar eso y no `Micro.nivel`.
 - Si falta la biblioteca (o en Mac), el juego anda igual y la opción sale deshabilitada. Se recompila con `addons/filtro-ruido/fuente/compilar.sh`.
+
+## Alfa 0.1.50
+
+- **Modorra**: los demás ven cómo se le van cerrando los ojos al que se duerme (`_ojos_de` en `scripts/eventos_uno.gd`; `parpado` y `lentes` por personaje en `catalogo.gd`). A Jonathan y a Cacho se les resbalan los anteojos.
+- **Objetos de la mesa** rehechos y más fáciles de reconocer (`modelos/mesa/`, se cargan con `Catalogo.objeto_mesa`).
+- **Ruleta**: hasta 4 objetos en una sola fila. Al recargar, el que no tiene lugar elige si cambia uno suyo por el nuevo (E cambia, Q no, 15 segundos).
+- **Bartender** rehecho (`personajes/crazy_music.glb`), mismo personaje y mismas animaciones.
+- **Exterior**: el bar se llama "Lo del Tano" (neón), con la vereda de enfrente y un colectivo desenfocado que pasa por la calle (`datos/bar/`, `shaders/calle.gdshader`, `shaders/neon.gdshader`).
