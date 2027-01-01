@@ -462,6 +462,12 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 - **Voz de ardilla y tres atados por día** ya no traban el juego: todas las voces pasan juntas por un solo efecto (canal "VocesTono", `Micro.set_tono_evento`). Antes había un efecto por jugador y Godot lo repetía por cada par de canales, así que con auriculares 7.1 el audio no daba abasto.
 - Ícono nuevo, con el Tano rehecho.
 
+## Alfa 0.1.49
+
+### A quién le toca cada evento
+
+- A nadie le toca un evento individual de nuevo hasta que les tocó a todos los que pueden, y si hay otro disponible no le cae el mismo evento dos veces seguidas a la misma persona (`Eventos.elegir`). Sigue de un minijuego al otro.
+
 ### Supresión de ruido del micrófono
 
 - **Opciones → Micrófono → "Sacar el ruido de fondo"**. Viene apagada y se guarda. Cada uno la prende para su propio micrófono; no hace falta que los demás la tengan.

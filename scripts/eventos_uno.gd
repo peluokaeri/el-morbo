@@ -196,7 +196,7 @@ func correr(clave: String) -> void:
 				vivos = vivos.filter(func(i): return _puede_soplar(i))
 				if vivos.is_empty():
 					return
-			var id: int = eventos.elegir(vivos)
+			var id: int = eventos.elegir(vivos, clave)
 			_resultado = ""
 			_inicio.rpc(clave, id)
 			var dur: float = {"modorra": MODORRA_SEG, "silla": SILLA_SEG, "cumple": CUMPLE_SEG}[clave]
@@ -218,7 +218,7 @@ func correr(clave: String) -> void:
 				return
 			_fin.rpc(clave, id)
 		"vendedor":
-			await _vendedor_host(gen, eventos.elegir(vivos))
+			await _vendedor_host(gen, eventos.elegir(vivos, clave))
 		"parrilla":
 			_parrilla.rpc(true)
 			var desde := _ahora()
