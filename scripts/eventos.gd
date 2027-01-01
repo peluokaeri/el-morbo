@@ -50,7 +50,9 @@ var _prox := -1.0
 var _cuantos := 0
 var _primero := true                ## falta el primero de este minijuego
 var _salieron: Array = []           ## los que ya salieron en la noche, en orden (sigue de un minijuego al otro)
-var _tocados: Array = []            ## a quiénes les tocó, del más viejo al más nuevo
+var _ya_toco: Dictionary = {}       ## a quiénes ya les tocó en esta vuelta (sigue de un minijuego al otro)
+var _ultimo_tocado := 0
+var _ultimo_de: Dictionary = {}     ## evento -> a quién le tocó la última vez
 
 # Todos
 var activo := ""                    ## evento que está corriendo ahora ("" = ninguno)
@@ -219,7 +221,7 @@ func _lanzar(clave: String = "") -> void:
 		if not mesa.personajes[id].explotado and Red.presente(id):
 			vivos.append(id)
 	if clave == "tinto":
-		objetivo = elegir(vivos)
+		objetivo = elegir(vivos, clave)
 	var semilla := randi()
 	_evento.rpc(clave, objetivo, mapa, semilla)
 
@@ -267,29 +269,31 @@ func forzar(clave: String = "", a: int = 0) -> void:
 		_lanzar(clave)
 
 
-## Elige a quién le toca: el que pidió el panel de desarrollo si puede, si no al azar.
-func elegir(lista: Array) -> int:
+## Elige a quién le toca el evento: el que pidió el panel de desarrollo si puede, si no al azar, pero
+## a nadie le toca de nuevo hasta que les tocó a todos los que pueden (pelu, 2027-01-01). Si hay con
+## quién, tampoco le cae al mismo dos veces seguidas, ni el mismo evento a la misma persona que la otra vez.
+func elegir(lista: Array, clave: String) -> int:
 	if lista.is_empty():
 		return 0
 	var a := forzar_a
 	forzar_a = 0
 	if a != 0 and lista.has(a):
-		return _le_toca(a)
-	# Que no le toque siempre al mismo: los últimos a los que les tocó descansan.
-	var pueden: Array = lista.duplicate()
-	var descansan := (lista.size() - 1) / 2
-	for i in range(_tocados.size() - 1, -1, -1):
-		if descansan <= 0:
-			break
-		if pueden.has(_tocados[i]):
-			pueden.erase(_tocados[i])
-			descansan -= 1
-	return _le_toca(pueden[randi() % pueden.size()])
+		return _le_toca(a, clave)
+	var pueden: Array = lista.filter(func(i): return not _ya_toco.has(i))
+	if pueden.is_empty():
+		for i in lista:
+			_ya_toco.erase(i)   # les tocó a todos: vuelta nueva
+		pueden = lista.duplicate()
+	for quien in [_ultimo_tocado, _ultimo_de.get(clave, 0)]:
+		if pueden.size() > 1:
+			pueden.erase(quien)
+	return _le_toca(pueden[randi() % pueden.size()], clave)
 
 
-func _le_toca(id: int) -> int:
-	_tocados.erase(id)
-	_tocados.append(id)
+func _le_toca(id: int, clave: String) -> int:
+	_ya_toco[id] = true
+	_ultimo_tocado = id
+	_ultimo_de[clave] = id
 	return id
 
 

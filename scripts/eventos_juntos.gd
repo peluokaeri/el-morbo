@@ -168,7 +168,7 @@ func _cuenta_host(gen: int) -> void:
 	_cuenta_t = _ahora()
 	_cuenta_fin = _ahora() + randf_range(CUENTA_MIN, CUENTA_MAX)
 	_bot_pasa = _ahora() + randf_range(3.0, 9.0)
-	_cuenta_inicio.rpc(eventos.elegir(en), _cuenta_fin - _ahora())
+	_cuenta_inicio.rpc(eventos.elegir(en, "cuenta"), _cuenta_fin - _ahora())
 	while _ahora() < _cuenta_fin:
 		await _esperar(0.25)
 		if gen != _gen:
@@ -421,7 +421,7 @@ func _platos_host(gen: int) -> void:
 			en.append(id)
 	if en.is_empty():
 		return
-	var id: int = eventos.elegir(en)
+	var id: int = eventos.elegir(en, "platos")
 	var mj = mesa.minijuego
 	# Si ya es su turno no lo pierde (pierde tiempo); si no, lo pierde si le llega con los platos.
 	var es_turno: bool = mj.jugador_de_turno() == id
