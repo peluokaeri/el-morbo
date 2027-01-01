@@ -38,6 +38,13 @@ var tecla_susurro: int = KEY_B
 var susurro_a := 0                 ## a quién le estás susurrando ahora (0 = a nadie)
 var susurrando: Dictionary = {}    ## todos: id que susurra -> id que escucha (para el cartelito)
 
+## Supresión de ruido (Opciones, Micrófono): se filtra una sola vez, acá, antes de mandar la voz.
+## La hace una biblioteca aparte (addons/filtro-ruido). Si falta, el juego anda igual, sin filtro.
+var sin_ruido := false
+var _filtro: RefCounted = null
+var _nivel_crudo := 0.0     ## nivel sin filtrar: un soplido es ruido, y el filtro lo borra
+var _puede_mandar := false
+
 var satura := 0.0           ## > 0: el micrófono entra tan fuerte que ya viene roto de Windows (aviso del lobby)
 
 var _grabando := false
@@ -69,6 +76,8 @@ func _ready() -> void:
 	push_to_talk = cfg.get_value("audio", "push_to_talk", false)
 	tecla_ptt = int(cfg.get_value("audio", "tecla_ptt", KEY_V))
 	ganancia = float(cfg.get_value("audio", "ganancia", 1.0))
+	sin_ruido = bool(cfg.get_value("audio", "sin_ruido", false))
+	_preparar_filtro()
 	_crear_bus_efectos()
 	for bus in ["Master", BUS_VOCES, BUS_EFECTOS, BUS_MUSICA, BUS_AMBIENTE]:
 		set_volumen(bus, float(cfg.get_value("volumen", bus, 1.0)), false)
@@ -278,6 +287,26 @@ func set_push_to_talk(valor: bool) -> void:
 	estado_cambio.emit()
 
 
+## ¿Está la biblioteca del filtro? (solo Windows y Linux)
+func hay_filtro() -> bool:
+	return ClassDB.class_exists("FiltroRuido")
+
+
+func set_sin_ruido(valor: bool) -> void:
+	sin_ruido = valor
+	_preparar_filtro()
+	_guardar()
+
+
+func _preparar_filtro() -> void:
+	_filtro = ClassDB.instantiate("FiltroRuido") if sin_ruido and hay_filtro() else null
+
+
+## ¿Está soplando el micrófono? (velitas, humo de la parrilla). Mira lo que entra sin filtrar.
+func soplando() -> bool:
+	return _puede_mandar and _nivel_crudo > 0.25
+
+
 func set_tecla_ptt(tecla: int) -> void:
 	tecla_ptt = tecla
 	_guardar()
@@ -333,6 +362,7 @@ func _guardar() -> void:
 	cfg.set_value("audio", "push_to_talk", push_to_talk)
 	cfg.set_value("audio", "tecla_ptt", tecla_ptt)
 	cfg.set_value("audio", "ganancia", ganancia)
+	cfg.set_value("audio", "sin_ruido", sin_ruido)
 	cfg.save(RUTA_CFG)
 
 
@@ -351,6 +381,7 @@ func apagar() -> void:
 		AudioServer.set_input_device_active(false)
 	_grabando = false
 	hablando = false
+	_puede_mandar = false
 
 
 ## Lo que entró por el micrófono desde la última vez.
@@ -376,11 +407,13 @@ func _process(delta: float) -> void:
 	satura = maxf(satura - delta, 0.0)
 	if not _grabando:
 		nivel = move_toward(nivel, 0.0, delta * 4.0)
+		_nivel_crudo = nivel
 		return
 	var buf := _leer_entrada()
 	var frames := buf.size()
 	if frames <= 0:
 		return
+	var frecuencia := AudioServer.get_input_mix_rate()
 	var suma := 0.0
 	var topes := 0
 	for f in buf:
@@ -389,16 +422,27 @@ func _process(delta: float) -> void:
 			topes += 1
 	if topes > 8:
 		satura = 2.0
-	var rms := sqrt(suma / float(frames)) * ganancia
-	var obj := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -48.0, -18.0, 0.0, 1.0), 0.0, 1.0)
-	nivel = lerpf(nivel, obj, 0.6 if obj > nivel else 0.25)
+	_nivel_crudo = _seguir_nivel(_nivel_crudo, suma, frames)
+	if _filtro:
+		# De acá en más (boca, si estás hablando, lo que se manda) todo usa la voz ya limpia.
+		# Sale de a 10 ms: en algún cuadro puede no salir nada.
+		buf = _filtro.limpiar(buf, frecuencia)
+		frecuencia = 48000.0
+		suma = 0.0
+		for f in buf:
+			suma += f.x * f.x
+		if not buf.is_empty():
+			nivel = _seguir_nivel(nivel, suma, buf.size())
+	else:
+		nivel = _nivel_crudo
 
 	# ¿Susurro? (mientras mantenés la tecla, nadie más te escucha)
 	_actualizar_susurro()
 	# ¿Mando voz?
 	_sosten = SOSTEN_HABLA if nivel > UMBRAL_HABLA else maxf(_sosten - delta, 0.0)
 	var puede := puede_hablar() or (susurro_a != 0 and activo and abierto and not muerto and not preso)
-	var mandar := puede and _sosten > 0.0 and Red.en_partida() and Red.jugadores.size() + Red.mirones.size() > 1
+	_puede_mandar = puede and Red.en_partida() and Red.jugadores.size() + Red.mirones.size() > 1
+	var mandar := _puede_mandar and _sosten > 0.0
 	if mandar != hablando:
 		hablando = mandar
 		estado_cambio.emit()
@@ -407,7 +451,7 @@ func _process(delta: float) -> void:
 		_pendiente.clear()
 		return
 	# Bajar a 16 kHz (promedio exacto, también si la entrada no es múltiplo) y juntar paquetes de 20 ms
-	var paso := maxf(AudioServer.get_input_mix_rate() / float(FRECUENCIA_VOZ), 1.0)
+	var paso := maxf(frecuencia / float(FRECUENCIA_VOZ), 1.0)
 	for f in buf:
 		var x := (f.x + f.y) * 0.5
 		if _acum + 1.0 < paso:
@@ -430,6 +474,13 @@ func _process(delta: float) -> void:
 				Red.enviar_voz(bytes)
 		if probar:
 			_eco_empujar(bytes)
+
+
+## Nivel de 0 a 1, suavizado: sube rápido y baja de a poco.
+func _seguir_nivel(antes: float, suma: float, n: int) -> float:
+	var rms := sqrt(suma / float(n)) * ganancia
+	var obj := clampf(remap(linear_to_db(maxf(rms, 0.00001)), -48.0, -18.0, 0.0, 1.0), 0.0, 1.0)
+	return lerpf(antes, obj, 0.6 if obj > antes else 0.25)
 
 
 ## Arma un paquete: número (para saber si se perdió alguno) + la voz comprimida.

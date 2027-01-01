@@ -38,6 +38,11 @@ func _ready() -> void:
 	usar.button_pressed = Micro.activo
 	usar.toggled.connect(Micro.set_activo)
 	_caja.add_child(usar)
+	var ruido := _tilde("Sacar el ruido de fondo (ventilador, teclado)")
+	ruido.button_pressed = Micro.sin_ruido and Micro.hay_filtro()
+	ruido.disabled = not Micro.hay_filtro()
+	ruido.toggled.connect(Micro.set_sin_ruido)
+	_caja.add_child(ruido)
 	var ptt := _tilde("Hablar solo mientras aprieto una tecla")
 	ptt.button_pressed = Micro.push_to_talk
 	ptt.toggled.connect(func(v):

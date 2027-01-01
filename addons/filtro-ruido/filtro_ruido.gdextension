@@ -1,0 +1,8 @@
+[configuration]
+
+entry_symbol = "filtro_ruido_init"
+compatibility_minimum = 4.4
+
+[libraries]
+windows.x86_64 = "bin/filtro_ruido.windows.x86_64.dll"
+linux.x86_64 = "bin/filtro_ruido.linux.x86_64.so"

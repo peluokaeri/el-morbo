@@ -521,7 +521,7 @@ func _poner_torta(id: int) -> void:
 func _cumple(delta: float) -> void:
 	if _de != _yo() or _velas <= 0 or _resultado != "":
 		return
-	if Micro.hablando and Micro.nivel > 0.25:
+	if Micro.soplando():
 		_soplo += delta
 		if _soplo >= CUMPLE_SOPLO:
 			_soplo = 0.0
@@ -706,7 +706,7 @@ func _parrilla_paso(delta: float) -> void:
 	var yo = mesa.personaje_de(_yo())
 	var vivo: bool = yo != null and not yo.explotado
 	if vivo:
-		if Micro.hablando and Micro.nivel > 0.25:
+		if Micro.soplando():
 			_mi_soplo += delta
 		elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			var mov := Input.get_last_mouse_velocity().length()

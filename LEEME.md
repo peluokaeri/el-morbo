@@ -461,3 +461,10 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 
 - **Voz de ardilla y tres atados por día** ya no traban el juego: todas las voces pasan juntas por un solo efecto (canal "VocesTono", `Micro.set_tono_evento`). Antes había un efecto por jugador y Godot lo repetía por cada par de canales, así que con auriculares 7.1 el audio no daba abasto.
 - Ícono nuevo, con el Tano rehecho.
+
+### Supresión de ruido del micrófono
+
+- **Opciones → Micrófono → "Sacar el ruido de fondo"**. Viene apagada y se guarda. Cada uno la prende para su propio micrófono; no hace falta que los demás la tengan.
+- Usa RNNoise (licencia BSD) en `addons/filtro-ruido/`. Filtra una sola vez, en la PC del que habla, antes de mandar la voz, y no toca el hilo de audio. Agrega unos 20 ms de demora.
+- Con el filtro prendido, la boca y "¿está hablando?" usan la voz limpia. Los soplidos (velitas, parrilla) miran el micrófono sin filtrar, con `Micro.soplando()`: para el filtro un soplido es ruido. Cualquier evento nuevo que use ruido tiene que usar eso y no `Micro.nivel`.
+- Si falta la biblioteca (o en Mac), el juego anda igual y la opción sale deshabilitada. Se recompila con `addons/filtro-ruido/fuente/compilar.sh`.
