@@ -13,6 +13,10 @@ extends RefCounted
 ## silla_atras: cuánto más atrás va su silla (ropa con volumen, para que no la atraviese el respaldo).
 ## beber: cuánto se corre el vaso al tomar (picos y hocicos largos: si no, queda metido en el pecho).
 ## ojos: dónde están los ojos relativo al hueso "head" (si no es lo de siempre).
+## parpado: cuánto blink_L/R deja apenas una rendija. Los de párpado caído ya tapan el ojo bastante
+## antes de 1, y en la modorra el cierre se reparte hasta acá; recién dormido llega a 1.
+## lentes: materiales de los anteojos que tapan los ojos, y cuánto resbalan por la nariz en la
+## modorra (metros del modelo y radianes), para que se vean los párpados.
 
 const PERSONAJES := {
 	"tano": {
@@ -22,6 +26,7 @@ const PERSONAJES := {
 		"desplome": 1.08,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.66,
 		"mano_z": -0.44,
 		"pecho_z": -0.27,
 		"papel": Vector3(0, 0.34, 0.17),
@@ -37,6 +42,7 @@ const PERSONAJES := {
 		"desplome": 0.91,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.55,
 		"mano_z": -0.38,
 		"pecho_z": -0.28,
 		"papel": Vector3(0, 0.25, 0.24),
@@ -51,6 +57,7 @@ const PERSONAJES := {
 		"desplome": 0.96,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.55,
 		"mano_z": -0.37,
 		"pecho_z": -0.21,
 		"papel": Vector3(0, 0.24, 0.18),   ## pegado a la frente del modelo nuevo (2026-12-29)
@@ -66,6 +73,8 @@ const PERSONAJES := {
 		"desplome": 0.93,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.52,
+		"lentes": {"mats": ["lentes_rosa"], "baja": Vector3(0, -0.035, 0.05), "gira": 0.11},
 		"mano_z": -0.37,
 		"pecho_z": -0.22,
 		"papel": Vector3(0, 0.28, 0.17),   ## apoyado en la frente, asomando por arriba de los anteojos (2026-12-29)
@@ -80,6 +89,8 @@ const PERSONAJES := {
 		"desplome": 0.87,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.70,
+		"lentes": {"mats": ["marco_metal_rosa", "cristales_negros"], "baja": Vector3(0, -0.045, 0.045), "gira": 0.15},
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.24, 0.195),
@@ -106,6 +117,7 @@ const PERSONAJES := {
 		"desplome": 1.13,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.45,
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.21, 0.17),
@@ -121,6 +133,7 @@ const PERSONAJES := {
 		"desplome": 0.93,   ## muerto: el cuello cortado queda apoyado sobre la mesa (medido 2026-12-29)
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.88,
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.355, 0.185),   ## apoyado en la gorra, para que se le vean las cejas (2026-12-30)
@@ -136,6 +149,7 @@ const PERSONAJES := {
 		"desplome": 1.08,   ## muerto: el cuello cortado queda apoyado sobre la mesa
 		"escala": 1.15,
 		"alto": 0.12,
+		"parpado": 0.50,
 		"mano_z": -0.37,
 		"pecho_z": -0.24,
 		"papel": Vector3(0, 0.25, 0.25),   ## más adelante: el flequillo tapaba el número
