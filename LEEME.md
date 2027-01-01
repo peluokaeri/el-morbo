@@ -482,3 +482,4 @@ Voces que petardeaban. Eran tres cosas, y cada una se midió con dos jugadores, 
 - **Ruleta**: hasta 4 objetos en una sola fila. Al recargar, el que no tiene lugar elige si cambia uno suyo por el nuevo (E cambia, Q no, 15 segundos).
 - **Bartender** rehecho (`personajes/crazy_music.glb`), mismo personaje y mismas animaciones.
 - **Exterior**: el bar se llama "Lo del Tano" (neón), con la vereda de enfrente y un colectivo desenfocado que pasa por la calle (`datos/bar/`, `shaders/calle.gdshader`, `shaders/neon.gdshader`).
+- **Premios sorpresa**: el que gana recibe siempre la cerveza y los maníes, y además una cosa al azar de siete: pucho con cenicero, coima al mozo, láser, habano con anteojos negros, fajo de billetes, cámara descartable, o silbato con tarjetas. Se usa con C (el silbato: Z silba, X amarilla, C roja). Todo en `scripts/sorpresas.gd`, con las perillas arriba de todo; cada personaje nuevo necesita `boca`, `gafas` y `camara` en `catalogo.gd`.
