@@ -13,10 +13,11 @@ uniform sampler2D img_bus : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D img_calle : source_color, filter_linear_mipmap, repeat_disable;
 float disco(vec2 p, vec2 c, float r) { return 1.0 - smoothstep(r * 0.35, r * 1.25, length(p - c)); }
 // Lo de afuera está más lejos que el vidrio: se corre según desde dónde se mira (sin ser 3D).
-const float LEJOS_BUS = 0.55;
+const float LEJOS_BUS = 1.0; 
 const float LEJOS_FONDO = 1.2;
-const vec2 BUS = vec2(3.5, 1.05);        // tamaño del colectivo en el vidrio (misma proporción que la imagen)
-const float PISO_BUS = -0.52;            // donde apoyan las ruedas
+const vec2 BUS = vec2(2.94, 1.05);       // tamaño de la imagen en el vidrio (2228 x 794: trae margen para el desenfoque)
+const float MARGEN = 0.119;              // de la imagen, abajo de las ruedas
+const float PISO_BUS = -0.50;            // donde apoyan las ruedas
 const float PISO_FONDO = -0.38;          // cordón de enfrente
 
 vec3 fondo(vec2 p) {
@@ -44,45 +45,36 @@ vec3 vereda(vec2 p) {
 	}
 	return col;
 }
-vec3 calle(vec2 p, vec2 gota, vec2 mirada, float lod_bus) {
+vec3 calle(vec2 p, vec2 gota, vec2 mirada) {
 	vec3 col = vereda(p + gota + mirada * LEJOS_FONDO);
-	p += gota * 0.4 + mirada * LEJOS_BUS;   // las gotas deforman menos al colectivo, que tiene letras
+	p += gota + mirada * LEJOS_BUS;
 	// lluvia que cae, se nota contra la luz
 	vec2 g = vec2(p.x * 42.0 + p.y * 3.0, p.y * 2.2 + t * 5.0);
 	float raya = step(0.82, hash12(floor(g))) * smoothstep(0.5, 0.0, abs(fract(g.x) - 0.5)) * smoothstep(0.0, 0.5, fract(g.y)) * smoothstep(1.0, 0.6, fract(g.y));
 	if (paso > 0.0 && paso < 1.0) {
 		float salto = 0.006 * sin(paso * 95.0) * sin(paso * 31.0);
-		vec2 b = p - vec2(mix(-4.9, 5.2, paso), PISO_BUS - 0.03 + BUS.y * 0.5 + salto);
+		vec2 b = p - vec2(mix(-4.9, 5.2, paso), PISO_BUS - MARGEN - 0.02 + BUS.y * 0.5 + salto);
 		vec2 uv = vec2(0.5 + b.x / BUS.x, 0.5 - b.y / BUS.y);
 		// sombra y reflejo en el asfalto
 		float abajo = PISO_BUS - p.y;
-		float largo = smoothstep(BUS.x * 0.5, BUS.x * 0.42, abs(b.x));
+		float largo = smoothstep(BUS.x * 0.46, BUS.x * 0.36, abs(b.x));
 		col *= 1.0 - 0.75 * largo * smoothstep(0.16, 0.0, abs(p.y - PISO_BUS - 0.04));
 		if (abajo > 0.0) {
 			float onda = (ruido(vec2(p.x * 9.0, p.y * 40.0)) - 0.5) * 0.02;
-			vec4 r = texture(img_bus, vec2(uv.x + onda, 1.0 - (abajo + 0.03 + onda) / BUS.y));
-			col = mix(col, r.rgb * 0.25, r.a * 0.7 * lluvia);
-		}
-		// las ruedas giran: se rota la imagen adentro de cada círculo
-		for (int i = 0; i < 2; i++) {
-			vec2 eje = vec2(i == 0 ? 2.75 / 11.0 : 9.48 / 11.0, 1.0 - 0.58 / 3.3);
-			vec2 d = (uv - eje) * vec2(11.0, 3.3);
-			if (length(d) < 0.32) {
-				float a = -paso * 66.0;
-				d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * d;
-				uv = eje + d / vec2(11.0, 3.3);
-			}
+			vec4 r = texture(img_bus, vec2(uv.x + onda, 1.0 - (abajo + MARGEN + 0.02 + onda) / BUS.y));
+			col = mix(col, r.rgb * 0.3, r.a * 0.7 * lluvia);
 		}
 		vec4 bus = vec4(0.0);
 		if (abs(b.x) < BUS.x * 0.5 && abs(b.y) < BUS.y * 0.5) {
-			bus = textureLod(img_bus, uv, lod_bus);
+			bus = texture(img_bus, uv);
 		}
-		col = mix(col, bus.rgb * 0.5, bus.a);
+		// el aire mojado de la noche le come contraste, como a lo de atrás
+		col = mix(col, bus.rgb * 0.46 + vec3(0.016, 0.02, 0.034), bus.a);
 		// faro con su haz, y luz de atrás
-		vec2 f = b - vec2(0.463 * BUS.x, -0.17 * BUS.y);
+		vec2 f = b - vec2(0.425 * BUS.x, -0.13 * BUS.y);
 		float haz = smoothstep(0.0, 0.12, f.x) * exp(-f.x * 1.5) * smoothstep(0.05 + f.x * 0.3, 0.0, abs(f.y + f.x * 0.10));
-		col += vec3(1.0, 0.88, 0.66) * (1.0 * exp(-13.0 * length(f)) + haz * (0.16 + 0.5 * raya * lluvia));
-		col += vec3(1.0, 0.1, 0.06) * 0.55 * exp(-12.0 * length(b - vec2(-0.463 * BUS.x, -0.21 * BUS.y)));
+		col += vec3(1.0, 0.88, 0.66) * (0.75 * disco(f, vec2(0.0), 0.075) + 0.45 * exp(-9.0 * length(f)) + haz * (0.16 + 0.5 * raya * lluvia));
+		col += vec3(1.0, 0.1, 0.06) * 0.9 * disco(b, vec2(-0.425 * BUS.x, -0.16 * BUS.y), 0.05) + vec3(1.0, 0.1, 0.06) * 0.35 * exp(-10.0 * length(b - vec2(-0.425 * BUS.x, -0.16 * BUS.y)));
 	}
 	col += vec3(0.55, 0.65, 0.85) * raya * lluvia * 0.07;
 	return col;
@@ -106,8 +98,7 @@ void fragment() {
 	// El vidrio está en la pared de la derecha del bar: mira a -X del mundo y su ancho corre por Z.
 	vec3 mira = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz - CAMERA_POSITION_WORLD;
 	vec2 mirada = clamp(mira.zy / max(mira.x, 0.05), vec2(-1.1, -0.5), vec2(1.1, 0.5));
-	vec2 px = fwidth(p) / BUS.x * vec2(2048.0);
-	vec3 col = calle(p, desv, mirada, log2(max(max(px.x, px.y), 1.0)));
+	vec3 col = calle(p, desv, mirada);
 	// vaho en los bordes
 	float vaho = smoothstep(0.1, 0.0, UV.y - 0.0) + smoothstep(0.62, 1.05, UV.y + 0.2 * fbm(p * 4.0));
 	col = mix(col, vec3(0.12, 0.13, 0.15), clamp(vaho, 0.0, 1.0) * (0.15 + 0.25 * lluvia));
