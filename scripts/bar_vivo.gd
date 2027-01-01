@@ -6,11 +6,12 @@ extends Node3D
 ## Cuelga de Bodegon y es puro decorado: cada PC lo anima por su cuenta. Lo único compartido es si llueve.
 
 const SH_CALLE := preload("res://shaders/calle.gdshader")
+const SH_NEON := preload("res://shaders/neon.gdshader")
 const SH_COCINA := preload("res://shaders/cocina.gdshader")
 const SH_HUMO := preload("res://shaders/humo.gdshader")
 const SH_HAZ := preload("res://shaders/haz.gdshader")
 
-const COLECTIVO_SEG := 3.6       ## lo que tarda en cruzar la vidriera
+const COLECTIVO_SEG := 4.8       ## lo que tarda en cruzar la vidriera
 const COLECTIVO_CADA := Vector2(25.0, 55.0)
 const PARTIDO_CADA := Vector2(35.0, 80.0)
 
@@ -23,6 +24,8 @@ const ANIMOS := {
 }
 const ROJO := Color(1.0, 0.25, 0.18)
 const BRILLO_FOCO := 1.15
+
+static var _imagenes := {}
 
 var bodegon: Bodegon
 var animo := "normal"
@@ -40,6 +43,7 @@ var _con_t: Array = []           ## materiales que usan el reloj "t"
 var _vidrios: Array = []         ## materiales de la calle (vidriera y puerta)
 var _focos: Array = []           ## [material, desfase] de la guirnalda
 var _solo_media: Array = []      ## humo: no se dibuja en calidad baja
+var _neon: ShaderMaterial
 var _faros: SpotLight3D
 var _marcos: Texture2D            ## sombra de los marcos de la vidriera, que proyectan los focos de la calle
 var _farola: SpotLight3D
@@ -141,6 +145,7 @@ func _aplicar_luces(delta: float) -> void:
 		elif l == bodegon._luz_neon:
 			var falla := fmod(_t, 9.0) < 0.25 and fmod(_t * 20.0, 2.0) <= 1.0
 			e *= 0.2 if falla else 1.0
+			_neon.set_shader_parameter("energia", (0.25 if falla else 1.0) * lerpf(0.35, 1.0, minf(_k[1], 1.0)) * apagon)
 		elif l == _luz_cocina:
 			e *= 1.0 + 0.16 * sin(_t * 1.3)
 		elif l == _faros:
@@ -175,7 +180,7 @@ func _mover_lampara(delta: float) -> void:
 
 func _mover_colectivo(delta: float) -> void:
 	_colectivo += delta
-	if _colectivo > -1.3 and not _colectivo_sono:
+	if _colectivo > -0.7 and not _colectivo_sono:
 		_colectivo_sono = true
 		_s_colectivo.play()
 	if _colectivo >= COLECTIVO_SEG:
@@ -207,25 +212,17 @@ func _calle() -> void:
 	var vid := bodegon.ventana
 	_vidrio(vid, Vector2(2.6, 1.6), Vector2.ZERO, Vector3(0, 1.95, 0.022))
 	_vidrio(vid, Vector2(0.62, 1.1), Vector2(2.0, -0.1), Vector3(2.3, 1.5, 0.1))
-	# Neón
-	for d in [["BODEGÓN", 0.3, 2.36, Color(1.0, 0.16, 0.1), 3.2], ["minutas · vermú", 0.13, 2.02, Color(0.15, 0.75, 1.0), 2.4]]:
-		var letras := TextMesh.new()
-		letras.text = d[0]
-		letras.font = Bodegon.recurso("fuentes/BerkshireSwash.woff2")
-		letras.font_size = 64
-		letras.pixel_size = float(d[1]) / 64.0
-		letras.depth = 0.015
-		var m := Geo.mat(Color(0.05, 0.02, 0.02), 0.3)
-		m.emission_enabled = true
-		m.emission = d[3]
-		m.emission_energy_multiplier = d[4]
-		_sin_sombra(Geo.malla(vid, letras, m, Vector3(0, d[2], 0.13)))
+	# Neón con el nombre del bar
+	_neon = Geo.shader(SH_NEON, {"dibujo": _con_mipmaps("bar/neon.png")})
+	var cartel := QuadMesh.new()
+	cartel.size = Vector2(2.35, 0.94)
+	_sin_sombra(Geo.malla(vid, cartel, _neon, Vector3(0, 2.33, 0.13)))
 	# Visillo a media altura
-	Geo.cilindro(vid, 0.012, 0.012, 2.6, Vector3(0, 1.72, 0.13), Geo.mat(Color(0.55, 0.42, 0.2), 0.3, 0.9), Vector3(0, 0, PI / 2))
+	Geo.cilindro(vid, 0.012, 0.012, 2.6, Vector3(0, 1.565, 0.13), Geo.mat(Color(0.55, 0.42, 0.2), 0.3, 0.9), Vector3(0, 0, PI / 2))
 	var tela := Geo.mat(Color(0.62, 0.58, 0.5, 0.86), 1.0)
 	tela.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	tela.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_sin_sombra(Geo.malla(vid, _malla_visillo(2.54, 0.5), tela, Vector3(0, 1.46, 0.125)))
+	_sin_sombra(Geo.malla(vid, _malla_visillo(2.54, 0.36), tela, Vector3(0, 1.375, 0.125)))
 	# Luz de la calle que entra con el dibujo de los marcos, y faros del colectivo
 	_marcos = _dibujo_marcos()
 	_farola = _foco_calle(Color(0.5, 0.72, 1.0), 2.1, 42.0, Vector3(0.6, 0.2, -0.2), 2.75)
@@ -238,12 +235,24 @@ func _calle() -> void:
 
 
 func _vidrio(padre: Node3D, tam: Vector2, corre: Vector2, pos: Vector3) -> void:
-	var m := Geo.shader(SH_CALLE, {"tam": tam, "corre": corre})
+	var m := Geo.shader(SH_CALLE, {"tam": tam, "corre": corre,
+		"img_bus": _con_mipmaps("bar/colectivo.png"), "img_calle": _con_mipmaps("bar/calle.png")})
 	_con_t.append(m)
 	_vidrios.append(m)
 	var q := QuadMesh.new()
 	q.size = tam
 	_sin_sombra(Geo.malla(padre, q, m, pos))
+
+
+## Las imágenes de datos/bar se importan sin mipmaps y de lejos titilan: se los agrega una sola vez.
+static func _con_mipmaps(nombre: String) -> Texture2D:
+	if not _imagenes.has(nombre):
+		var im: Image = (Bodegon.recurso(nombre) as Texture2D).get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.generate_mipmaps()
+		_imagenes[nombre] = ImageTexture.create_from_image(im)
+	return _imagenes[nombre]
 
 
 func _foco_calle(color: Color, energia: float, angulo: float, hacia: Vector3, alto: float) -> SpotLight3D:
