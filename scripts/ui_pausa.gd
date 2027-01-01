@@ -6,7 +6,7 @@ extends Control
 signal seguir
 signal opciones
 
-const TECLAS := [["E", "Usar lo que mirás"], ["T", "Gestos"], ["B", "Susurrar al de al lado"], ["Y", "Chat"], ["M", "Mutearte"], ["Tab", "Puntos"], ["F11", "Pantalla completa"]]
+const TECLAS := [["E", "Usar lo que mirás"], ["T", "Gestos"], ["B", "Susurrar al de al lado"], ["C", "Usar tu premio sorpresa"], ["Y", "Chat"], ["M", "Mutearte"], ["Tab", "Puntos"], ["F11", "Pantalla completa"]]
 
 var _volumenes: PanelContainer
 var _volver: Button

@@ -142,6 +142,7 @@ var en_pedo := 0.0               ## segundos que le quedan en pedo
 var _pedo_total := 1.0
 var _cachetes: Array = []
 var _burbujas: CPUParticles3D = null
+var sorpresa: SorpresaMano = null   ## el premio sorpresa (lo que tiene y lo que hace con eso)
 var _rebote_t := -1.0
 var _rebote_dir := Vector3.ZERO
 var _tiro_t := -1.0
@@ -780,6 +781,7 @@ func _process(delta: float) -> void:
 	_alcanza = 0.0
 	_tomar(delta)
 	_recibir(delta)
+	sorpresa.posar(delta)   # lo que hace con el premio sorpresa
 	_estirarse()
 	_tirar(delta)
 	_arma(delta)
@@ -888,11 +890,11 @@ var _lentes_tapados: Array = []           ## [superficie, material que tenía]
 static var _mallas_lentes: Dictionary = {}   ## clave -> ArrayMesh solo con los anteojos
 
 
-func _superficies_lentes() -> Array:
+func _superficies_lentes(mats: Array = _lentes_cfg.get("mats", [])) -> Array:
 	var r: Array = []
 	for i in _malla.mesh.get_surface_count():
 		var mat := _malla.mesh.surface_get_material(i)
-		if mat and mat.resource_name.trim_suffix("__cabeza") in _lentes_cfg["mats"]:
+		if mat and mat.resource_name.trim_suffix("__cabeza") in mats:
 			r.append(i)
 	return r
 
@@ -915,7 +917,7 @@ func preparar_lentes() -> void:
 func _resbalar_lentes() -> void:
 	if _lentes_cfg.is_empty() or _malla == null:
 		return
-	if parpados < 0.01 or explotado or es_local:
+	if parpados < 0.01 or explotado or es_local or not _sin_lentes.is_empty():
 		_juntar_lentes()
 		return
 	if _lentes == null:
@@ -947,6 +949,22 @@ func _juntar_lentes() -> void:
 	for t in _lentes_tapados:
 		_malla.set_surface_override_material(t[0], t[1])
 	_lentes_tapados.clear()
+
+
+## Mientras tiene puestos los anteojos negros del premio, los suyos no se ven.
+var _sin_lentes: Array = []      ## [superficie, material que tenía]
+func esconder_lentes(si: bool) -> void:
+	if si == not _sin_lentes.is_empty() or _malla == null:
+		return
+	_juntar_lentes()
+	if si:
+		for i in _superficies_lentes(Catalogo.datos(clave).get("gafas", {}).get("tapa", _lentes_cfg.get("mats", []))):
+			_sin_lentes.append([i, _malla.get_surface_override_material(i)])
+			_malla.set_surface_override_material(i, _mat_nada())
+	else:
+		for t in _sin_lentes:
+			_malla.set_surface_override_material(t[0], t[1])
+		_sin_lentes.clear()
 
 
 static func _mat_nada() -> StandardMaterial3D:
@@ -1374,7 +1392,7 @@ func sorbos_cerveza() -> int:
 
 
 func tomando() -> bool:
-	return _tomar_t >= 0.0 or _recibe != ""
+	return _tomar_t >= 0.0 or _recibe != "" or sorpresa.usando()
 
 
 func tiene_manies() -> bool:
@@ -1470,7 +1488,7 @@ func sacar_premio() -> void:
 
 const RECIBE_AGARRA := 0.55      ## segundos hasta que la mano llega a lo que le alcanzan
 const RECIBE_SEG := 1.75         ## la apoya y vuelve
-var _recibe := ""                ## "vaso" o "plato" mientras lo está agarrando
+var _recibe := ""                ## "vaso", "plato" o "sorpresa" mientras lo está agarrando
 var _recibe_t := 0.0
 var _recibe_desde := Vector3.ZERO   ## dónde se lo ofrecen (espacio del personaje)
 var _beber := Vector3.ZERO   ## corrimiento del vaso al tomar (picos largos)
@@ -1491,7 +1509,11 @@ func llevar_a_la_mesa(cual: String, pos: Vector3) -> void:
 	_recibe = cual
 	_recibe_t = RECIBE_AGARRA
 	_recibe_desde = to_local(pos)
-	(_vaso if cual == "vaso" else _plato_mani).position = _recibe_desde
+	_cosa(cual).position = _recibe_desde
+
+
+func _cosa(cual: String) -> Node3D:
+	return _vaso if cual == "vaso" else (_plato_mani if cual == "plato" else sorpresa.piezas.raiz)
 
 
 func _recibir(delta: float) -> void:
@@ -1503,22 +1525,34 @@ func _recibir(delta: float) -> void:
 	_recibe_t += delta
 	var t := _recibe_t
 	var es_vaso := _recibe == "vaso"
+	if _recibe == "sorpresa" and t >= RECIBE_AGARRA and sorpresa.tipo == "":
+		_recibe = ""   # se la sacaron mientras la agarraba
+		return
 	var destino := _pos_cerveza_local() if es_vaso else _pos_mani_local()
+	var en_mesa := 1.0
+	if _recibe == "sorpresa":
+		destino = sorpresa.lugar()
+		if sorpresa.tipo == "habano":   # se los lleva a la cara
+			destino = _ojos_sin_camara() + Vector3(0, -0.06, -0.2)
+			en_mesa = 0.0
 	var k := smoothstep(0.0, 1.0, clampf((t - RECIBE_AGARRA - 0.05) / 0.65, 0.0, 1.0))
 	# Primero hacia adentro y recién después para abajo, por arriba de las manos del vecino.
 	var pos := _recibe_desde.lerp(destino, minf(k * 1.5, 1.0))
 	pos.y = lerpf(_recibe_desde.y, destino.y, smoothstep(0.45, 1.0, k))
 	if t >= RECIBE_AGARRA:
-		(_vaso if es_vaso else _plato_mani).position = pos
+		_cosa(_recibe).position = pos
 	var suelta := clampf((RECIBE_SEG - t) / 0.4, 0.0, 1.0)
 	var peso := smoothstep(0.0, 1.0, minf(clampf(t / (RECIBE_AGARRA * 0.9), 0.0, 1.0), suelta))
-	_alcanza = maxf(_alcanza, k * suelta)
+	_alcanza = maxf(_alcanza, k * suelta * en_mesa)
 	# El plato, del borde de su lado: al costado va el vaso.
-	var giro := Basis() if es_vaso else Basis(Vector3.UP, -1.05 * k)
+	var giro := Basis() if _recibe != "plato" else Basis(Vector3.UP, -1.05 * k)
+	var radio := PremioModelos.RADIO_VASO if es_vaso else (PremioModelos.RADIO_PLATO if _recibe == "plato" else 0.045)
 	_agarre_en_mesa(pos + Vector3(0, ALTO_VASO * 0.6 if es_vaso else 0.025, 0), giro,
-		PremioModelos.RADIO_VASO if es_vaso else PremioModelos.RADIO_PLATO, peso, k)
+		radio, peso, k * en_mesa)
 	if t >= RECIBE_SEG:
-		(_vaso if es_vaso else _plato_mani).position = destino
+		_cosa(_recibe).position = destino
+		if _recibe == "sorpresa" and sorpresa.tipo == "habano":
+			sorpresa._ponerse()
 		_recibe = ""
 
 
@@ -1713,6 +1747,14 @@ func _tirar(delta: float) -> void:
 		_tiro_t = -1.0
 
 
+## Le tiraron humo en la cara.
+func toser() -> void:
+	set_expresion("squint", 2.6)
+	_sobresalto = 1.0
+	_sobresalto_dir = Vector2(0.0, -0.5)
+	Sonidos.tocar_en("tos", posicion_ojos(), -3.0)
+
+
 ## Le pegó un maní: la cabeza rebota como resorte (cómico, cortito).
 func rebote(desde: Vector3) -> void:
 	_rebote_t = 0.0
@@ -1876,7 +1918,7 @@ func _en_el_piso(delta: float) -> void:
 	# Tirado mira apenas para los costados: la cabeza está apoyada en el piso
 	_mod.yaw *= lerpf(1.0, 0.45, e)
 	_mod.pitch *= lerpf(1.0, 0.25, e)
-	var ocupada_r := _arma_peso > 0.05 or _estado_papel != "" or _tomar_t >= 0.0 or _tiro_t >= 0.0 or _gesto != "" or esposado
+	var ocupada_r := sorpresa.usando() or _arma_peso > 0.05 or _estado_papel != "" or _tomar_t >= 0.0 or _tiro_t >= 0.0 or _gesto != "" or esposado
 	var ocupada_l := _izq_peso > 0.05 or _apretar_t >= 0.0 or _gesto != "" or esposado
 	_mod.suelta_r = move_toward(_mod.suelta_r, 0.0 if ocupada_r else 1.0, delta * 5.0)
 	_mod.suelta_l = move_toward(_mod.suelta_l, 0.0 if ocupada_l else 1.0, delta * 5.0)
@@ -2363,6 +2405,8 @@ func _cargar_modelo() -> void:
 	_voz.reparent(self, false)
 	_lentes = null   # se va con el modelo viejo
 	_lentes_tapados.clear()
+	_sin_lentes.clear()
+	sorpresa.sacar()
 	if _modelo:
 		_modelo.queue_free()
 	_modelo = null
@@ -2408,6 +2452,7 @@ func _cargar_modelo() -> void:
 		_mod.pose_pinza = _leer_pinza()
 		_skeleton.add_child(_mod)
 		_skeleton.skeleton_updated.connect(_pegar_arma)
+		_skeleton.skeleton_updated.connect(sorpresa.pegar)
 		_skeleton.skeleton_updated.connect(_medir_contacto)
 		_mod.ocultar_cabeza = es_local
 		_cabeza_att = BoneAttachment3D.new()
@@ -2455,6 +2500,8 @@ func _cargar_modelo() -> void:
 	_mano_l = _mano_mesa(-1.0)
 	_codo_r = _codo_mesa(1.0)
 	_codo_l = _codo_mesa(-1.0)
+	if _skeleton:
+		sorpresa.medir()
 
 
 ## Toma la pose de los dedos derechos del final de la animación "agarrar_papel" (la pinza
@@ -2478,6 +2525,10 @@ func _leer_pinza() -> Dictionary:
 
 
 func _armar_fijo() -> void:
+	sorpresa = SorpresaMano.new()
+	sorpresa.name = "Sorpresa"
+	sorpresa.p = self
+	add_child(sorpresa)
 	_silla = Bodegon.silla(Geo.madera(Color(0.3, 0.15, 0.07), Color(0.13, 0.05, 0.02), 1, 0.4))
 	_silla.position = Vector3(0, 0, SILLA_Z)
 	add_child(_silla)
@@ -2494,6 +2545,8 @@ func _armar_fijo() -> void:
 	_lbl_numero.position = Vector3(0, -0.005, 0.003)
 	_papel.add_child(_lbl_numero)
 	_papel.visible = false
+	for n in _papel.get_children():
+		n.layers = SorpresaMano.CAPA_PAPEL   # las fotos del premio sorpresa no lo muestran
 	add_child(_papel)
 
 	# Anotador sobre la mesa, con lápiz

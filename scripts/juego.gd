@@ -278,7 +278,7 @@ func mandar_partida(id: int) -> void:
 	_entrar_en_curso.rpc_id(Red.par(id), ultimo_minijuego, datos, {
 		"muertos": muertos,
 		"minijuego": mj.estado_para(id),
-		"premios": mesa.premios.estado(),
+		"premios": mesa.premios.estado(id),
 		"eventos": mesa.eventos.estado(),
 	})
 
