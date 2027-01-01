@@ -31,7 +31,7 @@ const MINIJUEGOS := {
 	"ruleta": {
 		"nombre": "Ruleta rusa",
 		"script": preload("res://minijuegos/ruleta.gd"),
-		"reglas": ["Al cargar ves cuántas balas son de verdad y cuántas de fogueo.", "En tu turno: E le disparás al que mirás, F a vos (si era de fogueo, seguís).", "Usá tus ítems con E. 3 vidas: gana el último que queda."],
+		"reglas": ["Al cargar ves cuántas balas son de verdad y cuántas de fogueo.", "En tu turno: E le disparás al que mirás, F a vos (si era de fogueo, seguís).", "Usá tus ítems con E (hasta 4 en la mesa). 3 vidas: gana el último que queda."],
 		"minimo": 2,
 	},
 }

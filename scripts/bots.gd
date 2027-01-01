@@ -64,6 +64,8 @@ func _que_toca(mj, id: int) -> String:
 		"ruleta":
 			if mj.fase == "turno" and turno and mj.vivos.has(id):
 				return "tiro%d" % mj.turno_idx
+			if mj.fase == "cambio" and mj._ofertas.has(id):
+				return "cambio%d" % mj._ofertas[id].size()
 	return ""
 
 
@@ -77,6 +79,8 @@ func _jugar(mj, id: int) -> void:
 		var espera := randf_range(PIENSA.x, PIENSA.y)
 		if s == "votar":
 			espera = randf_range(3.0, 12.0)
+		elif s.begins_with("cambio"):
+			espera = randf_range(1.0, 2.5)
 		_actua_en[id] = _t + espera
 		return
 	if _t < float(_actua_en.get(id, INF)):
@@ -111,6 +115,9 @@ func _jugar(mj, id: int) -> void:
 			else:
 				mj.como_bot(id, mj._srv_listo)
 		"ruleta":
+			if s.begins_with("cambio"):
+				mj.como_bot(id, mj._srv_cambio.bind(randi_range(-1, mj.MAX_ITEMS - 1), mj._ofertas[id].size()))
+				return
 			var otros: Array = mj.vivos.filter(func(o): return o != id and not Red.caido(o))
 			var blanco: int = id if otros.is_empty() or randf() < 0.35 else otros.pick_random()
 			_objetivo[id] = blanco

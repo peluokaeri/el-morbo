@@ -5,14 +5,16 @@ extends Minijuego
 ## - Al cargar se muestra cuántas balas son de verdad y cuántas de fogueo; entran mezcladas.
 ## - En tu turno: E mirando a alguien = le disparás. F = te disparás a vos.
 ##   Si te disparás a vos y era de fogueo, seguís jugando; en cualquier otro caso pasa el turno.
-## - Con cada carga se reparten ITEMS_POR_CARGA ítems a cada uno (máximo MAX_ITEMS). Se usan con 1-6.
+## - Con cada carga se reparten ITEMS_POR_CARGA ítems a cada uno (máximo MAX_ITEMS). Se usan con 1-4.
+##   Al que no le entran elige, uno por uno, si cambia alguno de los suyos por el nuevo (fase "cambio").
 ## - Tiro de verdad: si le quedan vidas, cae sobre la mesa, se cura y se levanta mareado.
 ##   Si era la última, le explota la cabeza en el acto (con medio segundo de cámara lenta).
 ## - Gana el último vivo.
 
 const VIDAS := 3
 const ITEMS_POR_CARGA := 2
-const MAX_ITEMS := 6
+const MAX_ITEMS := 4
+const TIEMPO_CAMBIO := 15.0         ## para elegir qué cambiás; si no, te quedás con lo que tenías
 const GRIS_FOGUEO := Color(0.56, 0.56, 0.57)  ## balas de fogueo: todas grises
 const TIEMPO_TURNO := 60.0          ## si se te acaba, te disparás a vos
 const MOSTRAR_BALAS_SEG := 4.5
@@ -42,7 +44,7 @@ const ITEMS := {
 	"empanada": {"nombre": "Empanada dudosa", "accion": "Comerla", "ayuda": "Puede darte 2 vidas o sacarte una"},
 }
 
-var fase := ""                      ## "cargando", "turno", "disparo", "fin"
+var fase := ""                      ## "cargando", "cambio", "turno", "item", "disparo", "fin"
 var vidas: Dictionary = {}          ## id -> vidas
 var vivos: Array = []
 var items: Dictionary = {}          ## id -> Array de claves
@@ -101,7 +103,7 @@ func _al_preparar() -> void:
 
 func _al_iniciar_servidor() -> void:
 	turno_idx = randi() % orden.size() - 1   # pasar_turno suma uno
-	_recargar()
+	_recargar(false)
 
 
 func _exit_tree() -> void:
@@ -148,28 +150,36 @@ var _sin_items := 0   ## host: el preso que en este turno no puede usar objetos
 
 
 func bloquea_eventos() -> bool:
-	return super() or fase == "disparo" or fase == "cargando"
+	return super() or fase in ["disparo", "cargando", "cambio"]
 
 
 # --- Host: carga, turnos y tiros ----------------------------------------------------------
 
-func _recargar() -> void:
+func _recargar(repite: bool) -> void:
 	var n := randi_range(BALAS_MIN, BALAS_MAX)
 	var buenas := randi_range(1, n - 1)
 	_cargador.clear()
 	for i in n:
 		_cargador.append(i < buenas)
 	_cargador.shuffle()
+	var sobran := {}   # lo que no les entra: id -> Array de claves
 	for id in vivos:
 		var lista: Array = items[id]
 		for i in ITEMS_POR_CARGA:
+			var clave: String = ITEMS.keys()[randi() % ITEMS.size()]
 			if lista.size() < MAX_ITEMS:
-				lista.append(ITEMS.keys()[randi() % ITEMS.size()])
+				lista.append(clave)
+			elif not Red.caido(id):
+				sobran[id] = sobran.get(id, []) + [clave]
 	_cargado.rpc(n, buenas, items)
 	await get_tree().create_timer(MOSTRAR_BALAS_SEG).timeout
 	if finalizado:
 		return
-	_siguiente_turno(false)
+	if not sobran.is_empty():
+		await _esperar_cambios(sobran)
+		if finalizado:
+			return
+	_siguiente_turno(repite)
 
 
 ## Pasa al que sigue (o repite el mismo si se tiró a sí mismo con una de fogueo).
@@ -256,26 +266,8 @@ func _disparar(tirador: int, blanco: int) -> void:
 	if _solo_fogueo():
 		if not _cargador.is_empty():
 			_aviso_todos.rpc("Quedaban solo balas de fogueo: se recarga")
-		await _recargar_y_seguir(repite)
+		await _recargar(repite)
 	else:
-		_siguiente_turno(repite)
-
-
-func _recargar_y_seguir(repite: bool) -> void:
-	var n := randi_range(BALAS_MIN, BALAS_MAX)
-	var buenas := randi_range(1, n - 1)
-	_cargador.clear()
-	for i in n:
-		_cargador.append(i < buenas)
-	_cargador.shuffle()
-	for id in vivos:
-		var lista: Array = items[id]
-		for i in ITEMS_POR_CARGA:
-			if lista.size() < MAX_ITEMS:
-				lista.append(ITEMS.keys()[randi() % ITEMS.size()])
-	_cargado.rpc(n, buenas, items)
-	await get_tree().create_timer(MOSTRAR_BALAS_SEG).timeout
-	if not finalizado:
 		_siguiente_turno(repite)
 
 
@@ -296,6 +288,7 @@ func _terminar() -> void:
 
 func _al_salir(id: int) -> bool:
 	vivos.erase(id)
+	_ofertas.erase(id)
 	if vivos.size() <= 1 and not finalizado:
 		_terminar()
 		return true
@@ -329,7 +322,8 @@ func _reanudar() -> void:
 
 
 func _estado_extra(_id: int) -> Dictionary:
-	return {"fase": fase, "vidas": vidas, "vivos": vivos, "items": items, "esposados": esposados.keys(), "cortado": _facon}
+	return {"fase": fase, "vidas": vidas, "vivos": vivos, "items": items, "esposados": esposados.keys(), "cortado": _facon,
+		"ofertas": _ofertas, "cambio_resta": _cambio_resta}
 
 
 func _al_restaurar(e: Dictionary) -> void:
@@ -339,6 +333,8 @@ func _al_restaurar(e: Dictionary) -> void:
 	items = e["items"]
 	_set_cortado(e["cortado"])
 	_actualizar_marcadores()
+	if fase == "cambio":
+		_ofrecer(e["ofertas"], e["cambio_resta"])
 	for id in e["esposados"]:
 		var q = mesa.personaje_de(id)
 		if q:
@@ -497,7 +493,160 @@ func _usar_item(id: int, item: String, mirando: int, indice: int, robado_a: int 
 		if not _cargador.is_empty():
 			_aviso_todos.rpc("Quedaban solo balas de fogueo: se recarga")
 		fase = "cargando"
-		await _recargar_y_seguir(true)
+		await _recargar(true)
+
+
+# --- Cambio de objetos al recargar -----------------------------------------------------------
+# Al que ya tiene MAX_ITEMS le ofrecen los nuevos de a uno: mira uno suyo y lo cambia, o no lo quiere.
+# Eligen todos a la vez (pelu, 2027-01-01).
+
+var _ofertas: Dictionary = {}       ## id -> claves que le falta decidir (la primera es la que elige ahora)
+var _ofertas_nodos: Dictionary = {} ## id -> Array[Node3D], en el mismo orden
+var _cambio_resta := 0.0
+var _traba_hasta := 0               ## después de elegir y al cerrarse el cambio, las teclas no hacen nada por un momento (que E no dispare)
+
+
+## Host: los muestra y espera que elijan todos (o que se acabe el tiempo).
+func _esperar_cambios(sobran: Dictionary) -> void:
+	_ofrecer.rpc(sobran, TIEMPO_CAMBIO)
+	while _cambio_resta > 0.0 and not finalizado:
+		if _ofertas.keys().all(func(id): return Red.caido(id)):
+			break
+		await get_tree().process_frame
+	if not finalizado:
+		_cerrar_cambio.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _ofrecer(ofertas_: Dictionary, segundos: float) -> void:
+	fase = "cambio"
+	_ofertas = ofertas_
+	_cambio_resta = segundos
+	_seg_mostrado = -1
+	for id in _ofertas:
+		_ofertas_nodos[id] = []
+		for clave in _ofertas[id]:
+			var n := _modelo_item(clave)
+			mesa.add_child(n)
+			n.global_transform = Transform3D(_basis_de(id), _pos_oferta(id, 0, 1))
+			n.scale = Vector3.ONE * 0.01
+			_ofertas_nodos[id].append(n)
+		_acomodar_ofertas(id)
+	if _ofertas.has(yo()):
+		Sonidos.tocar("mi_turno", -6.0)
+
+
+## Los nuevos esperan en el aire, pasando la fila de los tuyos.
+func _pos_oferta(id: int, i: int, n: int) -> Vector3:
+	var p = mesa.personaje_de(id)
+	if p == null:
+		return Vector3.ZERO
+	return p.posicion_anotador() + _basis_de(id) * Vector3((float(i) - (n - 1) / 2.0) * 0.24, 0.18 if i == 0 else 0.1, FILA - 0.25)
+
+
+func _acomodar_ofertas(id: int) -> void:
+	var lista: Array = _ofertas_nodos.get(id, [])
+	for i in lista.size():
+		var n: Node3D = lista[i]
+		_apoyar(n, true)
+		if n.get_node_or_null("Aro"):
+			n.get_node("Aro").visible = i == 0 and id == yo()
+		var tw: Tween = n.create_tween().set_parallel()
+		tw.tween_property(n, "global_position", _pos_oferta(id, i, lista.size()), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(n, "scale", Vector3.ONE * ESCALA_ITEM * (1.0 if i == 0 else 0.7), 0.3)
+
+
+## indice: cuál de los suyos entrega (-1 = no quiere el nuevo). quedan: cuántos le faltaba decidir cuando
+## apretó; si no coincide es una tecla repetida de la oferta anterior.
+@rpc("any_peer", "call_local", "reliable")
+func _srv_cambio(indice: int, quedan: int) -> void:
+	if not multiplayer.is_server() or fase != "cambio" or finalizado:
+		return
+	var id := quien_llama()
+	if not _ofertas.has(id) or (_ofertas[id] as Array).size() != quedan:
+		return
+	var mios: Array = items[id]
+	var nuevo: String = _ofertas[id].pop_front()
+	if _ofertas[id].is_empty():
+		_ofertas.erase(id)
+	if indice >= 0 and indice < mios.size():
+		mios[indice] = nuevo
+	else:
+		indice = -1
+	_cambiado.rpc(id, indice, items, _ofertas)
+
+
+@rpc("authority", "call_local", "reliable")
+func _cambiado(id: int, indice: int, items_: Dictionary, ofertas_: Dictionary) -> void:
+	items = items_
+	_ofertas = ofertas_
+	_seg_mostrado = -1
+	var lista: Array = _ofertas_nodos.get(id, [])
+	if not lista.is_empty():
+		var sale: Node3D = lista.pop_front()
+		var mios: Array = _slots.get(id, [])
+		if indice >= 0 and indice < mios.size():   # el nuevo ocupa el lugar del que se va
+			var nuevo := sale
+			sale = mios[indice]
+			mios[indice] = nuevo
+			nuevo.get_node("Aro").visible = false
+		_achicar(sale)
+	_refrescar_slots()
+	_acomodar_ofertas(id)
+	if id == yo():
+		Sonidos.tocar("boton", -6.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func _cerrar_cambio() -> void:
+	fase = "cargando"
+	_ofertas = {}
+	for lista in _ofertas_nodos.values():
+		for n in lista:
+			_achicar(n)
+	_ofertas_nodos.clear()
+	_traba_hasta = Time.get_ticks_msec() + 800
+	mesa.set_turno_grande("")
+
+
+func _achicar(n: Node3D) -> void:
+	if not is_instance_valid(n):
+		return
+	var tw: Tween = n.create_tween()
+	tw.tween_property(n, "scale", Vector3.ONE * 0.01, 0.2)
+	tw.tween_callback(n.queue_free)
+
+
+func _paso_cambio(delta: float) -> void:
+	_cambio_resta = maxf(_cambio_resta - delta, 0.0)
+	var item := _item_que_miro()
+	var seg := ceili(_cambio_resta)
+	if item == _item_mirado and seg == _seg_mostrado:
+		return
+	_item_mirado = item
+	_seg_mostrado = seg
+	var reloj := " · 0:%02d" % seg
+	if _ofertas.has(yo()):
+		var d: Dictionary = ITEMS[_ofertas[yo()][0]]
+		mesa.set_turno_grande("Te dan: " + d.nombre + reloj, "%s · Mirá cuál de los tuyos dejás · Q: No lo quiero" % d.ayuda, seg <= 5)
+	else:
+		mesa.set_turno_grande("Cambiando objetos" + reloj, "Falta%s %s" % ["" if _ofertas.size() == 1 else "n", ", ".join(_ofertas.keys().map(func(i): return Red.nombre_de(i)))] if not _ofertas.is_empty() else "", false)
+
+
+func _input_cambio(k: int) -> void:
+	if not _ofertas.has(yo()) or Time.get_ticks_msec() < _traba_hasta:
+		return
+	var cual := -2
+	if k == KEY_Q:
+		cual = -1
+	elif k == KEY_E and _item_mirado >= 0:
+		cual = _item_mirado
+	elif k >= KEY_1 and k < KEY_1 + MAX_ITEMS:
+		cual = k - KEY_1
+	if cual != -2:
+		_traba_hasta = Time.get_ticks_msec() + 400   # un doble toque no decide también por el siguiente
+		_srv_cambio.rpc_id(1, cual, (_ofertas[yo()] as Array).size())
+		get_viewport().set_input_as_handled()
 
 
 # --- Robo con la mano larga ----------------------------------------------------------------
@@ -573,12 +722,10 @@ func _input_robo(k: int) -> void:
 	if lista.is_empty():
 		return
 	if k in [KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT]:
-		# Se recorren como se ven en la mesa, no en el orden de la lista
-		var orden_v := _orden_en_mesa(_claves_de(lista))
 		var paso := _robo_signo if k in [KEY_D, KEY_RIGHT] else -_robo_signo
-		_robo_sel = orden_v[posmod(orden_v.find(_robo_sel) + paso, lista.size())]
+		_robo_sel = posmod(_robo_sel + paso, lista.size())
 		Sonidos.tocar("tic", -8.0)
-	elif k >= KEY_1 and k <= KEY_6 and k - KEY_1 < lista.size():
+	elif k >= KEY_1 and k < KEY_1 + MAX_ITEMS and k - KEY_1 < lista.size():
 		_robo_sel = k - KEY_1
 		Sonidos.tocar("tic", -8.0)
 	elif k == KEY_E or k == KEY_ENTER or k == KEY_KP_ENTER:
@@ -893,7 +1040,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_input_robo(event.keycode)
 		get_viewport().set_input_as_handled()
 		return
-	if fase != "turno" or not es_mi_turno() or finalizado:
+	if fase == "cambio" and not finalizado:
+		_input_cambio(event.keycode)
+		return
+	if fase != "turno" or not es_mi_turno() or finalizado or Time.get_ticks_msec() < _traba_hasta:
 		return
 	var k: int = event.keycode
 	var mios: Array = items.get(yo(), [])
@@ -922,7 +1072,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pendiente = -1
 		_srv_disparar.rpc_id(1, yo())
 		get_viewport().set_input_as_handled()
-	elif k >= KEY_1 and k <= KEY_6:
+	elif k >= KEY_1 and k < KEY_1 + MAX_ITEMS:
 		var i: int = k - KEY_1
 		if i < mios.size():
 			_pendiente = -1
@@ -950,6 +1100,8 @@ func _process(delta: float) -> void:
 		if seg != _seg_mostrado:
 			_seg_mostrado = seg
 			_actualizar_banner()
+	elif fase == "cambio":
+		_paso_cambio(delta)
 	else:
 		_item_mirado = -1
 		_pendiente = -1
@@ -1241,10 +1393,8 @@ func _actualizar_hud() -> void:
 
 const ESCALA_ITEM := 1.5
 const SEP_SLOT := 0.17
-## Con más de 3 van en dos filas: lo alto atrás, así no tapa nada.
-const FILA_ATRAS := -0.38
-const FILA_ADELANTE := -0.17
-const ALTURA := {"sifon": 5, "fernet": 4, "llamada": 3, "mano_larga": 2, "anteojos": 1}
+const SEP_SLOT_LLENA := 0.145   ## con la mesa llena (7 u 8) van más juntos y más chicos: si no, pisan los del de al lado
+const FILA := -0.24   ## a qué distancia del papel va la fila (más cerca chocan con las manos)
 ## Cómo se apoya cada uno en la mesa: [giro, tamaño]. Es para que se reconozca desde tu silla (el teléfono
 ## muestra el disco, el facón va cruzado) y no se pisen. Al usarlo vuelve a su tamaño de siempre.
 const EN_MESA := {
@@ -1261,39 +1411,17 @@ func _avisito(titulo: String, sub: String) -> void:
 	Sonidos.tocar("boton", -6.0)
 
 
-## Los índices de la lista de ítems en el orden en que se ven: fila de atrás de izquierda a derecha y
-## después la de adelante. Los de atrás son los más altos.
-func _orden_en_mesa(claves: Array) -> Array:
-	var idx := range(claves.size())
-	if claves.size() <= 3:
-		return idx
-	idx.sort_custom(func(a, b):
-		var ha: int = ALTURA.get(claves[a], 0)
-		var hb: int = ALTURA.get(claves[b], 0)
-		return a < b if ha == hb else ha > hb)
-	var atras := idx.slice(0, 3)
-	var adelante := idx.slice(3)
-	atras.sort()
-	adelante.sort()
-	return atras + adelante
-
-
-func _claves_de(lista: Array) -> Array:
-	return lista.map(func(n): return n.get_meta("clave") if is_instance_valid(n) else "")
-
-
-## Dónde va el ítem i de esa lista delante de un jugador, sobre el mantel.
-func _pos_slot(id: int, i: int, claves: Array) -> Vector3:
+## Dónde va el ítem i de n delante de un jugador, sobre el mantel: todos en una fila.
+func _pos_slot(id: int, i: int, n: int) -> Vector3:
 	var p = mesa.personaje_de(id)
 	if p == null:
 		return Vector3.ZERO
-	var b: Basis = p.global_basis.orthonormalized()
-	var lugar := maxi(_orden_en_mesa(claves).find(i), 0)
-	var dos := claves.size() > 3
-	var en_fila := claves.size() if not dos else (3 if lugar < 3 else claves.size() - 3)
-	var x := (float(lugar % 3) - (en_fila - 1) / 2.0) * SEP_SLOT
-	var z := (FILA_ATRAS if lugar < 3 else FILA_ADELANTE) if dos else (FILA_ATRAS + FILA_ADELANTE) / 2.0
-	return p.posicion_anotador() + b * Vector3(x, 0.0, z)
+	var sep := SEP_SLOT_LLENA if _mesa_llena() else SEP_SLOT
+	return p.posicion_anotador() + _basis_de(id) * Vector3((float(i) - (n - 1) / 2.0) * sep, 0.0, FILA)
+
+
+func _mesa_llena() -> bool:
+	return orden.size() > 6
 
 
 ## Lo acomoda como va apoyado en la mesa, o lo deja derecho y de su tamaño para usarlo.
@@ -1308,7 +1436,7 @@ func _apoyar(n: Node3D, si: bool) -> void:
 		giro = EN_MESA[clave][0]   # el teléfono te sigue mostrando el disco cuando atendés
 	var tw: Tween = m.create_tween().set_parallel()
 	tw.tween_property(m, "rotation:y", giro, 0.25)
-	tw.tween_property(m, "scale", Vector3.ONE * (float(EN_MESA[clave][1]) if si else 1.0), 0.25)
+	tw.tween_property(m, "scale", Vector3.ONE * (float(EN_MESA[clave][1]) * (0.86 if _mesa_llena() else 1.0) if si else 1.0), 0.25)
 
 
 func _basis_de(id: int) -> Basis:
@@ -1351,18 +1479,15 @@ func _refrescar_slots() -> void:
 			else:
 				usado = _modelo_item(clave)
 				mesa.add_child(usado)
-				usado.global_transform = Transform3D(_basis_de(id), _pos_slot(id, nuevos.size(), claves) + Vector3(0, 0.25, 0))
+				usado.global_transform = Transform3D(_basis_de(id), _pos_slot(id, nuevos.size(), claves.size()) + Vector3(0, 0.25, 0))
 				usado.scale = Vector3.ONE * 0.01
 			nuevos.append(usado)
 		for n in viejos:
-			if is_instance_valid(n):
-				var tw: Tween = n.create_tween()
-				tw.tween_property(n, "scale", Vector3.ONE * 0.01, 0.2)
-				tw.tween_callback(n.queue_free)
+			_achicar(n)
 		_slots[id] = nuevos
 		for i in nuevos.size():
 			var n: Node3D = nuevos[i]
-			var destino := _pos_slot(id, i, claves)
+			var destino := _pos_slot(id, i, claves.size())
 			_apoyar(n, true)
 			var tw: Tween = n.create_tween().set_parallel()
 			tw.tween_property(n, "global_position", destino, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -1379,10 +1504,11 @@ func _material_resalte() -> StandardMaterial3D:
 	return m
 
 
-## En mi turno: qué ítem mío estoy mirando (-1 = ninguno). Gana si está más cerca de la mira que una persona.
+## En mi turno (o eligiendo qué cambiar): qué ítem mío estoy mirando (-1 = ninguno). Gana si está más cerca de la mira que una persona.
 func _item_que_miro() -> int:
 	var cam: Camera3D = mesa.camara()
-	if cam == null or mesa.mouse_libre() or not es_mi_turno() or fase != "turno":
+	var puedo := _ofertas.has(yo()) if fase == "cambio" else (fase == "turno" and es_mi_turno())
+	if cam == null or mesa.mouse_libre() or not puedo:
 		return -1
 	var lista: Array = _slots.get(yo(), [])
 	var mejor := -1
@@ -1417,6 +1543,8 @@ func _actualizar_resalte() -> void:
 			var clave: String = n.get_meta("clave")
 			if i == _pendiente:
 				_mostrar_etiqueta(n, "Mirá a quién y apretá E.", "E", "Mirando esto: cancelar")
+			elif fase == "cambio":
+				_mostrar_etiqueta(n, ITEMS[clave].ayuda, "E", "Cambiarlo por: " + ITEMS[_ofertas[yo()][0]].nombre)
 			else:
 				_mostrar_etiqueta(n, ITEMS[clave].ayuda, "E", ITEMS[clave].accion)
 
@@ -1646,7 +1774,7 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 	if not is_instance_valid(nodo):
 		nodo = _modelo_item(item)
 		mesa.add_child(nodo)
-		nodo.global_transform = Transform3D(_basis_de(id), _pos_slot(id, 0, [item]))
+		nodo.global_transform = Transform3D(_basis_de(id), _pos_slot(id, 0, 1))
 		nodo.scale = Vector3.ONE * ESCALA_ITEM
 	var aro = nodo.get_node_or_null("Aro")
 	if aro:
