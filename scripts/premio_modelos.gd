@@ -8,49 +8,56 @@ const RADIO_VASO := 0.037
 const RADIO_PLATO := 0.07
 
 
+## Alto de la cerveza con el vaso lleno y a qué altura queda apoyada (el fondo del vaso es grueso).
+const ALTO_LIQUIDO := 0.0955
+const FONDO := 0.0135
+
+
 ## Devuelve {nodo, liquido, espuma}.
 static func vaso(padre: Node3D) -> Dictionary:
-	var n := Node3D.new()
+	var n := Catalogo.objeto_mesa("cerveza")
 	padre.add_child(n)
-	var vidrio := Geo.vidrio(Color(0.92, 0.95, 1.0, 0.22))
-	Geo.cilindro(n, 0.04, 0.033, ALTO_VASO, Vector3(0, ALTO_VASO / 2.0, 0), vidrio)
-	Geo.cilindro(n, 0.033, 0.033, 0.008, Vector3(0, 0.004, 0), Geo.vidrio(Color(0.9, 0.95, 1.0, 0.5)))
-	var rubia := Geo.mat(Color(0.92, 0.5, 0.03), 0.2)
-	rubia.emission_enabled = true
-	rubia.emission = Color(0.5, 0.25, 0.0)
-	rubia.emission_energy_multiplier = 0.25
-	var liquido := Geo.cilindro(n, 0.037, 0.031, 1.0, Vector3.ZERO, rubia)
-	var espuma := Geo.cilindro(n, 0.039, 0.037, 0.022, Vector3.ZERO, Geo.mat(Color(1.0, 0.97, 0.88), 0.9))
-	var d := {"nodo": n, "liquido": liquido, "espuma": espuma}
+	var d := {"nodo": n, "liquido": n.find_child("Liquido", true, false), "espuma": n.find_child("Espuma", true, false)}
+	if _rubia == null:
+		_rubia = d.liquido.mesh.surface_get_material(0).duplicate()   # apenas encendida, como con luz atrás
+		_rubia.emission_enabled = true
+		_rubia.emission = Color(0.8, 0.33, 0.0)
+		_rubia.emission_energy_multiplier = 0.5
+	d.liquido.material_override = _rubia
+	if _crema == null:
+		_crema = d.espuma.mesh.surface_get_material(0).duplicate()    # el costado en sombra se veía gris
+		_crema.emission_enabled = true
+		_crema.emission = Color(1.0, 0.72, 0.38)
+		_crema.emission_energy_multiplier = 0.42
+	d.espuma.material_override = _crema
+	if _cristal == null:
+		_cristal = Geo.vidrio(Color(0.95, 0.97, 1.0, 0.12))   # finito: con más, la cerveza se ve gris
+	n.find_child("Vidrio", true, false).material_override = _cristal
 	nivel(d, 3.0)
 	return d
 
 
+static var _rubia: StandardMaterial3D = null
+static var _crema: StandardMaterial3D = null
+static var _cristal: Material = null
+
+
 static func nivel(v: Dictionary, sorbos: float) -> void:
 	var k := clampf(sorbos / 3.0, 0.0, 1.0)
-	var alto := (ALTO_VASO - 0.03) * k
 	var liquido: Node3D = v.liquido
 	var espuma: Node3D = v.espuma
-	liquido.visible = alto > 0.002
-	liquido.scale = Vector3(1, maxf(alto, 0.001), 1)
-	liquido.position = Vector3(0, 0.008 + alto / 2.0, 0)
+	liquido.visible = k > 0.02
+	# El vaso se ensancha hacia arriba: con menos cerveza, la superficie es más chica.
+	var ancho := lerpf(0.86, 1.0, k)
+	liquido.scale = Vector3(ancho, maxf(k, 0.01), ancho)
+	liquido.position = Vector3(0, FONDO, 0)
 	espuma.visible = k > 0.0
-	espuma.position = Vector3(0, 0.008 + alto + 0.011, 0)
+	espuma.scale = Vector3(ancho, lerpf(0.45, 1.0, k), ancho)
+	espuma.position = Vector3(0, FONDO + ALTO_LIQUIDO * k - 0.001, 0)
 
 
 ## Devuelve {nodo, manies}.
 static func plato(padre: Node3D) -> Dictionary:
-	var n := Node3D.new()
+	var n := Catalogo.objeto_mesa("manies")
 	padre.add_child(n)
-	Geo.cilindro(n, 0.075, 0.05, 0.035, Vector3(0, 0.0175, 0), Geo.mat(Color(0.55, 0.25, 0.12), 0.7))
-	var mani := Geo.mat(Color(0.8, 0.57, 0.32), 0.85)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var manies := []
-	for i in 16:
-		var a := rng.randf() * TAU
-		var r := sqrt(rng.randf()) * 0.055
-		var m := Geo.esfera(n, 0.012, Vector3(cos(a) * r, 0.036 + rng.randf() * 0.012, sin(a) * r), mani, Vector3(1.0, 0.85, 1.5))
-		m.rotation = Vector3(rng.randf() * 3.0, rng.randf() * 3.0, 0)
-		manies.append(m)
-	return {"nodo": n, "manies": manies}
+	return {"nodo": n, "manies": [n.find_child("Manies", true, false)]}

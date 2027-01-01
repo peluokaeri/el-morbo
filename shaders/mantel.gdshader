@@ -33,7 +33,11 @@ void fragment() {
 		col = mix(col, col * vec3(0.55, 0.22, 0.32), vino * 0.75); col *= 1.0 - vborde * 0.35;
 		float aceite = smoothstep(0.24, 0.12, length(p - vec2(-0.42, -0.03)) + (fbm(p * 6.0 + 3.0) - 0.5) * 0.2);
 		col *= 1.0 - aceite * vec3(0.18, 0.24, 0.42);
-		float miga = step(0.965, hash12(floor(p * 210.0))) * smoothstep(0.5, 0.62, fbm(p * 5.0 + 11.0)) ;
+		// Migas: redonditas, cada una de su tamaño y corrida de lugar (en la grilla se veían como cuadraditos)
+		vec2 cel = floor(p * 170.0); float h = hash12(cel);
+		vec2 corr = vec2(hash12(cel + 7.3), hash12(cel + 31.7)) - 0.5;
+		float lado = length((fract(p * 170.0) - 0.5 - corr * 0.45) * vec2(1.0, 0.75 + 0.6 * h));
+		float miga = step(0.968, h) * smoothstep(0.5, 0.62, fbm(p * 5.0 + 11.0)) * (1.0 - smoothstep(0.10, 0.27, lado));
 		col = mix(col, vec3(0.62, 0.42, 0.2), miga * 0.9);
 	}
 	ALBEDO = col; ROUGHNESS = 0.92;

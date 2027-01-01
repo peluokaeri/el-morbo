@@ -4,8 +4,7 @@ extends Node3D
 ## El que tiene el turno lo mira y aprieta E: su personaje lo aprieta y pasa el turno.
 ## Arriba muestra los segundos que le quedan.
 
-const RADIO_BASE := 0.05
-const RADIO_BOTON := 0.036
+const ALTO_TAPA := 0.036
 
 var dueno := 0                 ## peer id del que tiene el turno (0 = escondido)
 var _boton: MeshInstance3D
@@ -19,23 +18,28 @@ var _tw: Tween
 
 
 func _ready() -> void:
-	var metal := Geo.mat(Color(0.18, 0.18, 0.2), 0.35, 0.8)
-	Geo.cilindro(self, RADIO_BASE, RADIO_BASE * 1.08, 0.022, Vector3(0, 0.011, 0), metal)
-	Geo.cilindro(self, RADIO_BASE * 0.82, RADIO_BASE * 0.82, 0.006, Vector3(0, 0.025, 0), Geo.mat(Color(0.85, 0.75, 0.2), 0.3, 0.9))
-	_mat_boton = Geo.mat(Color(0.85, 0.05, 0.04), 0.25)
+	var modelo := Catalogo.objeto_mesa("boton")
+	add_child(modelo)
+	_boton = modelo.find_child("Tapa", true, false)
+	for i in _boton.mesh.get_surface_count():
+		var m := _boton.mesh.surface_get_material(i) as StandardMaterial3D
+		if m:
+			m.metallic_specular = 0.12   # el brillo de la lámpara se comía la "O" de "PASO"
+	# Brilla con su propio dibujo: así el "PASO" se sigue leyendo cuando se prende.
+	_mat_boton = _boton.mesh.surface_get_material(0).duplicate()
 	_mat_boton.emission_enabled = true
-	_mat_boton.emission = Color(1.0, 0.1, 0.05)
-	_mat_boton.emission_energy_multiplier = 0.4
-	_boton = Geo.cilindro(self, RADIO_BOTON * 0.9, RADIO_BOTON, 0.022, Vector3(0, 0.039, 0), _mat_boton)
-	# Una rayita blanca para que se note que gira
-	Geo.caja(_boton, Vector3(0.05, 0.002, 0.008), Vector3(0, 0.0115, 0), Geo.mat(Color(1, 0.95, 0.9), 0.4))
+	_mat_boton.emission = Color(1, 1, 1)
+	_mat_boton.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	_mat_boton.emission_texture = _mat_boton.albedo_texture
+	_boton.material_override = _mat_boton
+	_boton.position.y = ALTO_TAPA
 	_lbl = Label3D.new()
 	_lbl.font_size = 64
 	_lbl.pixel_size = 0.0011
 	_lbl.outline_size = 14
 	_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_lbl.modulate = Color(1, 0.92, 0.75)
-	_lbl.position = Vector3(0, 0.12, 0)
+	_lbl.position = Vector3(0, 0.13, -0.05)   # más allá de la tapa: no tapa el "PASO"
 	add_child(_lbl)
 	_prompt = Label3D.new()
 	_prompt.text = "[E]  Pasar turno"
@@ -45,7 +49,7 @@ func _ready() -> void:
 	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_prompt.no_depth_test = true
 	_prompt.modulate = Color(1, 0.92, 0.7)
-	_prompt.position = Vector3(0, 0.075, 0)
+	_prompt.position = Vector3(0, 0.08, 0)
 	_prompt.visible = false
 	add_child(_prompt)
 	visible = false
@@ -77,8 +81,13 @@ func ir_a(id: int, destino: Transform3D) -> void:
 	var r0 := Vector2(desde.x, desde.z).length()
 	var r1 := Vector2(destino.origin.x, destino.origin.z).length()
 	var y := destino.origin.y
+	# Y de paso gira, para que el "PASO" le quede derecho al que le toca
+	var g0 := global_basis.orthonormalized().get_rotation_quaternion()
+	var g1 := destino.basis.orthonormalized().get_rotation_quaternion()
+	scale = Vector3.ONE
 	_tw = create_tween()
 	_tw.tween_method(func(t: float):
+		global_basis = Basis(g0.slerp(g1, t))
 		var a := a0 + da * t
 		var r := lerpf(r0, r1, t)
 		global_position = Vector3(sin(a) * r, y, cos(a) * r), 0.0, 1.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -101,7 +110,6 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	_boton.rotation.y += delta * 1.6
 	if _t_apretado >= 0.0:
 		_t_apretado += delta
 		_hundido = clampf(1.0 - absf(_t_apretado - 0.25) / 0.2, 0.0, 1.0)
@@ -109,5 +117,5 @@ func _process(delta: float) -> void:
 			_t_apretado = -1.0
 	else:
 		_hundido = 0.0
-	_boton.position.y = 0.039 - 0.012 * _hundido
+	_boton.position.y = ALTO_TAPA - 0.012 * _hundido
 	_mat_boton.emission_energy_multiplier = 0.35 + 0.25 * (0.5 + 0.5 * sin(_t * 5.0)) + 2.5 * _hundido

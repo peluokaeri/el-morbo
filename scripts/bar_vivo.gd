@@ -340,7 +340,9 @@ func _metegol(pos: Vector3, giro: float) -> void:
 			m.add_child(j)
 			Geo.caja(j, Vector3(0.022, 0.09, 0.04), Vector3(0, -0.035, 0), Geo.mat(Color(0.15, 0.3, 0.6) if azul else Color(0.7, 0.12, 0.1), 0.5))
 			Geo.esfera(j, 0.019, Vector3(0, 0.03, 0), Geo.mat(Color(0.75, 0.55, 0.4), 0.5))
-	bodegon._vaso(m, Vector3(0.6, 0.935, 0.3), true)
+	var vaso := Catalogo.objeto_mesa("vaso_vino")
+	vaso.position = Vector3(0.6, 0.935, 0.3)
+	m.add_child(vaso)
 	Geo.juntar(m, func(_n): return false)
 
 
@@ -389,8 +391,11 @@ func _pasaplatos(pos: Vector3) -> void:
 	Geo.caja(p, Vector3(1.3, 0.035, 0.3), Vector3(0, -0.36, 0.17), Geo.mat(Color(0.5, 0.5, 0.48), 0.3, 0.7))
 	for k in 2:   # dos milanesas listas para salir
 		var plato := Vector3(-0.3 + k * 0.33, -0.34, 0.18)
-		Geo.malla(p, bodegon._perfil_plato(0.12), bodegon.m_ceramica, plato)
-		bodegon._milanesa(p, plato + Vector3(0, 0.02, 0), k * 1.3)
+		var fuente := Catalogo.objeto_mesa("milanesa")
+		fuente.position = plato
+		fuente.rotation.y = k * 1.3
+		fuente.scale = Vector3.ONE * 0.75
+		p.add_child(fuente)
 		_vapor(p, plato + Vector3(0, 0.34, 0.02), Vector2(0.42, 0.75), 0.38)
 	Geo.esfera(p, 0.035, Vector3(0.42, -0.335, 0.2), Geo.mat(Color(0.65, 0.5, 0.2), 0.25, 0.9), Vector3(1, 0.8, 1))   # timbre
 	for k in 5:   # comandas colgadas

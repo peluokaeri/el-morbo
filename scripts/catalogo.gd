@@ -208,8 +208,20 @@ const DE_EVENTOS := [
 ]
 
 
+## Lo que aparece en la mesa en plena partida: los objetos de la ruleta y el premio del que gana.
+const DE_PARTIDA := [
+	"res://modelos/mesa/cerveza.glb", "res://modelos/mesa/manies.glb", "res://modelos/mesa/mani.glb",
+	"res://modelos/mesa/boton.glb", "res://modelos/mesa/anotador.glb",
+	"res://modelos/ruleta/anteojos.glb", "res://modelos/ruleta/sifon.glb", "res://modelos/ruleta/fernet.glb",
+	"res://modelos/ruleta/esposas.glb", "res://modelos/ruleta/facon.glb", "res://modelos/ruleta/llamada.glb",
+	"res://modelos/ruleta/moneda.glb", "res://modelos/ruleta/mano_larga.glb", "res://modelos/ruleta/empanada.glb",
+	"res://modelos/ruleta/revolver.glb", "res://modelos/ruleta/bala_verdad.glb",
+	"res://modelos/ruleta/bala_fogueo.glb", "res://modelos/ruleta/bala_misterio.glb",
+]
+
+
 static func precargar_eventos() -> void:
-	for r in DE_EVENTOS:
+	for r in DE_EVENTOS + DE_PARTIDA:
 		if not _modelos.has(r) and ResourceLoader.exists(r) and ResourceLoader.load_threaded_request(r) == OK:
 			_modelos[r] = null
 
@@ -221,6 +233,29 @@ static func modelo(ruta: String) -> PackedScene:
 			_modelos[ruta] = ResourceLoader.load_threaded_get(ruta)
 		return _modelos[ruta]
 	return load(ruta)
+
+
+## Un objeto de la mesa (modelos/mesa/<nombre>.glb), ya armado y listo para colgar. El vidrio no hace
+## sombra: si no, un vaso vacío deja en el mantel la misma mancha negra que uno macizo.
+static func objeto_mesa(nombre_: String) -> Node3D:
+	var n := objeto("res://modelos/mesa/%s.glb" % nombre_)
+	if _vidrio == null:
+		_vidrio = Geo.vidrio(Color(0.88, 0.93, 0.95, 0.24))   # el del glb casi no se ve: este marca el borde
+	for m in n.find_children("*Vidrio*", "MeshInstance3D", true, false):
+		m.material_override = _vidrio
+	return n
+
+
+static var _vidrio: Material = null
+
+
+static func objeto(ruta: String) -> Node3D:
+	var escena := modelo(ruta)
+	_modelos[ruta] = escena   # queda guardado: el bar se arma dos veces (menú y mesa)
+	var n: Node3D = escena.instantiate()
+	for m in n.find_children("*Vidrio*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
 
 
 ## ¿Ya terminó de cargarse en segundo plano? (true también si nunca se pidió: modelo() la carga al toque)

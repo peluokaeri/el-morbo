@@ -428,9 +428,10 @@ func set_anotador_visible(si: bool) -> void:
 	_anotador.visible = si
 
 
-## Dónde va el botón rojo de turno: sobre la mesa, a tu izquierda (lejos del anotador).
+## Dónde va el botón rojo de turno: sobre la mesa, a tu izquierda, entre la mano y el anotador
+## (un poco más allá de los dedos, para que se lea el "PASO").
 func transform_boton() -> Transform3D:
-	return global_transform * Transform3D(Basis(), Vector3(-0.24, _anotador.position.y, _z_mano - 0.13))
+	return global_transform * Transform3D(Basis(), Vector3(-0.2, _anotador.position.y, _z_mano - 0.165))
 
 
 ## La mano izquierda va, aprieta el botón con el índice y vuelve (dura ~1 s).
@@ -1224,7 +1225,8 @@ func _apretar(delta: float) -> void:
 	var baja := clampf((t - 0.25) / 0.17, 0.0, 1.0) * clampf((0.75 - t) / 0.15, 0.0, 1.0)
 	var adelante := Vector3(0, 0, -1)
 	var dir := (adelante * 0.45 + Vector3.DOWN).normalized()
-	var punta := _apretar_pos + Vector3(0, 0.05, 0) + Vector3(0, 0.1 * (1.0 - baja), 0)
+	# El índice no está en el eje de la mano: sin correrla, el dedo caía al costado del botón (medido en los ocho)
+	var punta := _apretar_pos + Vector3(-0.07, 0.058, 0.01) + Vector3(0, 0.1 * (1.0 - baja), 0)
 	var largo := 0.31 * _k_mano
 	var muneca := punta - dir * largo
 	var palma := (Vector3(0, 0, 1) - dir * Vector3(0, 0, 1).dot(dir)).normalized()
@@ -2410,20 +2412,16 @@ func _armar_fijo() -> void:
 	# Anotador sobre la mesa, con lápiz
 	_anotador = Node3D.new()
 	add_child(_anotador)
-	var blanco := Geo.mat(Color(0.93, 0.91, 0.85), 0.9)
-	Geo.caja(_anotador, Vector3(0.15, 0.012, 0.11), Vector3(0, 0.006, 0), blanco)
-	Geo.caja(_anotador, Vector3(0.15, 0.006, 0.012), Vector3(0, 0.013, -0.05), Geo.mat(Color(0.5, 0.1, 0.08), 0.6))  # espiral/tapa
-	var lapiz := Geo.cilindro(_anotador, 0.004, 0.004, 0.13, Vector3(0.105, 0.006, 0.0), Geo.mat(Color(0.95, 0.75, 0.15), 0.6), Vector3(PI / 2, 0.25, 0))
-	lapiz.name = "Lapiz"
+	_anotador.add_child(Catalogo.objeto_mesa("anotador"))
 	_lbl_anotador = _label(40, 0.001, false)
 	_lbl_anotador.rotation.x = -PI / 2
-	_lbl_anotador.position = Vector3(0, 0.0125, 0.005)
+	_lbl_anotador.position = Vector3(0, 0.0127, 0.005)
 	_lbl_anotador.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_anotador.width = 140
 	_anotador.add_child(_lbl_anotador)
 	_lbl_intentos = _label(34, 0.001, false)
 	_lbl_intentos.rotation.x = -PI / 2
-	_lbl_intentos.position = Vector3(0, 0.0125, 0.035)
+	_lbl_intentos.position = Vector3(0, 0.0127, 0.035)
 	_lbl_intentos.modulate = Color(0.6, 0.1, 0.08)
 	_anotador.add_child(_lbl_intentos)
 	_prompt = Label3D.new()

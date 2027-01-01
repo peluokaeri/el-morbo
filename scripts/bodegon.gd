@@ -37,8 +37,6 @@ var m_madera_osc: Material
 var m_madera_mesa: Material
 var m_madera_clara: Material
 var m_metal: Material
-var m_ceramica: Material
-var m_vidrio: Material
 var m_piso: ShaderMaterial
 
 
@@ -59,8 +57,6 @@ func _ready() -> void:
 	m_madera_mesa = Geo.madera(Color(0.38, 0.2, 0.09), Color(0.18, 0.08, 0.03), 0, 0.3, 1.0)
 	m_madera_clara = Geo.madera(Color(0.55, 0.36, 0.18), Color(0.32, 0.18, 0.07), 0, 0.55, 1.5)
 	m_metal = Geo.mat(Color(0.65, 0.63, 0.6), 0.3, 0.9)
-	m_ceramica = Geo.mat(Color(0.78, 0.76, 0.72), 0.2)
-	m_vidrio = Geo.vidrio(Color(0.85, 0.92, 0.9, 0.25))
 	_ambiente()
 	_salon()
 	_mesa_central()
@@ -284,81 +280,39 @@ func _mesa_central() -> void:
 	comida.name = "Comida"   # la ruleta rusa la esconde para dejar la mesa limpia
 	mesa.add_child(comida)
 	_comida(comida)
-	_restos(comida)
 
 
+## La comida y los restos de la noche, con los modelos de modelos/mesa. Todo cuelga de "Comida", que la ruleta
+## esconde. Nada a más de 0.64 del centro: más afuera van las manos, los anotadores y el premio del que gana.
+## Lo alto va junto en el medio, para que no tape las caras ni lo que hay en los platos.
 func _comida(mesa: Node3D) -> void:
-	var y := ALTO_MESA + 0.023
-	# Platos frente a cada lugar se ponen al lado de los jugadores; acá la comida compartida.
-	_pinguino(mesa, Vector3(0.18, y, 0.12), 0.6)
-	_sifon(mesa, Vector3(-0.15, y, -0.18))
-	_botella(mesa, Vector3(-0.28, y, 0.08), Color(0.03, 0.02, 0.015), "FERNET")
-	_botella(mesa, Vector3(0.05, y, -0.32), Color(0.08, 0.16, 0.06), "TINTO")
-	_panera(mesa, Vector3(0.0, y, 0.42))
-	# Fuente de milanesas con papas
-	var fuente := Geo.malla(mesa, _perfil_plato(0.19), m_ceramica, Vector3(-0.42, y, -0.05), Vector3(0, 0, 0), Vector3(1.0, 1.0, 0.7))
-	for i in 3:
-		_milanesa(mesa, Vector3(-0.47 + float(i) * 0.06, y + 0.016 + float(i) * 0.008, -0.05 + float(i) * 0.02), randf() * TAU)
-	var papa := Geo.mat(Color(0.95, 0.72, 0.3), 0.6)
-	for i in 14:
-		var p := Vector3(-0.32 + randf_range(-0.05, 0.05), y + 0.025, -0.05 + randf_range(-0.07, 0.07))
-		Geo.caja(mesa, Vector3(0.012, 0.012, 0.07), p, papa, Vector3(randf_range(-0.3, 0.3), randf() * TAU, randf_range(-0.2, 0.2)))
-	fuente.name = "Fuente"
-	# Vasos con vino repartidos (lejos del borde: ahí van las manos y el anotador)
+	_cosa(mesa, "fernet", -0.09, -0.03, 0.5)
+	_cosa(mesa, "tinto", 0.0, 0.1, -0.6)
+	_cosa(mesa, "res://modelos/ruleta/sifon.glb", 0.01, -0.13, 0.9, 1.55)
+	_cosa(mesa, "pinguino", 0.14, 0.03, -2.3)
+	_cosa(mesa, "panera", 0.0, 0.38, 0.4)
+	_cosa(mesa, "milanesa", -0.35, -0.04, 0.25)
+	_cosa(mesa, "cartas", 0.37, 0.24, 1.2)
+	_cosa(mesa, "servilletero", 0.28, -0.17, 0.7)
+	_cosa(mesa, "salero", 0.13, -0.29, -0.4)
+	_cosa(mesa, "restos", -0.23, 0.37, 0.0)
+	# Servilletas hechas un bollo: el mismo modelo girado y de distinto tamaño
+	for b in [[-0.2, -0.33, 0.3, 1.0], [0.45, -0.27, 2.1, 1.2], [-0.47, 0.22, 4.0, 0.9], [-0.03, -0.46, 5.2, 1.1]]:
+		_cosa(mesa, "servilleta", b[0], b[1], b[2], b[3])
 	for i in 6:
 		var a := float(i) * TAU / 6.0 + 0.4
-		var pos := Vector3(sin(a), 0, cos(a)) * (RADIO_MESA - 0.5) + Vector3(0, y, 0)
-		_vaso(mesa, pos, randf() < 0.6)
-	# Servilletero y salero
-	Geo.caja(mesa, Vector3(0.1, 0.07, 0.05), Vector3(0.3, y + 0.035, -0.12), m_metal)
-	Geo.caja(mesa, Vector3(0.09, 0.06, 0.02), Vector3(0.3, y + 0.06, -0.12), Geo.mat(Color(0.95, 0.95, 0.92), 0.9))
-	Geo.malla(mesa, Geo.torneado(PackedVector2Array([
-		Vector2(0, 0), Vector2(0.018, 0), Vector2(0.02, 0.05), Vector2(0.016, 0.07), Vector2(0, 0.075)]), 12),
-		Geo.vidrio(Color(0.95, 0.95, 0.95, 0.6)), Vector3(0.38, y, 0.02))
+		var v := _cosa(mesa, "vaso_vino", sin(a) * 0.6, cos(a) * 0.6, a)
+		if i % 3 == 2:
+			v.find_child("Vino", true, false).visible = false   # alguno ya se lo tomaron
 
 
-## Restos de la noche en el centro de la mesa: servilletas, un truco a medio jugar, porotos y corchos.
-## Va en "Comida", que la ruleta esconde. Nada a más de 0.62 del centro: ahí están manos y anotadores.
-func _restos(mesa: Node3D) -> void:
-	var y := ALTO_MESA + 0.024
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 8
-	for k in 7:
-		var a := rng.randf() * TAU
-		Geo.esfera(mesa, rng.randf_range(0.016, 0.026), Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.3, 0.6) + Vector3(0, y + 0.012, 0),
-			Geo.mat(Color(0.75, 0.72, 0.66), 1.0), Vector3(1.2, 0.7, 0.9))
-	var palos := [Color(0.75, 0.55, 0.1), Color(0.2, 0.35, 0.6), Color(0.6, 0.1, 0.08), Color(0.15, 0.4, 0.2)]
-	for k in 5:
-		var carta := Node3D.new()
-		carta.position = Vector3(0.14 + k * 0.05, y + 0.002 + k * 0.0012, 0.4 + sin(k * 2.0) * 0.025)
-		carta.rotation.y = -0.5 + k * 0.28
-		mesa.add_child(carta)
-		Geo.caja(carta, Vector3(0.056, 0.001, 0.088), Vector3.ZERO, Geo.mat(Color(0.82, 0.79, 0.7), 0.6))
-		Geo.caja(carta, Vector3(0.046, 0.0014, 0.078), Vector3.ZERO, Geo.mat(Color(0.74, 0.7, 0.6), 0.6))
-		for z in [-0.02, 0.02]:
-			Geo.cilindro(carta, 0.0095, 0.0095, 0.0022, Vector3(0, 0.0004, z), Geo.mat(palos[k % 4], 0.6))
-	for k in 9:
-		Geo.esfera(mesa, 0.007, Vector3(-0.2 + rng.randf_range(-0.05, 0.05), y + 0.004, 0.52 + rng.randf_range(-0.04, 0.04)),
-			Geo.mat(Color(0.7, 0.66, 0.55), 0.5), Vector3(1.3, 0.8, 1))
-	for k in 3:
-		Geo.cilindro(mesa, 0.0095, 0.0105, 0.035, Vector3(-0.5 + k * 0.05, y + 0.01, 0.28 + k * 0.03), Geo.mat(Color(0.6, 0.42, 0.26), 0.9), Vector3(PI / 2, k * 1.4, 0))
-
-
-func _perfil_plato(radio: float) -> ArrayMesh:
-	var r := radio
-	return Geo.torneado(PackedVector2Array([
-		Vector2(0, 0), Vector2(r * 0.6, 0), Vector2(r * 0.65, 0.006), Vector2(r * 0.85, 0.01),
-		Vector2(r, 0.022), Vector2(r * 0.98, 0.025), Vector2(r * 0.83, 0.014), Vector2(r * 0.6, 0.01),
-		Vector2(0, 0.01)]), 32)
-
-
-func _milanesa(padre: Node3D, pos: Vector3, giro: float) -> void:
-	var rebozado := Geo.mat(Color(0.72, 0.45, 0.16), 0.85)
-	var m := Geo.esfera(padre, 0.06, pos, rebozado, Vector3(1.4, 0.13, 1.0))
-	m.rotation.y = giro
-	# Napolitana: salsa y queso
-	Geo.esfera(m, 0.05, Vector3(0, 0.04, 0), Geo.mat(Color(0.7, 0.12, 0.05), 0.5), Vector3(0.9, 0.5, 0.85))
-	Geo.esfera(m, 0.035, Vector3(0.01, 0.08, 0.005), Geo.mat(Color(0.98, 0.86, 0.5), 0.4), Vector3(1.1, 0.5, 1.0))
+func _cosa(padre: Node3D, nombre: String, x: float, z: float, giro: float = 0.0, escala: float = 1.0) -> Node3D:
+	var n := Catalogo.objeto(nombre) if nombre.begins_with("res://") else Catalogo.objeto_mesa(nombre)
+	n.position = Vector3(x, ALTO_MESA + 0.023, z)
+	n.rotation.y = giro
+	n.scale = Vector3.ONE * escala
+	padre.add_child(n)
+	return n
 
 
 func _botella(padre: Node3D, pos: Vector3, color: Color, etiqueta: String, escala: float = 1.0) -> Node3D:
@@ -379,61 +333,6 @@ func _botella(padre: Node3D, pos: Vector3, color: Color, etiqueta: String, escal
 		txt.double_sided = true
 	Geo.cilindro(b, 0.017, 0.017, 0.02, Vector3(0, 0.31, 0), Geo.mat(Color(0.6, 0.15, 0.08), 0.9))
 	return b
-
-
-func _vaso(padre: Node3D, pos: Vector3, con_vino: bool) -> void:
-	Geo.malla(padre, Geo.torneado(PackedVector2Array([
-		Vector2(0, 0), Vector2(0.03, 0), Vector2(0.031, 0.006), Vector2(0.037, 0.1),
-		Vector2(0.034, 0.1), Vector2(0.028, 0.01), Vector2(0, 0.01)]), 20), m_vidrio, pos)
-	if con_vino:
-		Geo.cilindro(padre, 0.033, 0.029, 0.05, pos + Vector3(0, 0.036, 0), Geo.mat(Color(0.3, 0.02, 0.05), 0.1), Vector3.ZERO, 20)
-
-
-func _sifon(padre: Node3D, pos: Vector3) -> void:
-	var s := Node3D.new()
-	s.position = pos
-	padre.add_child(s)
-	Geo.malla(s, Geo.torneado(PackedVector2Array([
-		Vector2(0, 0), Vector2(0.05, 0), Vector2(0.055, 0.01), Vector2(0.055, 0.2),
-		Vector2(0.045, 0.23), Vector2(0.03, 0.245), Vector2(0, 0.245)]), 24),
-		Geo.vidrio(Color(0.3, 0.55, 0.8, 0.6), 0.05), Vector3.ZERO)
-	# Malla de alambre del sifón
-	for i in 4:
-		Geo.toroide(s, 0.054, 0.058, Vector3(0, 0.04 + float(i) * 0.05, 0), m_metal)
-	Geo.cilindro(s, 0.025, 0.032, 0.06, Vector3(0, 0.27, 0), m_metal)
-	Geo.caja(s, Vector3(0.015, 0.012, 0.09), Vector3(0, 0.28, -0.05), m_metal, Vector3(0.15, 0, 0))  # pico
-	Geo.caja(s, Vector3(0.012, 0.012, 0.1), Vector3(0, 0.31, 0.03), m_metal, Vector3(-0.35, 0, 0))   # palanca
-
-
-func _pinguino(padre: Node3D, pos: Vector3, giro: float) -> void:
-	var p := Node3D.new()
-	p.position = pos
-	p.rotation.y = giro
-	padre.add_child(p)
-	Geo.malla(p, Geo.torneado(PackedVector2Array([
-		Vector2(0, 0), Vector2(0.06, 0), Vector2(0.075, 0.04), Vector2(0.08, 0.09), Vector2(0.07, 0.15),
-		Vector2(0.05, 0.19), Vector2(0.045, 0.215), Vector2(0, 0.235)]), 28), m_ceramica, Vector3.ZERO)
-	var negro := Geo.mat(Color(0.05, 0.05, 0.06), 0.2)
-	Geo.esfera(p, 0.05, Vector3(0, 0.16, 0.025), negro, Vector3(1.0, 1.4, 0.9))   # capucha negra
-	for x in [-0.07, 0.07]:
-		Geo.esfera(p, 0.03, Vector3(x, 0.09, 0.01), negro, Vector3(0.4, 1.6, 1.0))  # aletas
-	Geo.cilindro(p, 0.003, 0.02, 0.06, Vector3(0, 0.19, -0.065), Geo.mat(Color(0.95, 0.6, 0.1), 0.3), Vector3(-PI / 2 - 0.3, 0, 0))  # pico
-	for x in [-0.022, 0.022]:
-		Geo.esfera(p, 0.009, Vector3(x, 0.2, -0.04), m_ceramica)
-		Geo.esfera(p, 0.005, Vector3(x, 0.2, -0.048), negro)
-	Geo.toroide(p, 0.035, 0.045, Vector3(0, 0.11, 0.08), m_ceramica, Vector3(0, PI / 2, PI / 2))  # manija
-
-
-func _panera(padre: Node3D, pos: Vector3) -> void:
-	var mimbre := Geo.madera(Color(0.68, 0.5, 0.28), Color(0.45, 0.3, 0.14), 1, 0.9, 6.0)
-	Geo.malla(padre, Geo.torneado(PackedVector2Array([
-		Vector2(0, 0), Vector2(0.1, 0), Vector2(0.135, 0.07), Vector2(0.128, 0.072), Vector2(0.095, 0.007),
-		Vector2(0, 0.007)]), 24), mimbre, pos)
-	var pan := Geo.mat(Color(0.78, 0.52, 0.24), 0.8)
-	for i in 4:
-		var off := Vector3(cos(i * 1.7) * 0.05, 0.04 + 0.01 * i, sin(i * 1.7) * 0.05)
-		var b := Geo.esfera(padre, 0.04, pos + off, pan, Vector3(1.4, 0.75, 0.95))
-		b.rotation.y = i * 0.9
 
 
 # --- Mostrador y estantes ----------------------------------------------------

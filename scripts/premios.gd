@@ -309,14 +309,7 @@ func _mani(de: int, a: int, punto: Vector3, quedan: int = 1) -> void:
 		hasta.y = 0.8
 	p.tirar_mani()
 	Sonidos.tocar_en("mani_tiro", desde, -6.0)
-	var m := MeshInstance3D.new()
-	var e := SphereMesh.new()
-	e.radius = 0.012
-	e.height = 0.032
-	e.radial_segments = 8
-	e.rings = 4
-	m.mesh = e
-	m.material_override = Geo.mat(Color(0.78, 0.55, 0.3), 0.8)
+	var m := Catalogo.objeto_mesa("mani")
 	get_tree().current_scene.add_child(m)
 	m.global_position = desde
 	var alto := 0.25 + desde.distance_to(hasta) * 0.12

@@ -533,11 +533,7 @@ func _elegir_robo(vict: int) -> void:
 	_robo_cam.look_at(centro, Vector3.UP)
 	_robo_cam.make_current()
 	# A/D tienen que ir para el lado que se ve en pantalla (la fila del otro está al revés)
-	_robo_signo = 1
-	if lista.size() > 1:
-		var paso: Vector3 = lista[1].get_meta("base", lista[1].global_position) - lista[0].get_meta("base", lista[0].global_position)
-		if paso.dot(_robo_cam.global_basis.x) < 0.0:
-			_robo_signo = -1
+	_robo_signo = -1 if _basis_de(vict).x.dot(_robo_cam.global_basis.x) < 0.0 else 1
 	Sonidos.tocar("mi_turno", -6.0)
 	mesa.set_turno_grande("Mano larga", "Elegí con A y D qué robarle a %s" % Red.nombre_de(vict))
 
@@ -576,11 +572,11 @@ func _input_robo(k: int) -> void:
 	var lista: Array = _slots.get(_robo_vict, [])
 	if lista.is_empty():
 		return
-	if k == KEY_A or k == KEY_LEFT:
-		_robo_sel = (_robo_sel - _robo_signo + lista.size()) % lista.size()
-		Sonidos.tocar("tic", -8.0)
-	elif k == KEY_D or k == KEY_RIGHT:
-		_robo_sel = (_robo_sel + _robo_signo + lista.size()) % lista.size()
+	if k in [KEY_A, KEY_LEFT, KEY_D, KEY_RIGHT]:
+		# Se recorren como se ven en la mesa, no en el orden de la lista
+		var orden_v := _orden_en_mesa(_claves_de(lista))
+		var paso := _robo_signo if k in [KEY_D, KEY_RIGHT] else -_robo_signo
+		_robo_sel = orden_v[posmod(orden_v.find(_robo_sel) + paso, lista.size())]
 		Sonidos.tocar("tic", -8.0)
 	elif k >= KEY_1 and k <= KEY_6 and k - KEY_1 < lista.size():
 		_robo_sel = k - KEY_1
@@ -854,6 +850,11 @@ func _fin(ganador: int) -> void:
 	tiempo_turno = 0.0
 	for p in mesa.personajes.values():
 		p.arma_modo = ""
+	# Se levanta lo que sobró: ahí el bartender deja la cerveza y los maníes
+	for id in items:
+		items[id] = []
+	_refrescar_slots()
+	_actualizar_hud()
 	mesa.set_turno_grande("")
 	if ganador != 0:
 		mesa.cartel_final("¡Ganó %s!" % Red.nombre_de(ganador), "El último que quedó vivo", DEMORA_FINAL - 1.0)
@@ -1239,7 +1240,17 @@ func _actualizar_hud() -> void:
 # --- Ítems como objetos sobre la mesa --------------------------------------------------------
 
 const ESCALA_ITEM := 1.5
-const SEP_SLOT := 0.13
+const SEP_SLOT := 0.17
+## Con más de 3 van en dos filas: lo alto atrás, así no tapa nada.
+const FILA_ATRAS := -0.38
+const FILA_ADELANTE := -0.17
+const ALTURA := {"sifon": 5, "fernet": 4, "llamada": 3, "mano_larga": 2, "anteojos": 1}
+## Cómo se apoya cada uno en la mesa: [giro, tamaño]. Es para que se reconozca desde tu silla (el teléfono
+## muestra el disco, el facón va cruzado) y no se pisen. Al usarlo vuelve a su tamaño de siempre.
+const EN_MESA := {
+	"anteojos": [0.18, 0.92], "sifon": [0.0, 1.0], "fernet": [0.0, 1.1], "esposas": [0.5, 0.84],
+	"facon": [-0.95, 0.72], "llamada": [PI - 0.3, 0.92], "moneda": [0.0, 1.1], "mano_larga": [-0.2, 0.88], "empanada": [0.15, 1.15],
+}
 
 var _en_mano: Dictionary = {}       ## id -> Node3D que la mano izquierda sigue
 var _robado_nodo: Node3D            ## lo que trajo la mano larga (lo usa el próximo aviso)
@@ -1250,14 +1261,54 @@ func _avisito(titulo: String, sub: String) -> void:
 	Sonidos.tocar("boton", -6.0)
 
 
-## Dónde va el lugar i (de 6) delante de un jugador, sobre el mantel.
-func _pos_slot(id: int, i: int) -> Vector3:
+## Los índices de la lista de ítems en el orden en que se ven: fila de atrás de izquierda a derecha y
+## después la de adelante. Los de atrás son los más altos.
+func _orden_en_mesa(claves: Array) -> Array:
+	var idx := range(claves.size())
+	if claves.size() <= 3:
+		return idx
+	idx.sort_custom(func(a, b):
+		var ha: int = ALTURA.get(claves[a], 0)
+		var hb: int = ALTURA.get(claves[b], 0)
+		return a < b if ha == hb else ha > hb)
+	var atras := idx.slice(0, 3)
+	var adelante := idx.slice(3)
+	atras.sort()
+	adelante.sort()
+	return atras + adelante
+
+
+func _claves_de(lista: Array) -> Array:
+	return lista.map(func(n): return n.get_meta("clave") if is_instance_valid(n) else "")
+
+
+## Dónde va el ítem i de esa lista delante de un jugador, sobre el mantel.
+func _pos_slot(id: int, i: int, claves: Array) -> Vector3:
 	var p = mesa.personaje_de(id)
 	if p == null:
 		return Vector3.ZERO
 	var b: Basis = p.global_basis.orthonormalized()
-	var x := (float(i) - (MAX_ITEMS - 1) / 2.0) * SEP_SLOT
-	return p.posicion_anotador() + b * Vector3(x, 0.0, -0.33)
+	var lugar := maxi(_orden_en_mesa(claves).find(i), 0)
+	var dos := claves.size() > 3
+	var en_fila := claves.size() if not dos else (3 if lugar < 3 else claves.size() - 3)
+	var x := (float(lugar % 3) - (en_fila - 1) / 2.0) * SEP_SLOT
+	var z := (FILA_ATRAS if lugar < 3 else FILA_ADELANTE) if dos else (FILA_ATRAS + FILA_ADELANTE) / 2.0
+	return p.posicion_anotador() + b * Vector3(x, 0.0, z)
+
+
+## Lo acomoda como va apoyado en la mesa, o lo deja derecho y de su tamaño para usarlo.
+func _apoyar(n: Node3D, si: bool) -> void:
+	var m: Node3D = n.get_node_or_null("Modelo")
+	var clave: String = n.get_meta("clave")
+	if m == null or not EN_MESA.has(clave) or n.get_meta("apoyado", false) == si:
+		return
+	n.set_meta("apoyado", si)
+	var giro: float = EN_MESA[clave][0] if si else 0.0
+	if clave == "llamada":
+		giro = EN_MESA[clave][0]   # el teléfono te sigue mostrando el disco cuando atendés
+	var tw: Tween = m.create_tween().set_parallel()
+	tw.tween_property(m, "rotation:y", giro, 0.25)
+	tw.tween_property(m, "scale", Vector3.ONE * (float(EN_MESA[clave][1]) if si else 1.0), 0.25)
 
 
 func _basis_de(id: int) -> Basis:
@@ -1277,6 +1328,7 @@ func _sacar_slot(id: int, indice: int) -> Node3D:
 	if l:
 		l.queue_free()
 	n.set_meta("fuera", true)
+	_apoyar(n, false)
 	return n
 
 
@@ -1299,7 +1351,7 @@ func _refrescar_slots() -> void:
 			else:
 				usado = _modelo_item(clave)
 				mesa.add_child(usado)
-				usado.global_transform = Transform3D(_basis_de(id), _pos_slot(id, nuevos.size()) + Vector3(0, 0.25, 0))
+				usado.global_transform = Transform3D(_basis_de(id), _pos_slot(id, nuevos.size(), claves) + Vector3(0, 0.25, 0))
 				usado.scale = Vector3.ONE * 0.01
 			nuevos.append(usado)
 		for n in viejos:
@@ -1310,7 +1362,8 @@ func _refrescar_slots() -> void:
 		_slots[id] = nuevos
 		for i in nuevos.size():
 			var n: Node3D = nuevos[i]
-			var destino := _pos_slot(id, i)
+			var destino := _pos_slot(id, i, claves)
+			_apoyar(n, true)
 			var tw: Tween = n.create_tween().set_parallel()
 			tw.tween_property(n, "global_position", destino, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 			tw.tween_property(n, "scale", Vector3.ONE * ESCALA_ITEM, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1382,7 +1435,7 @@ func _glb(nombre: String) -> Node3D:
 	var ruta := "res://modelos/ruleta/%s.glb" % nombre
 	if not ResourceLoader.exists(ruta):
 		return null
-	var ps = load(ruta)
+	var ps = Catalogo.modelo(ruta)
 	if ps is PackedScene:
 		var m: Node3D = ps.instantiate()
 		m.name = "Modelo"
@@ -1593,7 +1646,7 @@ func _animar_item(id: int, item: String, nodo: Node3D, extra: Dictionary, robado
 	if not is_instance_valid(nodo):
 		nodo = _modelo_item(item)
 		mesa.add_child(nodo)
-		nodo.global_transform = Transform3D(_basis_de(id), _pos_slot(id, 2))
+		nodo.global_transform = Transform3D(_basis_de(id), _pos_slot(id, 0, [item]))
 		nodo.scale = Vector3.ONE * ESCALA_ITEM
 	var aro = nodo.get_node_or_null("Aro")
 	if aro:
